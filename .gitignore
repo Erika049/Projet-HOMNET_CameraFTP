@@ -1,0 +1,35 @@
+# Dépendances
+node_modules/
+
+# Builds
+dist/
+build/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# Variables d'environnement (ne JAMAIS commiter les vraies valeurs)
+.env
+.env.*
+!.env.example
+
+# Fausse caméra : images générées en mode --dry-run
+tools/fake-camera/out/
+
+# Données locales des conteneurs (si montées dans le dépôt)
+deploy/data/
+
+# Journaux
+*.log
+npm-debug.log*
+
+# Tests de bout en bout
+playwright-report/
+test-results/
+
+# Éditeurs / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,11 @@
+# Fins de ligne normalisées (évite les faux conflits Windows / macOS / Linux)
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.bmp binary
+*.mp4 binary
+*.docx binary
+*.pdf binary

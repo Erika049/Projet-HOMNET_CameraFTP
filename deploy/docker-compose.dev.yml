@@ -1,0 +1,103 @@
+# Services nécessaires pour développer Camera FTP en local.
+# L'API, le worker et le front-end tournent HORS Docker (npm run dev) pour le rechargement automatique.
+#
+#   docker compose -f deploy/docker-compose.dev.yml up -d     # démarrer
+#   docker compose -f deploy/docker-compose.dev.yml ps        # vérifier
+#   docker compose -f deploy/docker-compose.dev.yml down      # arrêter (données conservées)
+#   docker compose -f deploy/docker-compose.dev.yml down -v   # arrêter ET effacer les données
+#
+# Identifiants de DÉVELOPPEMENT uniquement — identiques à .env.example.
+
+name: cameraftp-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: cameraftp
+      POSTGRES_PASSWORD: cameraftp
+      POSTGRES_DB: cameraftp
+      TZ: Africa/Douala
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cameraftp -d cameraftp"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: cameraftp
+      MINIO_ROOT_PASSWORD: cameraftp-secret
+    ports:
+      - "9000:9000"   # API S3
+      - "9001:9001"   # console web : http://localhost:9001
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 10
+
+  # Crée le bucket "cameraftp" au premier démarrage, puis s'arrête.
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 cameraftp cameraftp-secret &&
+      mc mb --ignore-existing local/cameraftp &&
+      mc anonymous set none local/cameraftp &&
+      echo 'Bucket cameraftp prêt (privé)'
+      "
+    restart: "no"
+
+  sftpgo:
+    image: drakkan/sftpgo:v2
+    environment:
+      SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN: "true"
+      SFTPGO_DEFAULT_ADMIN_USERNAME: admin
+      SFTPGO_DEFAULT_ADMIN_PASSWORD: admin
+      # FTP / FTPS (explicite) sur le port 2121, ports passifs 50000-50009
+      SFTPGO_FTPD__BINDINGS__0__PORT: "2121"
+      SFTPGO_FTPD__PASSIVE_PORT_RANGE__START: "50000"
+      SFTPGO_FTPD__PASSIVE_PORT_RANGE__END: "50009"
+      TZ: Africa/Douala
+    ports:
+      - "2022:2022"           # SFTP
+      - "2121:2121"           # FTP / FTPS
+      - "50000-50009:50000-50009"
+      - "8080:8080"           # interface admin + API REST : http://localhost:8080/web/admin
+    volumes:
+      - sftpgo-data:/srv/sftpgo
+      - sftpgo-home:/var/lib/sftpgo
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # boîte de réception web : http://localhost:8025
+
+volumes:
+  pg-data:
+  redis-data:
+  minio-data:
+  sftpgo-data:
+  sftpgo-home:
