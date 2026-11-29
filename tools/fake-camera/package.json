@@ -1,0 +1,22 @@
+{
+  "name": "@cameraftp/fake-camera",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Simule une caméra qui dépose des images sur SFTPGo (SFTP ou FTP) pour tester sans matériel.",
+  "type": "module",
+  "bin": {
+    "fake-camera": "./index.mjs"
+  },
+  "scripts": {
+    "start": "node index.mjs",
+    "demo": "node index.mjs --dry-run --count 5 --interval 1"
+  },
+  "dependencies": {
+    "basic-ftp": "^5.0.5",
+    "sharp": "^0.33.5",
+    "ssh2-sftp-client": "^11.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

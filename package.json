@@ -1,0 +1,24 @@
+{
+  "name": "camera-ftp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Camera FTP – plateforme de stockage, consultation et timelapse d'images de vidéosurveillance (projet HOMNET)",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "services:up": "docker compose -f deploy/docker-compose.dev.yml up -d",
+    "services:down": "docker compose -f deploy/docker-compose.dev.yml down",
+    "services:reset": "docker compose -f deploy/docker-compose.dev.yml down -v",
+    "dev": "npm run dev --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "fake-camera": "node tools/fake-camera/index.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

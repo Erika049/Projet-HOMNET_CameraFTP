@@ -1,0 +1,79 @@
+name: CI
+
+# Vérifie chaque pull request et chaque mise à jour de develop / main.
+# Une PR ne peut être fusionnée que si ce workflow est vert (règle de protection des branches).
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verifier:
+    name: Lint, tests et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Générer le client Prisma
+        if: hashFiles('prisma/schema.prisma') != ''
+        run: npx prisma generate
+
+      - name: Vérifier les migrations Prisma
+        if: hashFiles('prisma/schema.prisma') != ''
+        run: npx prisma validate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Vérifier le docker-compose de développement
+        run: docker compose -f deploy/docker-compose.dev.yml config -q
+
+      - name: Vérifier la fausse caméra
+        run: npm run fake-camera -- --dry-run --count 2 --interval 0.2
+
+  # --- Déploiement sur le serveur de recette ---
+  # À activer par Erika (OPS-01) quand le serveur de recette sera disponible :
+  # 1. Ajouter les secrets RECETTE_HOST, RECETTE_USER, RECETTE_SSH_KEY dans Settings > Secrets and variables > Actions
+  # 2. Décommenter le job ci-dessous
+  #
+  # deploy-recette:
+  #   name: Déploiement recette
+  #   needs: verifier
+  #   if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+  #   runs-on: ubuntu-latest
+  #   environment: recette
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: Déployer via SSH
+  #       uses: appleboy/ssh-action@v1
+  #       with:
+  #         host: ${{ secrets.RECETTE_HOST }}
+  #         username: ${{ secrets.RECETTE_USER }}
+  #         key: ${{ secrets.RECETTE_SSH_KEY }}
+  #         script: |
+  #           cd /opt/camera-ftp
+  #           git fetch origin develop && git reset --hard origin/develop
+  #           docker compose -f deploy/docker-compose.recette.yml up -d --build
