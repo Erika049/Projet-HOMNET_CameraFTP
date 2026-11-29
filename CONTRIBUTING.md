@@ -62,6 +62,28 @@ feature/PH-…    ●●    ●●       ●●●                              
 | Docker Desktop (ou Docker Engine + Compose) | récent | `docker compose version` |
 | VS Code (recommandé) | – | extensions : ESLint, Prettier, Prisma, Docker |
 
+### Installer Docker (obligatoire pour chacun)
+
+Tout le monde a besoin de Docker : il lance PostgreSQL, Redis, MinIO, SFTPGo et Mailpit, sans lesquels l'API et le front-end ne fonctionnent pas. Le code de l'équipe (API, worker, front-end) tourne, lui, directement avec Node.js.
+
+**Poste minimum :** 8 Go de RAM (16 conseillés), 15 Go de disque libre, virtualisation activée dans le BIOS (Intel VT-x / AMD-V).
+
+| Système | Installation |
+|---|---|
+| Windows 10/11 | Activer la virtualisation · PowerShell (admin) : `wsl --install` puis redémarrer · installer **Docker Desktop** (option « WSL 2 ») · attendre « Engine running » |
+| macOS | Installer **Docker Desktop** (version « Apple Silicon » ou « Intel ») · attendre « Engine running » |
+| Linux | `curl -fsSL https://get.docker.com \| sh` · `sudo usermod -aG docker $USER` · se reconnecter |
+
+Réglages conseillés : 4 Go de mémoire pour Docker (macOS : *Settings → Resources* ; Windows : fichier `%USERPROFILE%\.wslconfig` avec `[wsl2]` / `memory=4GB`, puis `wsl --shutdown`).
+
+```bash
+docker --version
+docker compose version
+docker run --rm hello-world      # doit afficher « Hello from Docker! »
+```
+
+En cas de « port is already allocated » (5432, 6379, 8080, 9000…), un autre logiciel utilise le port : le trouver avec `netstat -ano | findstr :5432` (Windows) ou `lsof -i :5432` (macOS / Linux) et l'arrêter. Le détail des problèmes fréquents est dans le guide Word `docs/Camera_FTP_Guide_Git.docx` (section 3.1).
+
 ### Configurer Git
 
 ```bash
@@ -84,7 +106,7 @@ ssh -T git@github.com        # doit afficher "Hi <votre-login>!"
 ### Récupérer le projet
 
 ```bash
-git clone git@github.com:<organisation>/<depot>.git camera-ftp
+git clone git@github.com:Erika049/Projet-HOMNET_CameraFTP.git camera-ftp
 cd camera-ftp
 cp .env.example .env
 npm install
