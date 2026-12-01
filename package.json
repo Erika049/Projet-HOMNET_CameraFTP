@@ -1,24 +1,49 @@
 {
   "name": "camera-ftp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Camera FTP – plateforme de stockage, consultation et timelapse d'images de vidéosurveillance (projet HOMNET)",
+  "description": "Monorepo de la plateforme Camera FTP (HOMNET)",
+  "license": "UNLICENSED",
+  "packageManager": "npm@11.9.0",
+  "engines": {
+    "node": "^22.22.3 || >=24.15.0 <25.0.0",
+    "npm": ">=11.0.0"
+  },
   "workspaces": [
     "apps/*",
     "packages/*",
     "tools/*"
   ],
   "scripts": {
+    "predev": "npm run build -w @camera-ftp/shared",
+    "dev": "concurrently -n api,worker,web -c blue,magenta,green \"npm run dev:api\" \"npm run dev:worker\" \"npm run dev:web\"",
+    "dev:api": "npm run dev -w @camera-ftp/api --if-present",
+    "dev:worker": "npm run dev -w @camera-ftp/worker --if-present",
+    "dev:web": "npm run dev -w @camera-ftp/web --if-present",
+    "build": "npm run build -w @camera-ftp/shared && npm run build -w @camera-ftp/api && npm run build -w @camera-ftp/worker && npm run build -w @camera-ftp/web && npm run build -w @camera-ftp/fake-camera",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lock:generate": "npm install --package-lock-only --ignore-scripts",
     "services:up": "docker compose -f deploy/docker-compose.dev.yml up -d",
     "services:down": "docker compose -f deploy/docker-compose.dev.yml down",
     "services:reset": "docker compose -f deploy/docker-compose.dev.yml down -v",
-    "dev": "npm run dev --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
-    "fake-camera": "node tools/fake-camera/index.mjs"
+    "services:logs": "docker compose -f deploy/docker-compose.dev.yml logs -f",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:studio": "prisma studio",
+    "seed": "tsx prisma/seed.ts",
+    "fake-camera": "npm run start -w @camera-ftp/fake-camera --if-present"
   },
-  "engines": {
-    "node": ">=22"
+  "devDependencies": {
+    "concurrently": "10.0.7",
+    "prettier": "3.10.1",
+    "prisma": "6.16.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.2",
+    "vite": "8.0.0"
   }
 }

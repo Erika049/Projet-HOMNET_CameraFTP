@@ -1,38 +1,24 @@
-# Relecteurs demandés automatiquement par GitHub selon les fichiers modifiés.
-# Le dernier motif qui correspond l'emporte.
-# Dév. 1 – Erika DZEMAZO   : caméras, réception, infrastructure
-# Dév. 2 – Wilfried DJEGUE : comptes, authentification, sécurité, notifications
-# Dév. 3 – Lionel YOUASSA  : portail client, vidéos timelapse
-# Dév. 4 – Yvan TCHAKAM    : administration, conservation, abonnements, schéma de données
-#
-# Remplacer @GITHUB_xxx par les identifiants GitHub réels de chacun.
-
-# Par défaut : n'importe quel autre membre peut relire
 *                               @GITHUB_ERIKA @GITHUB_WILFRIED @GITHUB_LIONEL @GITHUB_YVAN
 
-# Dév. 1 – Erika
-/apps/api/src/cameras/          @GITHUB_ERIKA
-/apps/api/src/ingestion/        @GITHUB_ERIKA
-/deploy/                        @GITHUB_ERIKA
-/.github/workflows/             @GITHUB_ERIKA
-/tools/fake-camera/             @GITHUB_ERIKA
+/apps/api/src/modules/cameras/       @GITHUB_ERIKA
+/apps/api/src/modules/clients/       @GITHUB_ERIKA
+/apps/api/src/modules/ingestion/     @GITHUB_ERIKA
+/apps/api/src/modules/images/        @GITHUB_ERIKA
+/deploy/                             @GITHUB_ERIKA
+/tools/fake-camera/                  @GITHUB_ERIKA
 
-# Dév. 2 – Wilfried
-/apps/api/src/identity/         @GITHUB_WILFRIED
-/apps/api/src/notifications/    @GITHUB_WILFRIED
+/apps/api/src/modules/identity/      @GITHUB_WILFRIED
+/apps/api/src/modules/notifications/ @GITHUB_WILFRIED
 
-# Dév. 3 – Lionel
-/apps/web/                      @GITHUB_LIONEL
-/apps/api/src/portal/           @GITHUB_LIONEL
-/apps/api/src/video/            @GITHUB_LIONEL
-/apps/worker/src/timelapse/     @GITHUB_LIONEL
+/apps/web/                           @GITHUB_LIONEL
+/apps/api/src/modules/portal/        @GITHUB_LIONEL
+/apps/api/src/modules/video/         @GITHUB_LIONEL
+/apps/worker/src/queues/timelapse/   @GITHUB_LIONEL
 
-# Dév. 4 – Yvan
-/apps/api/src/retention/        @GITHUB_YVAN
-/apps/api/src/subscriptions/    @GITHUB_YVAN
-/apps/api/src/admin/            @GITHUB_YVAN
-/apps/worker/src/retention/     @GITHUB_YVAN
-/prisma/                        @GITHUB_YVAN
+/apps/api/src/modules/retention/     @GITHUB_YVAN
+/apps/api/src/modules/subscriptions/ @GITHUB_YVAN
+/apps/api/src/modules/admin/         @GITHUB_YVAN
+/apps/api/src/modules/audit/         @GITHUB_YVAN
+/prisma/                             @GITHUB_YVAN
 
-# Types partagés front / back : relus par Lionel (front) et Yvan (modèle)
-/packages/shared/               @GITHUB_LIONEL @GITHUB_YVAN
+/packages/shared/                    @GITHUB_LIONEL @GITHUB_YVAN

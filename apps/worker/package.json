@@ -1,0 +1,26 @@
+{
+  "name": "@camera-ftp/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Workers BullMQ de la plateforme Camera FTP",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@camera-ftp/shared": "0.1.0",
+    "@prisma/client": "6.16.0",
+    "bullmq": "6.7.10",
+    "dotenv": "18.0.10",
+    "ioredis": "6.1.0",
+    "minio": "8.0.7",
+    "nodemailer": "10.6.2",
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15"
+  }
+}
