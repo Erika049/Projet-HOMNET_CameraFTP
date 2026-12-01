@@ -1,35 +1,55 @@
 # Dépendances
 node_modules/
 
-# Builds
+# Variables d'environnement et secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Builds et caches
 dist/
 build/
 coverage/
 .turbo/
+.cache/
 *.tsbuildinfo
-
-# Variables d'environnement (ne JAMAIS commiter les vraies valeurs)
-.env
-.env.*
-!.env.example
-
-# Fausse caméra : images générées en mode --dry-run
-tools/fake-camera/out/
-
-# Données locales des conteneurs (si montées dans le dépôt)
-deploy/data/
+.eslintcache
+.vite/
+.vercel/
 
 # Journaux
+logs/
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# Tests de bout en bout
-playwright-report/
-test-results/
+# Prisma
+prisma/*.db
+prisma/*.db-journal
+prisma/dev.db*
 
-# Éditeurs / OS
+# Données locales et exports
+storage/
+uploads/
+tmp/
+temp/
+tools/fake-camera/out/
+
+# IDE et systèmes
+.idea/
 .vscode/*
 !.vscode/extensions.json
-.idea/
+!.vscode/settings.json
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# Divers
+*.local
+*.swp

@@ -1,62 +1,58 @@
-# Services nécessaires pour développer Camera FTP en local.
-# L'API, le worker et le front-end tournent HORS Docker (npm run dev) pour le rechargement automatique.
-#
-#   docker compose -f deploy/docker-compose.dev.yml up -d     # démarrer
-#   docker compose -f deploy/docker-compose.dev.yml ps        # vérifier
-#   docker compose -f deploy/docker-compose.dev.yml down      # arrêter (données conservées)
-#   docker compose -f deploy/docker-compose.dev.yml down -v   # arrêter ET effacer les données
-#
-# Identifiants de DÉVELOPPEMENT uniquement — identiques à .env.example.
-
-name: cameraftp-dev
+name: camera-ftp-dev
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
+    container_name: camera-ftp-postgres
     environment:
       POSTGRES_USER: cameraftp
       POSTGRES_PASSWORD: cameraftp
       POSTGRES_DB: cameraftp
-      TZ: Africa/Douala
     ports:
       - "5432:5432"
     volumes:
-      - pg-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cameraftp -d cameraftp"]
-      interval: 5s
-      retries: 10
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:7-alpine
+    container_name: camera-ftp-redis
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
     volumes:
       - redis-data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      retries: 10
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   minio:
     image: minio/minio:latest
-    command: server /data --console-address ":9001"
+    container_name: camera-ftp-minio
+    command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: cameraftp
       MINIO_ROOT_PASSWORD: cameraftp-secret
     ports:
-      - "9000:9000"   # API S3
-      - "9001:9001"   # console web : http://localhost:9001
+      - "9000:9000"
+      - "9001:9001"
     volumes:
       - minio-data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      retries: 10
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-  # Crée le bucket "cameraftp" au premier démarrage, puis s'arrête.
   minio-init:
     image: minio/mc:latest
+    container_name: camera-ftp-minio-init
     depends_on:
       minio:
         condition: service_healthy
@@ -65,38 +61,37 @@ services:
       mc alias set local http://minio:9000 cameraftp cameraftp-secret &&
       mc mb --ignore-existing local/cameraftp &&
       mc anonymous set none local/cameraftp &&
-      echo 'Bucket cameraftp prêt (privé)'
+      exit 0
       "
-    restart: "no"
 
   sftpgo:
-    image: drakkan/sftpgo:v2
+    image: drakkan/sftpgo:latest
+    container_name: camera-ftp-sftpgo
     environment:
-      SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN: "true"
       SFTPGO_DEFAULT_ADMIN_USERNAME: admin
       SFTPGO_DEFAULT_ADMIN_PASSWORD: admin
-      # FTP / FTPS (explicite) sur le port 2121, ports passifs 50000-50009
+      SFTPGO_HTTPD__BINDINGS__0__PORT: "8080"
       SFTPGO_FTPD__BINDINGS__0__PORT: "2121"
-      SFTPGO_FTPD__PASSIVE_PORT_RANGE__START: "50000"
-      SFTPGO_FTPD__PASSIVE_PORT_RANGE__END: "50009"
-      TZ: Africa/Douala
+      SFTPGO_FTPD__BINDINGS__0__PASSIVE_PORTS: "50000-50009"
+      SFTPGO_SFTPD__BINDINGS__0__PORT: "2022"
     ports:
-      - "2022:2022"           # SFTP
-      - "2121:2121"           # FTP / FTPS
+      - "8080:8080"
+      - "2121:2121"
+      - "2022:2022"
       - "50000-50009:50000-50009"
-      - "8080:8080"           # interface admin + API REST : http://localhost:8080/web/admin
     volumes:
-      - sftpgo-data:/srv/sftpgo
-      - sftpgo-home:/var/lib/sftpgo
+      - sftpgo-data:/var/lib/sftpgo
+      - sftpgo-home:/srv/sftpgo
 
   mailpit:
     image: axllent/mailpit:latest
+    container_name: camera-ftp-mailpit
     ports:
-      - "1025:1025"   # SMTP
-      - "8025:8025"   # boîte de réception web : http://localhost:8025
+      - "1025:1025"
+      - "8025:8025"
 
 volumes:
-  pg-data:
+  postgres-data:
   redis-data:
   minio-data:
   sftpgo-data:
