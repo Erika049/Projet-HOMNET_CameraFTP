@@ -6,8 +6,11 @@ import { BrowserRouter } from "react-router-dom";
 import "@mantine/core/styles.css";
 import "./styles/global.css";
 import { App } from "./App";
+import { theme } from "./theme";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
+});
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
@@ -16,7 +19,7 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <MantineProvider defaultColorScheme="auto">
+    <MantineProvider theme={theme} defaultColorScheme="light">
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <App />
