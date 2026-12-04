@@ -1,15 +1,16 @@
-import type { INestApplication } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AppModule } from "../src/app.module";
+import { configureHttp } from "../src/app.setup";
 
 describe("Health (e2e)", () => {
-  let app: INestApplication | undefined;
+  let app: NestExpressApplication | undefined;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
-    app.setGlobalPrefix("api/v1");
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureHttp(app);
     await app.init();
   });
 
