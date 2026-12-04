@@ -6,3 +6,267 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+// ---------------------------------------------------------------------------
+// Identité, comptes et clients (Dév. 2 : IAM-01 à IAM-09, ABO-04)
+// ---------------------------------------------------------------------------
+
+/// Profils du §3. Le profil « Installateur » est exclu de cette version (décision HOMNET).
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  SUPPORT
+  CLIENT
+
+  @@map("user_role")
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+
+  @@map("user_status")
+}
+
+/// Cycle de vie d'un client (§5.4, §13.2, PC-9).
+enum ClientStatus {
+  /// Compte actif.
+  ACTIVE
+  /// Désactivé par un administrateur : portail et transferts bloqués, données conservées.
+  DISABLED
+  /// Résiliation demandée : accès maintenu jusqu'à `accessEndsAt` (30 jours).
+  TERMINATING
+  /// Résilié : accès fermé, export possible jusqu'à `exportEndsAt`, puis suppression.
+  TERMINATED
+
+  @@map("client_status")
+}
+
+enum OtpChannel {
+  WHATSAPP
+  SMS
+
+  @@map("otp_channel")
+}
+
+model Client {
+  id                     String       @id @default(uuid()) @db.Uuid
+  /// Code lisible affiché dans la console (ex. CLI-0007).
+  code                   String       @unique
+  /// Identifiant de connexion du compte principal ; nomme aussi l'espace logique.
+  login                  String       @unique
+  companyName            String       @map("company_name")
+  contactName            String?      @map("contact_name")
+  email                  String
+  /// Numéro WhatsApp au format E.164 (+2376XXXXXXXX).
+  phone                  String
+  address                String?
+  status                 ClientStatus @default(ACTIVE)
+  /// Préfixe de l'espace isolé du client dans le stockage objet (clients/<login>/).
+  storagePrefix          String       @unique @map("storage_prefix")
+  adminComment           String?      @map("admin_comment")
+  disabledAt             DateTime?    @map("disabled_at")
+  disabledReason         String?      @map("disabled_reason")
+  terminationRequestedAt DateTime?    @map("termination_requested_at")
+  terminationReason      String?      @map("termination_reason")
+  /// Fin de l'accès au portail après une résiliation (J+30).
+  accessEndsAt           DateTime?    @map("access_ends_at")
+  /// Fin de la fenêtre d'export après la fermeture de l'accès (J+60). Au-delà : suppression.
+  exportEndsAt           DateTime?    @map("export_ends_at")
+  terminatedAt           DateTime?    @map("terminated_at")
+  createdAt              DateTime     @default(now()) @map("created_at")
+  updatedAt              DateTime     @updatedAt @map("updated_at")
+
+  users         User[]
+  notifications Notification[]
+
+  @@index([status])
+  @@index([accessEndsAt])
+  @@map("clients")
+}
+
+model User {
+  id                 String      @id @default(uuid()) @db.Uuid
+  login              String      @unique
+  passwordHash       String      @map("password_hash")
+  role               UserRole
+  status             UserStatus  @default(ACTIVE)
+  displayName        String      @map("display_name")
+  email              String?
+  /// Numéro utilisé pour l'OTP (WhatsApp, puis SMS), format E.164.
+  phone              String?
+  /// Renseigné pour le profil CLIENT uniquement.
+  clientId           String?     @map("client_id") @db.Uuid
+  /// Mot de passe temporaire : changement obligatoire à la prochaine connexion.
+  mustChangePassword Boolean     @default(false) @map("must_change_password")
+  passwordChangedAt  DateTime?   @map("password_changed_at")
+  lastLoginAt        DateTime?   @map("last_login_at")
+  lastOtpChannel     OtpChannel? @map("last_otp_channel")
+  /// Incrémenté à chaque désactivation ou réinitialisation : invalide les jetons d'accès en cours.
+  sessionVersion     Int         @default(0) @map("session_version")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+
+  client              Client?              @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  notifications       Notification[]
+
+  @@index([clientId])
+  @@index([role, status])
+  @@map("users")
+}
+
+/// Session révocable : un jeton de rafraîchissement par appareil, avec rotation.
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// Famille de rotation : la réutilisation d'un jeton déjà tourné révoque toute la famille.
+  familyId   String    @map("family_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  rememberMe Boolean   @default(false) @map("remember_me")
+  userAgent  String?   @map("user_agent")
+  ip         String?
+  expiresAt  DateTime  @map("expires_at")
+  rotatedAt  DateTime? @map("rotated_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+enum PasswordResetKind {
+  /// Lien d'activation envoyé à la création du compte : le client choisit son mot de passe.
+  ACTIVATION
+  /// Lien envoyé par un administrateur ou le support (valable 30 minutes).
+  ADMIN_LINK
+  /// Jeton délivré après validation du code « mot de passe oublié » (valable 10 minutes).
+  SELF_SERVICE
+
+  @@map("password_reset_kind")
+}
+
+model PasswordResetToken {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String            @map("user_id") @db.Uuid
+  kind        PasswordResetKind
+  tokenHash   String            @unique @map("token_hash")
+  expiresAt   DateTime          @map("expires_at")
+  usedAt      DateTime?         @map("used_at")
+  revokedAt   DateTime?         @map("revoked_at")
+  createdById String?           @map("created_by_id") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Journal d'audit (IAM-07, §15.3) : append-only, protégé par un trigger SQL.
+// ---------------------------------------------------------------------------
+
+enum AuditCategory {
+  SECURITY
+  DATA
+  CONFIGURATION
+
+  @@map("audit_category")
+}
+
+enum AuditResult {
+  SUCCESS
+  FAILURE
+
+  @@map("audit_result")
+}
+
+model AuditLog {
+  id          String        @id @default(uuid()) @db.Uuid
+  /// Référence lisible communiquée aux utilisateurs (ex. AUD-2026-48211).
+  reference   String        @unique
+  occurredAt  DateTime      @default(now()) @map("occurred_at")
+  actorUserId String?       @map("actor_user_id") @db.Uuid
+  actorRole   UserRole?     @map("actor_role")
+  /// Nom affiché de l'acteur, figé au moment de l'action (« Inconnu » si non authentifié).
+  actorLabel  String        @map("actor_label")
+  action      String
+  category    AuditCategory
+  result      AuditResult
+  targetType  String?       @map("target_type")
+  targetId    String?       @map("target_id")
+  targetLabel String?       @map("target_label")
+  clientId    String?       @map("client_id") @db.Uuid
+  reason      String?
+  ip          String?
+  userAgent   String?       @map("user_agent")
+  requestId   String?       @map("request_id")
+  metadata    Json?
+
+  @@index([occurredAt])
+  @@index([clientId, occurredAt])
+  @@index([actorUserId, occurredAt])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (NOT-01, NOT-02, §14)
+// ---------------------------------------------------------------------------
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  SMS
+  /// Message affiché dans le portail client.
+  PORTAL
+  /// Message affiché dans la console d'administration.
+  CONSOLE
+
+  @@map("notification_channel")
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  /// Notification de portail ou de console lue par son destinataire.
+  READ
+
+  @@map("notification_status")
+}
+
+model Notification {
+  id                String              @id @default(uuid()) @db.Uuid
+  event             String
+  channel           NotificationChannel
+  status            NotificationStatus  @default(PENDING)
+  /// Destinataire technique (e-mail, numéro) ; vide pour PORTAL et CONSOLE.
+  recipient         String?
+  /// Utilisateur destinataire (portail) ; vide pour une notification de console globale.
+  userId            String?             @map("user_id") @db.Uuid
+  clientId          String?             @map("client_id") @db.Uuid
+  subject           String
+  body              String
+  provider          String?
+  providerMessageId String?             @map("provider_message_id")
+  error             String?
+  attempts          Int                 @default(0)
+  createdAt         DateTime            @default(now()) @map("created_at")
+  sentAt            DateTime?           @map("sent_at")
+  readAt            DateTime?           @map("read_at")
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([userId, channel, readAt])
+  @@index([clientId, createdAt])
+  @@index([channel, status])
+  @@index([event])
+  @@map("notifications")
+}
