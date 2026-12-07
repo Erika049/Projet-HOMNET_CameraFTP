@@ -1,25 +1,7 @@
-import {
-  Box,
-  Button,
-  Grid,
-  Group,
-  Modal,
-  Paper,
-  Stack,
-  Text,
-} from "@mantine/core";
-import { useEffect } from "react";
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconDownload,
-} from "../../../components/icons";
-import {
-  formatBytes,
-  formatDate,
-  formatDateTime,
-  formatNumber,
-} from "../../../lib/format";
+import { Alert, Box, Button, Grid, Group, Modal, Paper, Stack, Text } from "@mantine/core";
+import { useEffect, useState } from "react";
+import { IconChevronLeft, IconChevronRight, IconDownload } from "../../../components/icons";
+import { formatBytes, formatDate, formatDateTime, formatNumber } from "../../../lib/format";
 import type { PortalImage } from "../types";
 import { ScenePlaceholder } from "./ScenePlaceholder";
 
@@ -32,6 +14,7 @@ interface ImageViewerProps {
   onClose: () => void;
   onPrevious: () => void;
   onNext: () => void;
+  onDownload: (image: PortalImage) => Promise<void>;
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {
@@ -56,7 +39,18 @@ export function ImageViewer({
   onClose,
   onPrevious,
   onNext,
+  onDownload,
 }: ImageViewerProps) {
+  const [downloadStatus, setDownloadStatus] = useState<"idle" | "loading" | "success" | "error">(
+    "idle",
+  );
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDownloadStatus("idle");
+    setDownloadError(null);
+  }, [image.id]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "ArrowLeft") {
@@ -72,6 +66,22 @@ export function ImageViewer({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onPrevious, onNext]);
+
+  const handleDownload = async () => {
+    setDownloadStatus("loading");
+    setDownloadError(null);
+    try {
+      await onDownload(image);
+      setDownloadStatus("success");
+    } catch (error) {
+      setDownloadStatus("error");
+      setDownloadError(
+        error instanceof Error
+          ? error.message
+          : "Le téléchargement a échoué. Réessayez dans un instant.",
+      );
+    }
+  };
 
   return (
     <Modal
@@ -97,8 +107,7 @@ export function ImageViewer({
             style={{
               position: "absolute",
               inset: 0,
-              background:
-                "linear-gradient(180deg, transparent 60%, rgba(0,0,0,0.65) 100%)",
+              background: "linear-gradient(180deg, transparent 60%, rgba(0,0,0,0.65) 100%)",
             }}
           />
           <Box style={{ position: "absolute", left: 12, right: 12, bottom: 10 }}>
@@ -121,8 +130,8 @@ export function ImageViewer({
             Image précédente
           </Button>
           <Text size="sm" c="dimmed" ta="center">
-            Image {formatNumber(globalIndex)} / {formatNumber(globalTotal)} · touches ← →
-            pour naviguer
+            Image {formatNumber(globalIndex)} / {formatNumber(globalTotal)} · touches ← → pour
+            naviguer
           </Text>
           <Button
             variant="default"
@@ -142,20 +151,14 @@ export function ImageViewer({
               </Text>
               <Stack gap="xs">
                 <InfoRow label="Caméra" value={image.cameraName} />
-                <InfoRow
-                  label="Capture (caméra)"
-                  value={formatDateTime(image.capturedAt)}
-                />
+                <InfoRow label="Capture (caméra)" value={formatDateTime(image.capturedAt)} />
                 <InfoRow label="Réception" value={formatDateTime(image.receivedAt)} />
                 <InfoRow
                   label="Format"
                   value={`${image.format} · ${image.width} × ${image.height}`}
                 />
                 <InfoRow label="Taille" value={formatBytes(image.sizeBytes)} />
-                <InfoRow
-                  label="Disponible jusqu'au"
-                  value={formatDate(image.availableUntil)}
-                />
+                <InfoRow label="Disponible jusqu'au" value={formatDate(image.availableUntil)} />
               </Stack>
             </Paper>
           </Grid.Col>
@@ -167,13 +170,26 @@ export function ImageViewer({
               <Button
                 fullWidth
                 leftSection={<IconDownload size={16} />}
-                disabled
+                onClick={handleDownload}
+                loading={downloadStatus === "loading"}
               >
                 Télécharger l'original
               </Button>
-              <Text size="xs" c="dimmed" mt="xs">
-                Le lien sécurisé sera disponible prochainement.
-              </Text>
+              {downloadStatus === "success" ? (
+                <Text size="xs" c="green" mt="xs">
+                  Téléchargement préparé. Le lien sécurisé reste valable 5 minutes.
+                </Text>
+              ) : null}
+              {downloadStatus === "error" && downloadError ? (
+                <Alert color="red" variant="light" mt="xs">
+                  {downloadError}
+                </Alert>
+              ) : null}
+              {downloadStatus === "idle" ? (
+                <Text size="xs" c="dimmed" mt="xs">
+                  Lien de téléchargement sécurisé, valable 5 minutes.
+                </Text>
+              ) : null}
             </Paper>
           </Grid.Col>
         </Grid>

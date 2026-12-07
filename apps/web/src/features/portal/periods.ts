@@ -30,6 +30,30 @@ export function toDateInputValue(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+export function toTimeInputValue(date: Date): string {
+  const hours = `${date.getHours()}`.padStart(2, "0");
+  const minutes = `${date.getMinutes()}`.padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+export function combineDateAndTime(dateValue: string, timeValue: string): Date | null {
+  const date = parseDateInput(dateValue);
+  const match = /^(\d{2}):(\d{2})$/.exec(timeValue);
+  if (!date || !match) return null;
+
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+
+  const combined = new Date(date);
+  combined.setHours(hours, minutes, 0, 0);
+  return combined;
+}
+
+export function getDisplayTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "heure locale";
+}
+
 export function parseDateInput(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return null;
@@ -39,11 +63,7 @@ export function parseDateInput(value: string): Date | null {
   const day = Number(match[3]);
   const date = new Date(year, month - 1, day);
 
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
     return null;
   }
 

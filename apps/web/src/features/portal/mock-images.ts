@@ -51,7 +51,7 @@ function imagesForCamera(camera: (typeof mockCameras)[number], cameraIndex: numb
         ? camera.status === "offline"
           ? new Date(now.getTime() - (2 * 3600 + 14 * 60) * 1000)
           : new Date(now.getTime() - 2_000 - cameraIndex * 1_000)
-        : new Date(dayStart.getTime() + 14 * 3600 + 30 * 60 * 1000);
+        : new Date(dayStart.getTime() + (14 * 3600 + 30 * 60) * 1000);
 
     for (let index = 0; index < count; index += 1) {
       const captured = new Date(endTime.getTime() - index * IMAGE_INTERVAL_MS);
@@ -82,8 +82,7 @@ function imagesForCamera(camera: (typeof mockCameras)[number], cameraIndex: numb
 export const mockImages: PortalImage[] = mockCameras
   .flatMap((camera, index) => imagesForCamera(camera, index))
   .sort(
-    (left, right) =>
-      new Date(right.capturedAt).getTime() - new Date(left.capturedAt).getTime(),
+    (left, right) => new Date(right.capturedAt).getTime() - new Date(left.capturedAt).getTime(),
   );
 
 export function queryMockImages(query: ImageQuery = {}): ImagePage {
@@ -103,8 +102,7 @@ export function queryMockImages(query: ImageQuery = {}): ImagePage {
   const order = query.order ?? "desc";
   if (order === "asc") {
     filtered.sort(
-      (left, right) =>
-        new Date(left.capturedAt).getTime() - new Date(right.capturedAt).getTime(),
+      (left, right) => new Date(left.capturedAt).getTime() - new Date(right.capturedAt).getTime(),
     );
   }
 

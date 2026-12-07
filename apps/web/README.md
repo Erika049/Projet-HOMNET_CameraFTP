@@ -4,21 +4,27 @@ Interface React du portail client et de la console d'administration.
 
 ## État actuel
 
-Les Sprints 1 et 2 de la partie portail client sont implémentés en mode démonstration :
+Les Sprints 1, 2 et 3 de la partie portail client sont implémentés en mode démonstration :
 
 - **POR-01** : socle front-end, thème Mantine, layout client, navigation, composants communs.
 - **POR-02** : tableau de bord avec salutation, alerte de caméra hors ligne, synthèse
   (caméras, images, stockage, vidéos), tableau des caméras, offre et dernières images.
 - **POR-03** : liste des caméras avec recherche et filtres par état.
-- **POR-04** : galerie chronologique par caméra et période, filtres temporels de base,
+- **POR-04** : galerie chronologique par caméra et période, filtres temporels,
   pagination, visionneuse grand format avec navigation précédente/suivante et informations.
+- **POR-05** : filtres avancés avec période personnalisée, contrôle de la rétention,
+  bornes de dates et indication du fuseau horaire.
+- **POR-06** : sélection multiple d'images, téléchargement individuel et groupé,
+  archive ZIP de démonstration et limite de 50 images par lot.
 - **POR-08** : page « Mon offre » avec quotas, conservation et détails de la formule.
+- **VID-01** : formulaire de nouvelle vidéo timelapse avec caméra, période, cadence,
+  aperçu des images disponibles, détection des doublons et prise en compte des limites
+  de l'offre. La demande créée apparaît au statut « En attente ».
 - Écrans d'authentification : connexion, code de vérification, mot de passe oublié,
   réinitialisation par lien et changement obligatoire du mot de passe temporaire.
 
-Les écrans Vidéos, Nouvelle vidéo et Exports sont présents sous forme d'écrans d'attente
-et seront implémentés dans les prochains sprints (POR-05 à POR-07, VID-01 à VID-06).
-Le téléchargement des images et les filtres avancés seront ajoutés avec POR-05 et POR-06.
+Les écrans Vidéos et Exports restent des écrans d'attente et seront implémentés dans les
+prochains sprints (VID-02 à VID-06, POR-07).
 
 ## Démarrage
 
@@ -42,10 +48,12 @@ Compte de démonstration :
 - Pour tester le changement obligatoire : identifiant `awa.kamga.temporaire`.
 
 Les données simulées couvrent le client **BTP Ndjock / Awa Kamga**, quatre caméras et
-l'offre **Premium** (7 + 30 jours de conservation, 10 caméras). La galerie génère un jeu
-d'images déterministe sur 30 jours, avec une image toutes les 3 secondes, une rétention
-de 37 jours et une pagination de 24 images. Les visuels sont des scènes SVG simulées en
-attendant les URLs signées de l'API.
+l'offre **Premium** (7 + 30 jours de conservation, 10 caméras, 50 vidéos et 2 générations
+simultanées). La galerie génère un jeu d'images déterministe sur 30 jours, avec une image
+toutes les 3 secondes, une rétention de 37 jours et une pagination de 24 images. Les visuels
+sont des scènes SVG simulées en attendant les URLs signées de l'API. Les téléchargements de
+démonstration produisent des SVG ou une archive ZIP contenant un manifeste. Sept vidéos
+simulées couvrent les principaux statuts, dont une génération en cours.
 
 ## Pile
 
@@ -89,8 +97,9 @@ apps/web/
 - `/` : tableau de bord.
 - `/cameras` : liste des caméras.
 - `/galerie` : galerie des images par caméra et période.
+- `/videos/nouvelle` : formulaire de génération d'une vidéo timelapse.
 - `/offre` : offre et quotas.
-- `/videos`, `/videos/nouvelle`, `/exports` : écrans à venir.
+- `/videos`, `/exports` : écrans à venir.
 
 ## Principes d'implémentation
 
@@ -113,8 +122,10 @@ npm run build -w @camera-ftp/web
 ```
 
 Les tests couvrent le formatage, les règles de mot de passe, la liste des caméras, la page
-offre, le tableau de bord, la galerie (ouverture de la visionneuse, navigation et pagination)
-et le parcours connexion → OTP → tableau de bord.
+offre, le tableau de bord, la galerie (filtres, ouverture de la visionneuse, navigation,
+pagination, sélection et téléchargement), le formulaire de nouvelle vidéo (aperçu, doublon,
+régénération et création d'une demande en attente) et le parcours connexion → OTP →
+tableau de bord.
 
 ## Points à confirmer
 
@@ -123,8 +134,11 @@ et le parcours connexion → OTP → tableau de bord.
   10 minutes en attendant l'arbitrage.
 - Le nombre de tentatives OTP est fixé à 5 et le renvoi à 60 secondes côté interface ; le
   backend devra exposer ces valeurs.
-- Les endpoints `/portal/profile`, `/portal/cameras`, `/portal/summary`, `/portal/offer` et
-  `/portal/images` sont provisoires et devront être alignés avec l'API NestJS.
+- Les endpoints `/portal/profile`, `/portal/cameras`, `/portal/summary`, `/portal/offer`,
+  `/portal/images`, `/portal/images/download`, `/portal/videos` et
+  `/portal/videos/preview` sont provisoires et devront être alignés avec l'API NestJS.
+- Le téléchargement réel utilise un lien signé valable 5 minutes ; l'archive ZIP est
+  actuellement produite côté navigateur uniquement en mode démonstration.
 
 ## Documentation liée
 

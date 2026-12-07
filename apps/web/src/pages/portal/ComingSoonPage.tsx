@@ -1,12 +1,4 @@
-import {
-  Button,
-  Card,
-  Group,
-  Stack,
-  Text,
-  ThemeIcon,
-  Title,
-} from "@mantine/core";
+import { Button, Card, Group, Stack, Text, ThemeIcon, Title } from "@mantine/core";
 import { Link, useLocation } from "react-router-dom";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { IconClock } from "../../components/icons";
@@ -15,10 +7,6 @@ const CONTENT: Record<string, { title: string; subtitle: string }> = {
   "/videos": {
     title: "Vidéos timelapse",
     subtitle: "Vos vidéos générées et leur statut de traitement.",
-  },
-  "/videos/nouvelle": {
-    title: "Nouvelle vidéo timelapse",
-    subtitle: "Choisissez une caméra, une période et une cadence.",
   },
   "/exports": {
     title: "Mes exports",
@@ -48,8 +36,8 @@ export function ComingSoonPage() {
             En cours de développement
           </Title>
           <Text c="dimmed" ta="center">
-            Cet écran fait partie des prochaines étapes du portail client. Le socle, la
-            liste des caméras et le détail de votre offre sont déjà disponibles.
+            Cet écran fait partie des prochaines étapes du portail client. Le tableau de bord, la
+            galerie, la génération de vidéos et le détail de votre offre sont déjà disponibles.
           </Text>
           <Group>
             <Button component={Link} to="/">

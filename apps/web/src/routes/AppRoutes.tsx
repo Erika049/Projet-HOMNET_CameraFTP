@@ -10,6 +10,7 @@ import { CamerasPage } from "../pages/portal/CamerasPage";
 import { ComingSoonPage } from "../pages/portal/ComingSoonPage";
 import { DashboardPage } from "../pages/portal/DashboardPage";
 import { GalleryPage } from "../pages/portal/GalleryPage";
+import { NewVideoPage } from "../pages/portal/NewVideoPage";
 import { OfferPage } from "../pages/portal/OfferPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 
@@ -30,17 +31,14 @@ export function AppRoutes() {
       <Route path="/otp" element={<OtpPage />} />
       <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
       <Route path="/reinitialisation" element={<ResetPasswordPage />} />
-      <Route
-        path="/changement-mot-de-passe"
-        element={<ForcedPasswordChangePage />}
-      />
+      <Route path="/changement-mot-de-passe" element={<ForcedPasswordChangePage />} />
       <Route element={<ProtectedLayout />}>
         <Route index element={<DashboardPage />} />
         <Route path="/cameras" element={<CamerasPage />} />
         <Route path="/offre" element={<OfferPage />} />
         <Route path="/galerie" element={<GalleryPage />} />
         <Route path="/videos" element={<ComingSoonPage />} />
-        <Route path="/videos/nouvelle" element={<ComingSoonPage />} />
+        <Route path="/videos/nouvelle" element={<NewVideoPage />} />
         <Route path="/exports" element={<ComingSoonPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

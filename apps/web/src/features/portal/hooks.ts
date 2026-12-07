@@ -1,6 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchCameras, fetchClientProfile, fetchImages, fetchOffer, fetchSummary } from "./api";
-import type { ImageQuery } from "./types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createVideoRequest,
+  fetchCameras,
+  fetchClientProfile,
+  fetchImages,
+  fetchOffer,
+  fetchSummary,
+  fetchVideoPreview,
+  fetchVideos,
+} from "./api";
+import type { CreateVideoInput, ImageQuery, VideoPreviewQuery } from "./types";
 
 export const portalQueryKeys = {
   profile: ["portal", "profile"] as const,
@@ -8,6 +17,8 @@ export const portalQueryKeys = {
   summary: ["portal", "summary"] as const,
   offer: ["portal", "offer"] as const,
   images: (query: ImageQuery) => ["portal", "images", query] as const,
+  videos: ["portal", "videos"] as const,
+  videoPreview: (query: VideoPreviewQuery) => ["portal", "videos", "preview", query] as const,
 };
 
 export function useClientProfile() {
@@ -31,5 +42,29 @@ export function useImages(query: ImageQuery = {}, enabled = true) {
     queryKey: portalQueryKeys.images(query),
     queryFn: () => fetchImages(query),
     enabled,
+  });
+}
+
+export function useVideos() {
+  return useQuery({ queryKey: portalQueryKeys.videos, queryFn: fetchVideos });
+}
+
+export function useVideoPreview(query: VideoPreviewQuery, enabled = true) {
+  return useQuery({
+    queryKey: portalQueryKeys.videoPreview(query),
+    queryFn: () => fetchVideoPreview(query),
+    enabled,
+  });
+}
+
+export function useCreateVideoRequest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: CreateVideoInput) => createVideoRequest(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: portalQueryKeys.videos });
+      void queryClient.invalidateQueries({ queryKey: portalQueryKeys.summary });
+    },
   });
 }

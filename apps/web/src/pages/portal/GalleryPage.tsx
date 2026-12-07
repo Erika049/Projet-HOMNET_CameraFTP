@@ -17,12 +17,18 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ErrorState } from "../../components/feedback/ErrorState";
 import { LoadingState } from "../../components/feedback/LoadingState";
 import { PageHeader } from "../../components/layout/PageHeader";
-import { IconAlert, IconVideo } from "../../components/icons";
+import { IconAlert, IconDownload, IconVideo } from "../../components/icons";
 import { GalleryImageCard } from "../../features/portal/components/GalleryImageCard";
 import { ImageViewer } from "../../features/portal/components/ImageViewer";
+import {
+  downloadImage,
+  downloadImages,
+  MAX_DOWNLOAD_SELECTION,
+} from "../../features/portal/downloads";
 import { useCameras, useImages, useOffer } from "../../features/portal/hooks";
 import {
   endOfDay,
+  getDisplayTimeZone,
   parseDateInput,
   resolvePeriodRange,
   startOfDay,
@@ -50,15 +56,24 @@ export function GalleryPage() {
   const [customTo, setCustomTo] = useState(() => toDateInputValue(new Date()));
   const [page, setPage] = useState(1);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [selectedImages, setSelectedImages] = useState<Map<string, PortalImage>>(new Map());
+  const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   const cameras = useCameras();
   const offer = useOffer();
+  const retentionDays = offer.data
+    ? offer.data.retentionStandardDays + offer.data.retentionExtraDays
+    : 37;
+  const retentionStart = startOfDay(new Date(Date.now() - retentionDays * 86_400_000));
+  const todayEnd = endOfDay(new Date());
 
   useEffect(() => {
     if (!cameras.data) return;
     if (cameraId && cameras.data.some((camera) => camera.id === cameraId)) return;
-    const preferred =
-      cameras.data.find((camera) => camera.status === "active") ?? cameras.data[0];
+    const preferred = cameras.data.find((camera) => camera.status === "active") ?? cameras.data[0];
     if (preferred && preferred.id !== cameraId) setCameraId(preferred.id);
   }, [cameraId, cameras.data]);
 
@@ -69,20 +84,34 @@ export function GalleryPage() {
     if (!from || !to) {
       return "Sélectionnez une date de début et une date de fin.";
     }
+    if (from.getTime() < retentionStart.getTime()) {
+      return `Les dates antérieures au ${formatDate(
+        retentionStart.toISOString(),
+      )} ne sont plus conservées.`;
+    }
+    if (to.getTime() > todayEnd.getTime()) {
+      return "La date de fin ne peut pas dépasser aujourd'hui.";
+    }
     if (from.getTime() > to.getTime()) {
       return "La date de début doit précéder la date de fin.";
     }
     return null;
-  }, [period, customFrom, customTo]);
+  }, [period, customFrom, customTo, retentionStart, todayEnd]);
 
-  const range = useMemo(
-    () =>
-      resolvePeriodRange(period, customFrom, customTo) ?? {
-        from: startOfDay(new Date()),
-        to: endOfDay(new Date()),
-      },
-    [period, customFrom, customTo],
-  );
+  const requestedRange = resolvePeriodRange(period, customFrom, customTo) ?? {
+    from: startOfDay(new Date()),
+    to: todayEnd,
+  };
+  const range = {
+    from:
+      requestedRange.from.getTime() < retentionStart.getTime()
+        ? retentionStart
+        : requestedRange.from,
+    to: requestedRange.to.getTime() > todayEnd.getTime() ? todayEnd : requestedRange.to,
+  };
+  const rangeClamped =
+    range.from.getTime() !== requestedRange.from.getTime() ||
+    range.to.getTime() !== requestedRange.to.getTime();
 
   const images = useImages(
     {
@@ -98,10 +127,7 @@ export function GalleryPage() {
 
   if (cameras.isError) {
     return (
-      <ErrorState
-        message="Impossible de charger vos caméras."
-        onRetry={() => cameras.refetch()}
-      />
+      <ErrorState message="Impossible de charger vos caméras." onRetry={() => cameras.refetch()} />
     );
   }
 
@@ -111,10 +137,7 @@ export function GalleryPage() {
     label: camera.hasImages ? camera.name : `${camera.name} · aucune image`,
   }));
 
-  const retentionDays = offer.data
-    ? offer.data.retentionStandardDays + offer.data.retentionExtraDays
-    : 37;
-  const unavailableBefore = new Date(Date.now() - retentionDays * 86_400_000);
+  const retentionDaysLabel = `${retentionDays} jour${retentionDays > 1 ? "s" : ""}`;
   const pageImages = images.data?.items ?? [];
   const pageCount = Math.max(
     1,
@@ -122,14 +145,17 @@ export function GalleryPage() {
   );
   const latest = images.data?.latestCapturedAt ?? null;
   const earliest = images.data?.earliestCapturedAt ?? null;
-  const timeRange =
-    latest && earliest ? `${formatTime(earliest)} – ${formatTime(latest)}` : null;
+  const timeRange = latest && earliest ? `${formatTime(earliest)} – ${formatTime(latest)}` : null;
   const sameDay = range.from.toDateString() === range.to.toDateString();
   const longDate = formatLongDate(range.from.toISOString());
   const summaryTitle = sameDay
     ? `${longDate.charAt(0).toUpperCase()}${longDate.slice(1)}`
     : `${formatDate(range.from.toISOString())} → ${formatDate(range.to.toISOString())}`;
   const viewerImage = viewerIndex !== null ? pageImages[viewerIndex] : undefined;
+  const selectedCount = selectedImages.size;
+  const selectionLimitReached = selectedCount >= MAX_DOWNLOAD_SELECTION;
+  const pageAllSelected =
+    pageImages.length > 0 && pageImages.every((image) => selectedImages.has(image.id));
   const timelapseHref = selectedCamera
     ? `/videos/nouvelle?camera=${selectedCamera.id}&from=${encodeURIComponent(
         range.from.toISOString(),
@@ -146,14 +172,90 @@ export function GalleryPage() {
     setViewerIndex(null);
   };
 
+  const resetSelection = () => {
+    setSelectedImages(new Map());
+    setSelectionError(null);
+    setDownloadMessage(null);
+    setDownloadError(null);
+  };
+
   const handleCameraChange = (value: string | null) => {
     setCameraId(value ?? "");
     resetView();
+    resetSelection();
   };
 
   const handlePeriodChange = (value: string) => {
     setPeriod(value as PeriodPreset);
     resetView();
+    resetSelection();
+  };
+
+  const handleSelectImage = (image: PortalImage, selected: boolean) => {
+    setSelectionError(null);
+    setDownloadMessage(null);
+    setDownloadError(null);
+    if (selected && selectedImages.size >= MAX_DOWNLOAD_SELECTION) {
+      setSelectionError(
+        `Vous pouvez sélectionner au maximum ${MAX_DOWNLOAD_SELECTION} images par téléchargement.`,
+      );
+      return;
+    }
+    setSelectedImages((current) => {
+      const next = new Map(current);
+      if (selected) {
+        next.set(image.id, image);
+      } else {
+        next.delete(image.id);
+      }
+      return next;
+    });
+  };
+
+  const handleSelectPage = () => {
+    setSelectionError(null);
+    setDownloadMessage(null);
+    const next = new Map(selectedImages);
+    for (const image of pageImages) {
+      if (next.size >= MAX_DOWNLOAD_SELECTION) {
+        setSelectionError(
+          `Vous pouvez sélectionner au maximum ${MAX_DOWNLOAD_SELECTION} images par téléchargement.`,
+        );
+        break;
+      }
+      next.set(image.id, image);
+    }
+    setSelectedImages(next);
+  };
+
+  const handleClearSelection = () => {
+    setSelectedImages(new Map());
+    setSelectionError(null);
+    setDownloadMessage(null);
+    setDownloadError(null);
+  };
+
+  const handleDownloadSelected = async () => {
+    if (selectedImages.size === 0) return;
+    setDownloading(true);
+    setDownloadError(null);
+    setDownloadMessage(null);
+    try {
+      await downloadImages(Array.from(selectedImages.values()));
+      setDownloadMessage(
+        `Le téléchargement de ${selectedImages.size} image${
+          selectedImages.size > 1 ? "s" : ""
+        } a été préparé.`,
+      );
+    } catch (error) {
+      setDownloadError(
+        error instanceof Error
+          ? error.message
+          : "Le téléchargement a échoué. Réessayez dans un instant.",
+      );
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleOpenImage = (image: PortalImage) => {
@@ -177,11 +279,7 @@ export function GalleryPage() {
         }
         action={
           selectedCamera && timelapseHref ? (
-            <Button
-              component={Link}
-              to={timelapseHref}
-              leftSection={<IconVideo size={16} />}
-            >
+            <Button component={Link} to={timelapseHref} leftSection={<IconVideo size={16} />}>
               Timelapse de cette période
             </Button>
           ) : undefined
@@ -218,7 +316,8 @@ export function GalleryPage() {
                 type="date"
                 label="Du"
                 value={customFrom}
-                max={toDateInputValue(new Date())}
+                min={toDateInputValue(retentionStart)}
+                max={toDateInputValue(todayEnd)}
                 onChange={(event) => {
                   setCustomFrom(event.currentTarget.value);
                   resetView();
@@ -228,7 +327,8 @@ export function GalleryPage() {
                 type="date"
                 label="Au"
                 value={customTo}
-                max={toDateInputValue(new Date())}
+                min={toDateInputValue(retentionStart)}
+                max={toDateInputValue(todayEnd)}
                 onChange={(event) => {
                   setCustomTo(event.currentTarget.value);
                   resetView();
@@ -236,6 +336,11 @@ export function GalleryPage() {
               />
             </Group>
           ) : null}
+
+          <Text size="xs" c="dimmed">
+            Fuseau horaire : {getDisplayTimeZone()} · périodes incluses de 00:00 à 23:59 ·
+            conservation de {retentionDaysLabel}.
+          </Text>
         </Stack>
       </Paper>
 
@@ -245,9 +350,8 @@ export function GalleryPage() {
         icon={<IconAlert size={18} />}
         title="Certaines périodes sont indisponibles"
       >
-        Les images antérieures au {formatDate(unavailableBefore.toISOString())} ne sont
-        plus conservées. Les périodes archivées par HOMNET apparaissent hors de votre
-        espace courant.
+        Les images antérieures au {formatDate(retentionStart.toISOString())} ne sont plus
+        conservées. Les périodes archivées par HOMNET apparaissent hors de votre espace courant.
       </Alert>
 
       {customError ? (
@@ -256,11 +360,15 @@ export function GalleryPage() {
         </Alert>
       ) : null}
 
+      {rangeClamped && !customError ? (
+        <Alert color="yellow" variant="light">
+          La période affichée a été limitée à l'historique encore disponible pour votre offre.
+        </Alert>
+      ) : null}
+
       {!customError ? (
         <>
-          {images.isPending ? (
-            <LoadingState label="Chargement des images…" />
-          ) : null}
+          {images.isPending ? <LoadingState label="Chargement des images…" /> : null}
 
           {images.isError ? (
             <ErrorState
@@ -286,14 +394,69 @@ export function GalleryPage() {
             </Paper>
           ) : null}
 
+          {pageImages.length > 0 ? (
+            <Paper withBorder radius="md" p="sm">
+              <Stack gap="xs">
+                <Group justify="space-between" gap="sm" wrap="wrap">
+                  <Group gap="sm" wrap="wrap">
+                    <Button
+                      variant="default"
+                      size="xs"
+                      onClick={handleSelectPage}
+                      disabled={pageAllSelected || selectionLimitReached}
+                    >
+                      Sélectionner cette page
+                    </Button>
+                    <Button
+                      variant="subtle"
+                      size="xs"
+                      onClick={handleClearSelection}
+                      disabled={selectedCount === 0}
+                    >
+                      Tout désélectionner
+                    </Button>
+                    <Text size="sm" c="dimmed">
+                      {selectedCount} / {MAX_DOWNLOAD_SELECTION} sélectionnée
+                      {selectedCount > 1 ? "s" : ""}
+                    </Text>
+                  </Group>
+                  <Button
+                    leftSection={<IconDownload size={16} />}
+                    onClick={handleDownloadSelected}
+                    loading={downloading}
+                    disabled={selectedCount === 0}
+                  >
+                    Télécharger ({selectedCount})
+                  </Button>
+                </Group>
+
+                {selectionError ? (
+                  <Alert color="orange" variant="light" p="xs">
+                    {selectionError}
+                  </Alert>
+                ) : null}
+                {downloadError ? (
+                  <Alert color="red" variant="light" p="xs">
+                    {downloadError}
+                  </Alert>
+                ) : null}
+                {downloadMessage ? (
+                  <Alert color="green" variant="light" p="xs">
+                    {downloadMessage}
+                  </Alert>
+                ) : null}
+              </Stack>
+            </Paper>
+          ) : null}
+
           {images.data && pageImages.length === 0 ? (
             <Paper withBorder radius="md" p="xl">
               <Center>
                 <Stack gap="xs" align="center">
                   <Text fw={700}>Aucune image pour cette période</Text>
                   <Text size="sm" c="dimmed" ta="center">
-                    Cette caméra n'a pas transmis d'image sur la période sélectionnée,
-                    ou les images ne sont plus conservées.
+                    Cette caméra n'a pas transmis d'image sur la période sélectionnée, ou les images
+                    ne sont plus conservées.
                   </Text>
                 </Stack>
               </Center>
@@ -307,6 +470,10 @@ export function GalleryPage() {
                   key={image.id}
                   image={image}
                   onOpen={handleOpenImage}
+                  selectable
+                  selected={selectedImages.has(image.id)}
+                  onSelect={handleSelectImage}
+                  selectionDisabled={selectionLimitReached}
                 />
               ))}
             </SimpleGrid>
@@ -345,15 +512,14 @@ export function GalleryPage() {
           globalTotal={images.data?.total ?? pageImages.length}
           onClose={() => setViewerIndex(null)}
           onPrevious={() =>
-            setViewerIndex((current) =>
-              current === null ? null : Math.max(0, current - 1),
-            )
+            setViewerIndex((current) => (current === null ? null : Math.max(0, current - 1)))
           }
           onNext={() =>
             setViewerIndex((current) =>
               current === null ? null : Math.min(pageImages.length - 1, current + 1),
             )
           }
+          onDownload={downloadImage}
         />
       ) : null}
     </Stack>
