@@ -3,6 +3,7 @@ import {
   createEvidenceProtection,
   createExportRequest,
   createVideoRequest,
+  deleteVideo,
   fetchCameras,
   fetchClientProfile,
   fetchEvidenceProtections,
@@ -75,6 +76,18 @@ export function useCreateVideoRequest() {
 
   return useMutation({
     mutationFn: (input: CreateVideoInput) => createVideoRequest(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: portalQueryKeys.videos });
+      void queryClient.invalidateQueries({ queryKey: portalQueryKeys.summary });
+    },
+  });
+}
+
+export function useDeleteVideo() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => deleteVideo(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: portalQueryKeys.videos });
       void queryClient.invalidateQueries({ queryKey: portalQueryKeys.summary });

@@ -45,6 +45,7 @@ export const mockVideos: VideoRequest[] = [
     durationSeconds: 0,
     progressPercent: 62,
     sizeBytes: null,
+    videoUrl: null,
     warning: null,
   },
   {
@@ -60,6 +61,7 @@ export const mockVideos: VideoRequest[] = [
     durationSeconds: 875,
     progressPercent: 100,
     sizeBytes: 182 * 1024 ** 2,
+    videoUrl: "/demo-timelapse.mp4",
     warning: null,
   },
   {
@@ -75,6 +77,7 @@ export const mockVideos: VideoRequest[] = [
     durationSeconds: 362,
     progressPercent: 100,
     sizeBytes: 96 * 1024 ** 2,
+    videoUrl: "/demo-timelapse.mp4",
     warning: "12 images manquantes sur la période.",
   },
   {
@@ -90,6 +93,7 @@ export const mockVideos: VideoRequest[] = [
     durationSeconds: 216,
     progressPercent: 100,
     sizeBytes: 41 * 1024 ** 2,
+    videoUrl: "/demo-timelapse.mp4",
     warning: null,
   },
   {
@@ -105,6 +109,7 @@ export const mockVideos: VideoRequest[] = [
     durationSeconds: 0,
     progressPercent: 0,
     sizeBytes: null,
+    videoUrl: null,
     warning: "Aucune image disponible sur cette période.",
   },
   {
@@ -120,6 +125,7 @@ export const mockVideos: VideoRequest[] = [
     durationSeconds: 120,
     progressPercent: 100,
     sizeBytes: 30 * 1024 ** 2,
+    videoUrl: "/demo-timelapse.mp4",
     warning: null,
   },
   {
@@ -135,6 +141,7 @@ export const mockVideos: VideoRequest[] = [
     durationSeconds: 900,
     progressPercent: 100,
     sizeBytes: 190 * 1024 ** 2,
+    videoUrl: "/demo-timelapse.mp4",
     warning: null,
   },
 ];
@@ -290,6 +297,7 @@ export function createMockVideoRequest(input: CreateVideoInput): VideoRequest {
     durationSeconds: Math.round(images.length / input.cadence),
     progressPercent: 0,
     sizeBytes: null,
+    videoUrl: null,
     warning:
       ranges.length > 0
         ? `${ranges.length} lacune${ranges.length > 1 ? "s" : ""} d'images détectée${
@@ -300,4 +308,12 @@ export function createMockVideoRequest(input: CreateVideoInput): VideoRequest {
 
   mockVideos.unshift(request);
   return request;
+}
+
+export function deleteMockVideo(id: string): void {
+  const index = mockVideos.findIndex((video) => video.id === id);
+  if (index === -1) {
+    throw new ApiError(404, "VIDEO_NOT_FOUND", "Cette vidéo est introuvable.");
+  }
+  mockVideos.splice(index, 1);
 }

@@ -75,6 +75,34 @@ export function IconDownload(props: IconProps) {
   );
 }
 
+export function IconPlay(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m8 5 11 7-11 7V5Z" />
+    </IconBase>
+  );
+}
+
+export function IconRefresh(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+      <path d="M20 4v7h-7" />
+    </IconBase>
+  );
+}
+
+export function IconTrash(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M4 7h16" />
+      <path d="M9 7V4h6v3" />
+      <path d="m6 7 1 13h10l1-13" />
+      <path d="M10 11v6M14 11v6" />
+    </IconBase>
+  );
+}
+
 export function IconStar(props: IconProps) {
   return (
     <IconBase {...props}>

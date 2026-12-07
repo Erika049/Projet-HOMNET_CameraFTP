@@ -105,6 +105,7 @@ export interface VideoRequest {
   durationSeconds: number;
   progressPercent: number;
   sizeBytes: number | null;
+  videoUrl: string | null;
   warning: string | null;
 }
 

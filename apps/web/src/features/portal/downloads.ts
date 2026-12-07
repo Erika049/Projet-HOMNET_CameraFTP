@@ -1,6 +1,6 @@
 import { apiRequest, isMockModeEnabled } from "../../lib/api/client";
 import { formatDateTime } from "../../lib/format";
-import type { DownloadLink, PortalImage } from "./types";
+import type { DownloadLink, PortalImage, VideoRequest } from "./types";
 import { createZip } from "./zip";
 
 export const MAX_DOWNLOAD_SELECTION = 50;
@@ -93,12 +93,16 @@ function triggerBlobDownload(blob: Blob, fileName: string) {
   globalThis.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
-function triggerUrlDownload(url: string) {
+function triggerUrlDownload(url: string, fileName?: string) {
   if (typeof document === "undefined") return;
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.target = "_blank";
-  anchor.rel = "noopener noreferrer";
+  if (fileName) {
+    anchor.download = fileName;
+  } else {
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+  }
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
@@ -156,6 +160,46 @@ export async function downloadImages(images: PortalImage[]): Promise<void> {
   const link = await apiRequest<DownloadLink>("/portal/images/download", {
     method: "POST",
     body: JSON.stringify({ imageIds: images.map((image) => image.id) }),
+  });
+  if (!link.url) {
+    throw new Error("Le lien de téléchargement est indisponible.");
+  }
+  triggerUrlDownload(link.url);
+}
+
+export async function downloadVideo(video: VideoRequest): Promise<void> {
+  if (isMockModeEnabled()) {
+    if (video.videoUrl) {
+      triggerUrlDownload(video.videoUrl, `video-${slug(video.name)}.mp4`);
+      return;
+    }
+
+    const manifest = JSON.stringify(
+      {
+        id: video.id,
+        name: video.name,
+        camera: video.cameraName,
+        from: video.from,
+        to: video.to,
+        cadence: video.cadence,
+        durationSeconds: video.durationSeconds,
+        sizeBytes: video.sizeBytes,
+        status: video.status,
+        generatedAt: video.createdAt,
+        note: "Téléchargement de démonstration. Le fichier vidéo binaire est fourni par l'API en production.",
+      },
+      null,
+      2,
+    );
+    triggerBlobDownload(
+      new Blob([manifest], { type: "application/json;charset=utf-8" }),
+      `video-${slug(video.name)}-${timestamp(new Date(video.createdAt))}.json`,
+    );
+    return;
+  }
+
+  const link = await apiRequest<DownloadLink>(`/portal/videos/${video.id}/download`, {
+    method: "POST",
   });
   if (!link.url) {
     throw new Error("Le lien de téléchargement est indisponible.");

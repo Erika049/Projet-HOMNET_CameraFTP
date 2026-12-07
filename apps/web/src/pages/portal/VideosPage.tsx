@@ -1,8 +1,11 @@
 import {
+  ActionIcon,
   Alert,
+  Box,
   Button,
   Center,
   Group,
+  Modal,
   Paper,
   Progress,
   Select,
@@ -17,10 +20,19 @@ import { Link } from "react-router-dom";
 import { ErrorState } from "../../components/feedback/ErrorState";
 import { LoadingState } from "../../components/feedback/LoadingState";
 import { PageHeader } from "../../components/layout/PageHeader";
-import { IconAlert, IconVideo } from "../../components/icons";
+import {
+  IconAlert,
+  IconDownload,
+  IconPlay,
+  IconRefresh,
+  IconTrash,
+  IconVideo,
+} from "../../components/icons";
 import { StatCard } from "../../features/portal/components/StatCard";
 import { VideoStatusBadge } from "../../features/portal/components/StatusBadge";
-import { useOffer, useVideos } from "../../features/portal/hooks";
+import { downloadVideo } from "../../features/portal/downloads";
+import { useDeleteVideo, useOffer, useVideos } from "../../features/portal/hooks";
+import { addDays, startOfDay } from "../../features/portal/periods";
 import type { VideoRequest, VideoStatus } from "../../features/portal/types";
 import {
   formatBytes,
@@ -46,6 +58,25 @@ function isActive(video: VideoRequest): boolean {
   return video.status === "pending" || video.status === "processing";
 }
 
+function isReady(video: VideoRequest): boolean {
+  return video.status === "completed" || video.status === "completed_with_warning";
+}
+
+function regenerateActionLabel(video: VideoRequest): string {
+  return video.status === "failed" ? "Réessayer" : "Régénérer";
+}
+
+function regenerateUrl(video: VideoRequest): string {
+  const params = new URLSearchParams({
+    camera: video.cameraId,
+    from: video.from,
+    to: video.to,
+    cadence: `${video.cadence}`,
+    regenerate: "1",
+  });
+  return `/videos/nouvelle?${params.toString()}`;
+}
+
 function formatPeriod(video: VideoRequest): string {
   const from = new Date(video.from);
   const to = new Date(video.to);
@@ -69,8 +100,14 @@ function progressLabel(video: VideoRequest): string | null {
 export function VideosPage() {
   const videos = useVideos();
   const offer = useOffer();
+  const deleteVideoMutation = useDeleteVideo();
   const [statusFilter, setStatusFilter] = useState<VideoFilter>("all");
   const [cameraFilter, setCameraFilter] = useState("all");
+  const [selectedVideo, setSelectedVideo] = useState<VideoRequest | null>(null);
+  const [videoToDelete, setVideoToDelete] = useState<VideoRequest | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const cameraOptions = useMemo(() => {
     const cameras = new Map<string, string>();
@@ -110,6 +147,46 @@ export function VideosPage() {
   const activeCount = videos.data.filter(isActive).length;
   const maxVideos = offer.data.maxVideos;
   const maxConcurrent = offer.data.concurrentGenerations;
+  const retentionDays = offer.data.retentionStandardDays + offer.data.retentionExtraDays;
+  const retentionStart = startOfDay(addDays(new Date(), -retentionDays));
+
+  const canRegenerate = (video: VideoRequest): boolean =>
+    !isActive(video) && new Date(video.from).getTime() >= retentionStart.getTime();
+
+  const handleDownload = async (video: VideoRequest) => {
+    setActionMessage(null);
+    setActionError(null);
+    try {
+      await downloadVideo(video);
+      setActionMessage(`Le téléchargement de « ${video.name} » a été préparé.`);
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Le téléchargement n'a pas pu être préparé. Réessayez dans un instant.",
+      );
+    }
+  };
+
+  const handleDelete = async () => {
+    const target = videoToDelete;
+    if (!target) return;
+    setDeleteError(null);
+    setActionMessage(null);
+    setActionError(null);
+    try {
+      await deleteVideoMutation.mutateAsync(target.id);
+      setVideoToDelete(null);
+      setSelectedVideo((current) => (current?.id === target.id ? null : current));
+      setActionMessage("La vidéo a été supprimée. Les images originales sont conservées.");
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "La vidéo n'a pas pu être supprimée. Réessayez dans un instant.",
+      );
+    }
+  };
 
   return (
     <Stack gap="lg">
@@ -122,6 +199,18 @@ export function VideosPage() {
           </Button>
         }
       />
+
+      {actionMessage ? (
+        <Alert color="green" variant="light" withCloseButton onClose={() => setActionMessage(null)}>
+          {actionMessage}
+        </Alert>
+      ) : null}
+
+      {actionError ? (
+        <Alert color="red" variant="light" withCloseButton onClose={() => setActionError(null)}>
+          {actionError}
+        </Alert>
+      ) : null}
 
       <SimpleGrid cols={{ base: 1, sm: 2, xl: 4 }} spacing="md">
         <StatCard
@@ -181,7 +270,7 @@ export function VideosPage() {
             </Stack>
           </Center>
         ) : (
-          <Table.ScrollContainer minWidth={980}>
+          <Table.ScrollContainer minWidth={1120}>
             <Table verticalSpacing="sm" highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
@@ -190,6 +279,7 @@ export function VideosPage() {
                   <Table.Th>Cadence</Table.Th>
                   <Table.Th>État</Table.Th>
                   <Table.Th>Durée · Taille</Table.Th>
+                  <Table.Th>Actions</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -246,6 +336,59 @@ export function VideosPage() {
                             : "—"}
                         </Text>
                       </Table.Td>
+                      <Table.Td>
+                        {active ? (
+                          <Text size="xs" c="dimmed">
+                            —
+                          </Text>
+                        ) : (
+                          <Group gap={4} wrap="nowrap">
+                            {isReady(video) ? (
+                              <>
+                                <ActionIcon
+                                  variant="light"
+                                  aria-label={`Lire ${video.name}`}
+                                  title="Lire la vidéo"
+                                  onClick={() => setSelectedVideo(video)}
+                                >
+                                  <IconPlay size={16} />
+                                </ActionIcon>
+                                <ActionIcon
+                                  variant="light"
+                                  aria-label={`Télécharger ${video.name}`}
+                                  title="Télécharger"
+                                  onClick={() => void handleDownload(video)}
+                                >
+                                  <IconDownload size={16} />
+                                </ActionIcon>
+                              </>
+                            ) : null}
+                            {canRegenerate(video) ? (
+                              <ActionIcon
+                                component={Link}
+                                to={regenerateUrl(video)}
+                                variant="light"
+                                aria-label={`${regenerateActionLabel(video)} ${video.name}`}
+                                title={regenerateActionLabel(video)}
+                              >
+                                <IconRefresh size={16} />
+                              </ActionIcon>
+                            ) : null}
+                            <ActionIcon
+                              color="red"
+                              variant="light"
+                              aria-label={`Supprimer ${video.name}`}
+                              title="Supprimer"
+                              onClick={() => {
+                                setDeleteError(null);
+                                setVideoToDelete(video);
+                              }}
+                            >
+                              <IconTrash size={16} />
+                            </ActionIcon>
+                          </Group>
+                        )}
+                      </Table.Td>
                     </Table.Tr>
                   );
                 })}
@@ -259,6 +402,145 @@ export function VideosPage() {
         La régénération est possible uniquement si les images de la période sont encore conservées.
         Supprimer une vidéo ne touche jamais aux images originales.
       </Alert>
+
+      <Modal
+        opened={Boolean(selectedVideo)}
+        onClose={() => setSelectedVideo(null)}
+        title={selectedVideo?.name}
+        size="xl"
+        centered
+      >
+        {selectedVideo ? (
+          <Stack gap="md">
+            {selectedVideo.videoUrl ? (
+              <video
+                controls
+                src={selectedVideo.videoUrl}
+                style={{ width: "100%", borderRadius: 8, background: "#000" }}
+              />
+            ) : (
+              <Paper withBorder radius="md" p="xl" bg="dark.9">
+                <Stack align="center" gap="xs">
+                  <Box c="white">
+                    <IconVideo size={48} />
+                  </Box>
+                  <Text fw={600} c="white">
+                    Lecture de démonstration
+                  </Text>
+                  <Text size="sm" c="gray.4" ta="center">
+                    Le fichier vidéo sera lisible ici dès que le service de génération aura fourni
+                    le média final.
+                  </Text>
+                </Stack>
+              </Paper>
+            )}
+
+            {selectedVideo.warning ? (
+              <Alert color="orange" variant="light" icon={<IconAlert size={18} />}>
+                {selectedVideo.warning}
+              </Alert>
+            ) : null}
+
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+              <Box>
+                <Text size="xs" c="dimmed">
+                  Caméra
+                </Text>
+                <Text size="sm" fw={600}>
+                  {selectedVideo.cameraName}
+                </Text>
+              </Box>
+              <Box>
+                <Text size="xs" c="dimmed">
+                  Période
+                </Text>
+                <Text size="sm" fw={600}>
+                  {formatPeriod(selectedVideo)}
+                </Text>
+              </Box>
+              <Box>
+                <Text size="xs" c="dimmed">
+                  Cadence
+                </Text>
+                <Text size="sm" fw={600}>
+                  {selectedVideo.cadence} i/s
+                </Text>
+              </Box>
+              <Box>
+                <Text size="xs" c="dimmed">
+                  Durée · Taille
+                </Text>
+                <Text size="sm" fw={600}>
+                  {selectedVideo.sizeBytes !== null
+                    ? `${formatDuration(selectedVideo.durationSeconds)} · ${formatBytes(
+                        selectedVideo.sizeBytes,
+                      )}`
+                    : "—"}
+                </Text>
+              </Box>
+            </SimpleGrid>
+
+            <Group justify="flex-end" gap="sm">
+              <Button variant="default" onClick={() => setSelectedVideo(null)}>
+                Fermer
+              </Button>
+              {isReady(selectedVideo) ? (
+                <Button
+                  leftSection={<IconDownload size={16} />}
+                  onClick={() => {
+                    setSelectedVideo(null);
+                    void handleDownload(selectedVideo);
+                  }}
+                >
+                  Télécharger la vidéo
+                </Button>
+              ) : null}
+            </Group>
+          </Stack>
+        ) : null}
+      </Modal>
+
+      <Modal
+        opened={Boolean(videoToDelete)}
+        onClose={() => {
+          setVideoToDelete(null);
+          setDeleteError(null);
+        }}
+        title="Supprimer cette vidéo ?"
+        centered
+      >
+        {videoToDelete ? (
+          <Stack gap="md">
+            <Text>
+              La vidéo « {videoToDelete.name} » sera retirée de votre bibliothèque. Les images
+              originales ne sont pas supprimées.
+            </Text>
+            {deleteError ? (
+              <Alert color="red" variant="light">
+                {deleteError}
+              </Alert>
+            ) : null}
+            <Group justify="flex-end" gap="sm">
+              <Button
+                variant="default"
+                onClick={() => {
+                  setVideoToDelete(null);
+                  setDeleteError(null);
+                }}
+              >
+                Annuler
+              </Button>
+              <Button
+                color="red"
+                loading={deleteVideoMutation.isPending}
+                onClick={() => void handleDelete()}
+              >
+                Supprimer
+              </Button>
+            </Group>
+          </Stack>
+        ) : null}
+      </Modal>
     </Stack>
   );
 }

@@ -62,6 +62,29 @@ describe("NewVideoPage", () => {
     });
   });
 
+  it("préremplit la régénération depuis la bibliothèque", async () => {
+    const existing = mockVideos[1]!;
+
+    renderWithProviders(<NewVideoPage />, {
+      route: `${periodRoute(
+        existing.cameraId,
+        new Date(existing.from),
+        new Date(existing.to),
+      )}&cadence=25&regenerate=1`,
+    });
+
+    expect(await screen.findByText("Une vidéo existe déjà pour cette période")).toBeInTheDocument();
+    expect(screen.getByLabelText("Générer une nouvelle version")).toBeChecked();
+    expect(screen.getByRole("radio", { name: "25 i/s · fluide" })).toBeChecked();
+
+    const submit = screen.getByRole("button", {
+      name: "Lancer la génération",
+    });
+    await waitFor(() => {
+      expect(submit).toBeEnabled();
+    });
+  });
+
   it("crée une demande en attente de génération", async () => {
     const camera = mockCameras[0]!;
     const { from, to } = yesterdayPeriod();

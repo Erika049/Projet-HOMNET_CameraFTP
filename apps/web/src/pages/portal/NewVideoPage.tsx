@@ -56,6 +56,11 @@ function parseIso(value: string | null): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function parseCadence(value: string | null): VideoCadence {
+  const cadence = Number(value);
+  return cadence === 5 || cadence === 10 || cadence === 15 || cadence === 25 ? cadence : 15;
+}
+
 function shortCameraName(name: string): string {
   const parts = name.split("–");
   return (parts[parts.length - 1] ?? name).trim();
@@ -101,10 +106,12 @@ export function NewVideoPage() {
   const [date, setDate] = useState(initialDate);
   const [startTime, setStartTime] = useState(initialStart);
   const [endTime, setEndTime] = useState(initialEnd);
-  const [cadence, setCadence] = useState<VideoCadence>(15);
+  const [cadence, setCadence] = useState<VideoCadence>(() =>
+    parseCadence(searchParams.get("cadence")),
+  );
   const [name, setName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
-  const [regenerate, setRegenerate] = useState(false);
+  const [regenerate, setRegenerate] = useState(searchParams.get("regenerate") === "1");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [created, setCreated] = useState<VideoRequest | null>(null);
 

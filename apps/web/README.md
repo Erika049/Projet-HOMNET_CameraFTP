@@ -4,7 +4,7 @@ Interface React du portail client et de la console d'administration.
 
 ## État actuel
 
-Les Sprints 1 à 4 de la partie portail client sont implémentés en mode démonstration :
+Les Sprints 1 à 5 de la partie portail client sont implémentés en mode démonstration :
 
 - **POR-01** : socle front-end, thème Mantine, layout client, navigation, composants communs.
 - **POR-02** : tableau de bord avec salutation, alerte de caméra hors ligne, synthèse
@@ -22,15 +22,16 @@ Les Sprints 1 à 4 de la partie portail client sont implémentés en mode démon
   de l'offre. La demande créée apparaît au statut « En attente ».
 - **VID-02** : bibliothèque vidéo avec suivi de progression, statuts, avertissements,
   filtres par statut et caméra, compteurs de l'offre et période de génération.
+- **VID-03** : moteur de génération timelapse avec gestion des périodes sans image,
+  des images manquantes, des demandes trop longues et de la nouvelle tentative.
+- **VID-04** : lecture des vidéos, téléchargement, suppression confirmée et régénération
+  préremplie depuis la bibliothèque.
 - **VID-05** : affichage des quotas de vidéos et de générations simultanées de l'offre.
 - **VID-06** : prise en charge des cadences 5, 10, 15 et 25 images par seconde.
 - **POR-07** : demandes d'export d'archives et protection des preuves, avec suivi du
   statut, période concernée, motif et renouvellement d'une protection active.
 - Écrans d'authentification : connexion, code de vérification, mot de passe oublié,
   réinitialisation par lien et changement obligatoire du mot de passe temporaire.
-
-Les prochains sprints couvriront VID-03 et VID-04 (lecture, téléchargement, suppression
-et régénération des vidéos).
 
 ## Démarrage
 
@@ -59,9 +60,10 @@ simultanées). La galerie génère un jeu d'images déterministe sur 30 jours, a
 toutes les 3 secondes, une rétention de 37 jours et une pagination de 24 images. Les visuels
 sont des scènes SVG simulées en attendant les URLs signées de l'API. Les téléchargements de
 démonstration produisent des SVG ou une archive ZIP contenant un manifeste. Sept vidéos
-simulées couvrent les principaux statuts, dont une génération en cours. Deux demandes
-d'export et une protection active sont également simulées pour suivre les statuts et le
-renouvellement.
+simulées couvrent les principaux statuts, dont une génération en cours. La lecture utilise
+une vidéo de démonstration CC0 (`public/demo-timelapse.mp4`) tant que l'API ne fournit pas
+d'URL signée ; le téléchargement mock réutilise ce fichier MP4. Deux demandes d'export et
+une protection active sont également simulées pour suivre les statuts et le renouvellement.
 
 ## Pile
 
@@ -134,8 +136,9 @@ Les tests couvrent le formatage, les règles de mot de passe, la liste des camé
 offre, le tableau de bord, la galerie (filtres, ouverture de la visionneuse, navigation,
 pagination, sélection et téléchargement), le formulaire de nouvelle vidéo (aperçu, doublon,
 régénération et création d'une demande en attente), la bibliothèque vidéo (statuts,
-progression et quotas), les exports et protections (création d'une demande, renouvellement)
-et le parcours connexion → OTP → tableau de bord.
+progression, quotas, lecture, téléchargement, suppression et régénération), les exports et
+protections (création d'une demande, renouvellement) et le parcours connexion → OTP →
+tableau de bord.
 
 ## Points à confirmer
 
@@ -146,10 +149,13 @@ et le parcours connexion → OTP → tableau de bord.
   backend devra exposer ces valeurs.
 - Les endpoints `/portal/profile`, `/portal/cameras`, `/portal/summary`, `/portal/offer`,
   `/portal/images`, `/portal/images/download`, `/portal/videos`,
-  `/portal/videos/preview`, `/portal/exports`, `/portal/protections` et
-  `/portal/protections/:id/renew` sont provisoires et devront être alignés avec l'API NestJS.
+  `/portal/videos/preview`, `/portal/videos/:id`, `/portal/videos/:id/download`,
+  `/portal/exports`, `/portal/protections` et `/portal/protections/:id/renew` sont
+  provisoires et devront être alignés avec l'API NestJS.
 - Le téléchargement réel utilise un lien signé valable 5 minutes ; l'archive ZIP est
-  actuellement produite côté navigateur uniquement en mode démonstration.
+  actuellement produite côté navigateur uniquement en mode démonstration. La lecture et le
+  téléchargement des vidéos utilisent un fichier MP4 de démonstration CC0 en attendant les
+  URLs signées de l'API.
 
 ## Documentation liée
 

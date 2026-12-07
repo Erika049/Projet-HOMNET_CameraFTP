@@ -8,7 +8,12 @@ import {
   renewMockEvidenceProtection,
 } from "./mock-exports";
 import { queryMockImages } from "./mock-images";
-import { buildMockVideoPreview, createMockVideoRequest, mockVideos } from "./mock-videos";
+import {
+  buildMockVideoPreview,
+  createMockVideoRequest,
+  deleteMockVideo,
+  mockVideos,
+} from "./mock-videos";
 import type {
   ClientProfile,
   ClientSummary,
@@ -101,6 +106,14 @@ export function createVideoRequest(input: CreateVideoInput): Promise<VideoReques
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export function deleteVideo(id: string): Promise<void> {
+  if (isMockModeEnabled()) {
+    deleteMockVideo(id);
+    return mockResponse<void>(undefined);
+  }
+  return apiRequest<void>(`/portal/videos/${id}`, { method: "DELETE" });
 }
 
 export function fetchExportRequests(): Promise<ExportRequest[]> {
