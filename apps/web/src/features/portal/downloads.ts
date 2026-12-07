@@ -1,6 +1,6 @@
 import { apiRequest, isMockModeEnabled } from "../../lib/api/client";
 import { formatDateTime } from "../../lib/format";
-import type { DownloadLink, PortalImage, VideoRequest } from "./types";
+import type { DownloadLink, ExportRequest, PortalImage, VideoRequest } from "./types";
 import { createZip } from "./zip";
 
 export const MAX_DOWNLOAD_SELECTION = 50;
@@ -205,4 +205,42 @@ export async function downloadVideo(video: VideoRequest): Promise<void> {
     throw new Error("Le lien de téléchargement est indisponible.");
   }
   triggerUrlDownload(link.url);
+}
+
+export async function downloadExport(request: ExportRequest): Promise<void> {
+  const fileName = `export-${slug(request.reference ?? request.id)}.zip`;
+  if (request.downloadUrl) {
+    triggerUrlDownload(request.downloadUrl, fileName);
+    return;
+  }
+
+  if (!isMockModeEnabled()) {
+    throw new Error("Le lien de téléchargement de l'export est indisponible.");
+  }
+
+  const manifest = JSON.stringify(
+    {
+      id: request.id,
+      reference: request.reference,
+      camera: request.cameraName,
+      from: request.from,
+      to: request.to,
+      reason: request.reason,
+      status: request.status,
+      requestedAt: request.requestedAt,
+      archiveSizeBytes: request.archiveSizeBytes,
+      note: "Archive de démonstration. Les images archivées et l'archive finale sont fournies par l'API en production.",
+    },
+    null,
+    2,
+  );
+  const archive = createZip([
+    { name: "manifest.json", content: manifest },
+    {
+      name: "LISEZ-MOI.txt",
+      content:
+        "Cette archive est une démonstration. Elle contient le manifeste de la demande d'export, mais pas les images archivées.",
+    },
+  ]);
+  triggerBlobDownload(new Blob([archive], { type: "application/zip" }), fileName);
 }

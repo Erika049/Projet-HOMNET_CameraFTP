@@ -85,6 +85,37 @@ describe("NewVideoPage", () => {
     });
   });
 
+  it("préremplit une régénération qui traverse minuit", async () => {
+    const existing = mockVideos.find((video) => video.id === "video-005")!;
+
+    renderWithProviders(<NewVideoPage />, {
+      route: `${periodRoute(existing.cameraId, new Date(existing.from), new Date(existing.to))}&regenerate=1`,
+    });
+
+    expect(await screen.findByLabelText(/Heure de début/)).toHaveValue("20:00");
+    expect(screen.getByLabelText(/Heure de fin/)).toHaveValue("06:00");
+    expect(
+      screen.queryByText("L'heure de fin doit être postérieure à l'heure de début."),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByText("Aucune image disponible")).toBeInTheDocument();
+  });
+
+  it("bloque une période sans image", async () => {
+    const camera = mockCameras[0]!;
+    const from = new Date();
+    from.setDate(from.getDate() - 1);
+    from.setHours(0, 0, 0, 0);
+    const to = new Date(from);
+    to.setMinutes(30);
+
+    renderWithProviders(<NewVideoPage />, {
+      route: periodRoute(camera.id, from, to),
+    });
+
+    expect(await screen.findByText("Aucune image disponible")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lancer la génération" })).toBeDisabled();
+  });
+
   it("crée une demande en attente de génération", async () => {
     const camera = mockCameras[0]!;
     const { from, to } = yesterdayPeriod();

@@ -25,11 +25,12 @@ Les Sprints 1 à 5 de la partie portail client sont implémentés en mode démon
 - **VID-03** : moteur de génération timelapse avec gestion des périodes sans image,
   des images manquantes, des demandes trop longues et de la nouvelle tentative.
 - **VID-04** : lecture des vidéos, téléchargement, suppression confirmée et régénération
-  préremplie depuis la bibliothèque.
+  préremplie depuis la bibliothèque, y compris pour une plage de nuit traversant minuit.
 - **VID-05** : affichage des quotas de vidéos et de générations simultanées de l'offre.
 - **VID-06** : prise en charge des cadences 5, 10, 15 et 25 images par seconde.
 - **POR-07** : demandes d'export d'archives et protection des preuves, avec suivi du
-  statut, période concernée, motif et renouvellement d'une protection active.
+  statut, période concernée, motif, téléchargement d'un export prêt et renouvellement
+  d'une protection active.
 - Écrans d'authentification : connexion, code de vérification, mot de passe oublié,
   réinitialisation par lien et changement obligatoire du mot de passe temporaire.
 
@@ -62,8 +63,9 @@ sont des scènes SVG simulées en attendant les URLs signées de l'API. Les tél
 démonstration produisent des SVG ou une archive ZIP contenant un manifeste. Sept vidéos
 simulées couvrent les principaux statuts, dont une génération en cours. La lecture utilise
 une vidéo de démonstration CC0 (`public/demo-timelapse.mp4`) tant que l'API ne fournit pas
-d'URL signée ; le téléchargement mock réutilise ce fichier MP4. Deux demandes d'export et
-une protection active sont également simulées pour suivre les statuts et le renouvellement.
+d'URL signée ; le téléchargement mock réutilise ce fichier MP4. Deux demandes d'export
+dont une prête et une protection active sont également simulées ; l'export prêt produit
+une archive ZIP de démonstration contenant un manifeste.
 
 ## Pile
 
@@ -137,8 +139,8 @@ offre, le tableau de bord, la galerie (filtres, ouverture de la visionneuse, nav
 pagination, sélection et téléchargement), le formulaire de nouvelle vidéo (aperçu, doublon,
 régénération et création d'une demande en attente), la bibliothèque vidéo (statuts,
 progression, quotas, lecture, téléchargement, suppression et régénération), les exports et
-protections (création d'une demande, renouvellement) et le parcours connexion → OTP →
-tableau de bord.
+protections (création d'une demande, téléchargement d'un export prêt, renouvellement) et
+le parcours connexion → OTP → tableau de bord.
 
 ## Points à confirmer
 
@@ -152,10 +154,11 @@ tableau de bord.
   `/portal/videos/preview`, `/portal/videos/:id`, `/portal/videos/:id/download`,
   `/portal/exports`, `/portal/protections` et `/portal/protections/:id/renew` sont
   provisoires et devront être alignés avec l'API NestJS.
-- Le téléchargement réel utilise un lien signé valable 5 minutes ; l'archive ZIP est
-  actuellement produite côté navigateur uniquement en mode démonstration. La lecture et le
-  téléchargement des vidéos utilisent un fichier MP4 de démonstration CC0 en attendant les
-  URLs signées de l'API.
+- Le téléchargement réel utilise un lien signé valable 5 minutes ; les archives ZIP d'images
+  et d'export sont actuellement produites côté navigateur uniquement en mode démonstration.
+  Le téléchargement d'un export prêt s'appuie sur `downloadUrl` fourni par
+  `/portal/exports`. La lecture et le téléchargement des vidéos utilisent un fichier MP4 de
+  démonstration CC0 en attendant les URLs signées de l'API.
 
 ## Documentation liée
 

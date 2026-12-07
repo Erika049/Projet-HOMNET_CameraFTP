@@ -33,6 +33,7 @@ import {
   useVideos,
 } from "../../features/portal/hooks";
 import {
+  addDays,
   combineDateAndTime,
   endOfDay,
   parseDateInput,
@@ -91,16 +92,24 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function formatVideoPeriod(from: string, to: string): string {
+  const fromDate = new Date(from);
+  const toDate = new Date(to);
+  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) return "—";
+
+  if (fromDate.toDateString() === toDate.toDateString()) {
+    return `${formatDate(from)} à ${formatTime(from)} → ${formatTime(to)}`;
+  }
+  return `${formatDate(from)} ${formatTime(from)} → ${formatDate(to)} ${formatTime(to)}`;
+}
+
 export function NewVideoPage() {
   const [searchParams] = useSearchParams();
   const initialFrom = parseIso(searchParams.get("from"));
   const initialTo = parseIso(searchParams.get("to"));
   const initialDate = initialFrom ? toDateInputValue(initialFrom) : toDateInputValue(new Date());
   const initialStart = initialFrom ? toTimeInputValue(initialFrom) : "07:00";
-  const initialEnd =
-    initialTo && toDateInputValue(initialTo) === initialDate
-      ? toTimeInputValue(initialTo)
-      : "18:00";
+  const initialEnd = initialTo ? toTimeInputValue(initialTo) : "18:00";
 
   const [cameraId, setCameraId] = useState(searchParams.get("camera") ?? "");
   const [date, setDate] = useState(initialDate);
@@ -127,7 +136,11 @@ export function NewVideoPage() {
   const retentionStart = startOfDay(new Date(Date.now() - retentionDays * 86_400_000));
   const todayEnd = endOfDay(new Date());
   const fromDate = combineDateAndTime(date, startTime);
-  const toDate = combineDateAndTime(date, endTime);
+  const sameDayToDate = combineDateAndTime(date, endTime);
+  const crossesMidnight = Boolean(
+    fromDate && sameDayToDate && sameDayToDate.getTime() < fromDate.getTime(),
+  );
+  const toDate = crossesMidnight && sameDayToDate ? addDays(sameDayToDate, 1) : sameDayToDate;
 
   const dateError = useMemo(() => {
     const parsed = parseDateInput(date);
@@ -151,11 +164,14 @@ export function NewVideoPage() {
     if (toDate.getTime() <= fromDate.getTime()) {
       return "L'heure de fin doit être postérieure à l'heure de début.";
     }
+    if (toDate.getTime() > todayEnd.getTime()) {
+      return "La période ne peut pas se terminer dans le futur.";
+    }
     if (toDate.getTime() - fromDate.getTime() > 86_400_000) {
       return "La période ne peut pas dépasser 24 heures.";
     }
     return null;
-  }, [startTime, endTime, fromDate, toDate]);
+  }, [startTime, endTime, fromDate, toDate, todayEnd]);
 
   const nameError = name.trim() ? null : "Donnez un nom à la vidéo.";
   const cameraOptions = (cameras.data ?? []).map((camera) => ({
@@ -226,12 +242,7 @@ export function NewVideoPage() {
           <Stack gap="xs" mt="lg">
             <InfoRow label="Nom" value={created.name} />
             <InfoRow label="Caméra" value={created.cameraName} />
-            <InfoRow
-              label="Période"
-              value={`${formatDate(created.from)} · ${formatTime(
-                created.from,
-              )} – ${formatTime(created.to)}`}
-            />
+            <InfoRow label="Période" value={formatVideoPeriod(created.from, created.to)} />
             <InfoRow label="Cadence" value={`${created.cadence} images/s`} />
             <InfoRow label="Images disponibles" value={formatNumber(created.imageCount)} />
             <InfoRow label="Durée estimée" value={formatDuration(created.durationSeconds)} />
@@ -560,8 +571,8 @@ export function NewVideoPage() {
                 <InfoRow
                   label="Période"
                   value={
-                    fromDate
-                      ? `${formatDate(fromDate.toISOString())} · ${startTime} – ${endTime}`
+                    fromDate && toDate
+                      ? formatVideoPeriod(fromDate.toISOString(), toDate.toISOString())
                       : "—"
                   }
                 />

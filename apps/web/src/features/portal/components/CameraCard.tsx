@@ -57,15 +57,27 @@ export function CameraCard({ camera }: { camera: PortalCamera }) {
           >
             Galerie
           </Button>
-          <Button
-            variant="subtle"
-            size="xs"
-            leftSection={<IconVideo size={16} />}
-            component={Link}
-            to={`/videos/nouvelle?camera=${camera.id}`}
-          >
-            Timelapse
-          </Button>
+          {camera.hasImages ? (
+            <Button
+              variant="subtle"
+              size="xs"
+              leftSection={<IconVideo size={16} />}
+              component={Link}
+              to={`/videos/nouvelle?camera=${camera.id}`}
+            >
+              Timelapse
+            </Button>
+          ) : (
+            <Button
+              variant="subtle"
+              size="xs"
+              leftSection={<IconVideo size={16} />}
+              disabled
+              title="Aucune image disponible"
+            >
+              Timelapse
+            </Button>
+          )}
         </Group>
       </Stack>
     </Card>

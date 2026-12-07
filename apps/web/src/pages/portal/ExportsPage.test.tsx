@@ -54,6 +54,17 @@ describe("ExportsPage", () => {
     expect(await screen.findByText("Renouvellement demandé")).toBeInTheDocument();
   });
 
+  it("télécharge un export prêt", async () => {
+    renderWithProviders(<ExportsPage />, { route: "/exports" });
+
+    await screen.findByText(/EXP-2026-092/);
+    fireEvent.click(screen.getByRole("button", { name: "Télécharger" }));
+
+    expect(
+      await screen.findByText("Le téléchargement de l'export EXP-2026-092 a été préparé."),
+    ).toBeInTheDocument();
+  });
+
   it("crée une demande de protection des preuves", async () => {
     renderWithProviders(<ExportsPage />, { route: "/exports" });
 

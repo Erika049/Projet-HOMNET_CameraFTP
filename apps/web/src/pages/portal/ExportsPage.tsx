@@ -24,6 +24,7 @@ import {
   EvidenceProtectionStatusBadge,
   ExportStatusBadge,
 } from "../../features/portal/components/StatusBadge";
+import { downloadExport } from "../../features/portal/downloads";
 import {
   useCameras,
   useCreateEvidenceProtection,
@@ -62,7 +63,9 @@ function ArchiveRequestForm({ kind, cameras, submitting, onSubmit }: ArchiveRequ
   const defaultDate = toDateInputValue(addDays(new Date(), -1));
   const archiveStart = startOfDay(addDays(new Date(), -ARCHIVE_DAYS));
   const todayEnd = endOfDay(new Date());
-  const [cameraId, setCameraId] = useState(cameras[0]?.id ?? "");
+  const [cameraId, setCameraId] = useState(
+    cameras.find((camera) => camera.hasImages)?.id ?? cameras[0]?.id ?? "",
+  );
   const [from, setFrom] = useState(defaultDate);
   const [to, setTo] = useState(defaultDate);
   const [reason, setReason] = useState("");
@@ -91,6 +94,10 @@ function ArchiveRequestForm({ kind, cameras, submitting, onSubmit }: ArchiveRequ
 
     if (!cameraId) {
       setError("Sélectionnez une caméra.");
+      return;
+    }
+    if (!cameras.find((camera) => camera.id === cameraId)?.hasImages) {
+      setError("Cette caméra n'a pas encore transmis d'image.");
       return;
     }
     if (!fromDate || !toDate) {
@@ -153,7 +160,11 @@ function ArchiveRequestForm({ kind, cameras, submitting, onSubmit }: ArchiveRequ
           <Select
             label="Caméra"
             placeholder="Sélectionnez une caméra"
-            data={cameras.map((camera) => ({ value: camera.id, label: camera.name }))}
+            data={cameras.map((camera) => ({
+              value: camera.id,
+              label: camera.hasImages ? camera.name : `${camera.name} · aucune image`,
+              disabled: !camera.hasImages,
+            }))}
             value={cameraId}
             onChange={(value) => setCameraId(value ?? "")}
             disabled={cameras.length === 0}
@@ -206,7 +217,11 @@ function ArchiveRequestForm({ kind, cameras, submitting, onSubmit }: ArchiveRequ
           ) : null}
 
           <Group justify="flex-end">
-            <Button type="submit" loading={submitting} disabled={cameras.length === 0}>
+            <Button
+              type="submit"
+              loading={submitting}
+              disabled={!cameras.some((camera) => camera.hasImages)}
+            >
               Envoyer la demande
             </Button>
           </Group>
@@ -222,10 +237,12 @@ type RequestItem =
 interface RequestRowProps {
   item: RequestItem;
   renewingId: string | null;
+  downloadingId: string | null;
   onRenew: (id: string) => void;
+  onDownload: (request: ExportRequest) => void;
 }
 
-function RequestRow({ item, renewingId, onRenew }: RequestRowProps) {
+function RequestRow({ item, renewingId, downloadingId, onRenew, onDownload }: RequestRowProps) {
   if (item.kind === "export") {
     const request = item.request;
     return (
@@ -261,9 +278,21 @@ function RequestRow({ item, renewingId, onRenew }: RequestRowProps) {
           </Stack>
         </Table.Td>
         <Table.Td>
-          <Text size="sm" c="dimmed">
-            —
-          </Text>
+          {request.status === "ready" ? (
+            <Button
+              size="xs"
+              variant="light"
+              leftSection={<IconDownload size={14} />}
+              loading={downloadingId === request.id}
+              onClick={() => onDownload(request)}
+            >
+              Télécharger
+            </Button>
+          ) : (
+            <Text size="sm" c="dimmed">
+              —
+            </Text>
+          )}
         </Table.Td>
       </Table.Tr>
     );
@@ -339,6 +368,9 @@ export function ExportsPage() {
   const renew = useRenewEvidenceProtection();
   const [renewMessage, setRenewMessage] = useState<string | null>(null);
   const [renewError, setRenewError] = useState<string | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const requests = useMemo<RequestItem[]>(() => {
     const items: RequestItem[] = [
@@ -392,6 +424,28 @@ export function ExportsPage() {
       setRenewError(
         error instanceof Error ? error.message : "Impossible d'enregistrer le renouvellement.",
       );
+    }
+  }
+
+  async function handleDownload(request: ExportRequest) {
+    setDownloadMessage(null);
+    setDownloadError(null);
+    setDownloadingId(request.id);
+    try {
+      await downloadExport(request);
+      setDownloadMessage(
+        `Le téléchargement de l'export${
+          request.reference ? ` ${request.reference}` : ""
+        } a été préparé.`,
+      );
+    } catch (error) {
+      setDownloadError(
+        error instanceof Error
+          ? error.message
+          : "Le téléchargement de l'export n'a pas pu être préparé.",
+      );
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -453,6 +507,18 @@ export function ExportsPage() {
           </Alert>
         ) : null}
 
+        {downloadMessage ? (
+          <Alert color="green" variant="light" mb="sm">
+            {downloadMessage}
+          </Alert>
+        ) : null}
+
+        {downloadError ? (
+          <Alert color="red" variant="light" icon={<IconAlert size={18} />} mb="sm">
+            {downloadError}
+          </Alert>
+        ) : null}
+
         <Table.ScrollContainer minWidth={900}>
           <Table verticalSpacing="sm" highlightOnHover>
             <Table.Thead>
@@ -470,7 +536,9 @@ export function ExportsPage() {
                   key={`${item.kind}-${item.request.id}`}
                   item={item}
                   renewingId={renewingId}
+                  downloadingId={downloadingId}
                   onRenew={(id) => void handleRenew(id)}
+                  onDownload={(request) => void handleDownload(request)}
                 />
               ))}
             </Table.Tbody>

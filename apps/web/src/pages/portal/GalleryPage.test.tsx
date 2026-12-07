@@ -76,4 +76,19 @@ describe("GalleryPage", () => {
       await screen.findByText("La date de fin ne peut pas dépasser aujourd'hui."),
     ).toBeInTheDocument();
   });
+
+  it("n'affiche le raccourci timelapse que pour une période d'un jour", async () => {
+    renderWithProviders(<GalleryPage />, { route: "/galerie" });
+
+    await screen.findAllByRole("button", { name: /Ouvrir l'image du/ });
+    expect(screen.getByRole("link", { name: "Timelapse de cette période" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "7 jours" }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("link", { name: "Timelapse de cette période" }),
+      ).not.toBeInTheDocument();
+    });
+  });
 });

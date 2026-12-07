@@ -278,7 +278,7 @@ export function GalleryPage() {
             : "Sélectionnez une caméra pour consulter ses images."
         }
         action={
-          selectedCamera && timelapseHref ? (
+          selectedCamera && timelapseHref && sameDay ? (
             <Button component={Link} to={timelapseHref} leftSection={<IconVideo size={16} />}>
               Timelapse de cette période
             </Button>
