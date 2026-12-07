@@ -9,6 +9,7 @@ import {
 } from "./mock-exports";
 import { queryMockImages } from "./mock-images";
 import {
+  advanceMockVideoGenerations,
   buildMockVideoPreview,
   createMockVideoRequest,
   deleteMockVideo,
@@ -51,6 +52,7 @@ export function fetchCameras(): Promise<PortalCamera[]> {
 
 export function fetchSummary(): Promise<ClientSummary> {
   if (isMockModeEnabled()) {
+    advanceMockVideoGenerations();
     const videosInProgress = mockVideos.filter(
       (video) => video.status === "pending" || video.status === "processing",
     ).length;
@@ -84,7 +86,10 @@ export function fetchImages(query: ImageQuery = {}): Promise<ImagePage> {
 }
 
 export function fetchVideos(): Promise<VideoRequest[]> {
-  if (isMockModeEnabled()) return mockResponse([...mockVideos]);
+  if (isMockModeEnabled()) {
+    advanceMockVideoGenerations();
+    return mockResponse([...mockVideos]);
+  }
   return apiRequest<VideoRequest[]>("/portal/videos");
 }
 

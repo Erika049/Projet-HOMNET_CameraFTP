@@ -61,7 +61,8 @@ simultanées). La galerie génère un jeu d'images déterministe sur 30 jours, a
 toutes les 3 secondes, une rétention de 37 jours et une pagination de 24 images. Les visuels
 sont des scènes SVG simulées en attendant les URLs signées de l'API. Les téléchargements de
 démonstration produisent des SVG ou une archive ZIP contenant un manifeste. Sept vidéos
-simulées couvrent les principaux statuts, dont une génération en cours. La lecture utilise
+simulées couvrent les principaux statuts, dont une génération en cours. Une nouvelle
+génération simulée est finalisée et rendue téléchargeable à l'actualisation suivante. La lecture utilise
 une vidéo de démonstration CC0 (`public/demo-timelapse.mp4`) tant que l'API ne fournit pas
 d'URL signée ; le téléchargement mock réutilise ce fichier MP4. Deux demandes d'export
 dont une prête et une protection active sont également simulées ; l'export prêt produit

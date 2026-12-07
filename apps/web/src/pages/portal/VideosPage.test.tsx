@@ -28,6 +28,27 @@ describe("VideosPage", () => {
     );
   });
 
+  it("finalise une génération simulée pour la rendre téléchargeable", async () => {
+    const template = mockVideos[1]!;
+    mockVideos.unshift({
+      ...template,
+      id: `video-${Date.now()}`,
+      name: "Génération simulée",
+      status: "pending",
+      createdAt: new Date().toISOString(),
+      progressPercent: 0,
+      sizeBytes: null,
+      videoUrl: null,
+      warning: null,
+    });
+
+    renderWithProviders(<VideosPage />, { route: "/videos" });
+
+    expect(
+      await screen.findByRole("button", { name: "Télécharger Génération simulée" }),
+    ).toBeInTheDocument();
+  });
+
   it("lit une vidéo terminée et prépare son téléchargement", async () => {
     renderWithProviders(<VideosPage />, { route: "/videos" });
 

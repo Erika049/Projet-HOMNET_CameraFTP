@@ -307,7 +307,20 @@ export function createMockVideoRequest(input: CreateVideoInput): VideoRequest {
   };
 
   mockVideos.unshift(request);
-  return request;
+  return { ...request };
+}
+
+export function advanceMockVideoGenerations(): void {
+  for (const video of mockVideos) {
+    const simulated = /^video-\d{13,}$/.test(video.id);
+    if (!simulated) continue;
+    if (video.status !== "pending" && video.status !== "processing") continue;
+
+    video.status = video.warning ? "completed_with_warning" : "completed";
+    video.progressPercent = 100;
+    video.sizeBytes = Math.max(1, Math.round(video.durationSeconds * 48_000));
+    video.videoUrl = "/demo-timelapse.mp4";
+  }
 }
 
 export function deleteMockVideo(id: string): void {
