@@ -1,11 +1,22 @@
 import { apiRequest, isMockModeEnabled } from "../../lib/api/client";
 import { mockCameras, mockClient, mockOffer, mockSummary } from "./mock-data";
+import {
+  createMockEvidenceProtection,
+  createMockExportRequest,
+  mockExports,
+  mockProtections,
+  renewMockEvidenceProtection,
+} from "./mock-exports";
 import { queryMockImages } from "./mock-images";
 import { buildMockVideoPreview, createMockVideoRequest, mockVideos } from "./mock-videos";
 import type {
   ClientProfile,
   ClientSummary,
+  CreateEvidenceProtectionInput,
+  CreateExportInput,
   CreateVideoInput,
+  EvidenceProtection,
+  ExportRequest,
   ImagePage,
   ImageQuery,
   Offer,
@@ -89,5 +100,40 @@ export function createVideoRequest(input: CreateVideoInput): Promise<VideoReques
   return apiRequest<VideoRequest>("/portal/videos", {
     method: "POST",
     body: JSON.stringify(input),
+  });
+}
+
+export function fetchExportRequests(): Promise<ExportRequest[]> {
+  if (isMockModeEnabled()) return mockResponse([...mockExports]);
+  return apiRequest<ExportRequest[]>("/portal/exports");
+}
+
+export function createExportRequest(input: CreateExportInput): Promise<ExportRequest> {
+  if (isMockModeEnabled()) return mockResponse(createMockExportRequest(input));
+  return apiRequest<ExportRequest>("/portal/exports", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function fetchEvidenceProtections(): Promise<EvidenceProtection[]> {
+  if (isMockModeEnabled()) return mockResponse([...mockProtections]);
+  return apiRequest<EvidenceProtection[]>("/portal/protections");
+}
+
+export function createEvidenceProtection(
+  input: CreateEvidenceProtectionInput,
+): Promise<EvidenceProtection> {
+  if (isMockModeEnabled()) return mockResponse(createMockEvidenceProtection(input));
+  return apiRequest<EvidenceProtection>("/portal/protections", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function renewEvidenceProtection(id: string): Promise<EvidenceProtection> {
+  if (isMockModeEnabled()) return mockResponse(renewMockEvidenceProtection(id));
+  return apiRequest<EvidenceProtection>(`/portal/protections/${id}/renew`, {
+    method: "POST",
   });
 }

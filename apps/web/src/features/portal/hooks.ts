@@ -1,15 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  createEvidenceProtection,
+  createExportRequest,
   createVideoRequest,
   fetchCameras,
   fetchClientProfile,
+  fetchEvidenceProtections,
+  fetchExportRequests,
   fetchImages,
   fetchOffer,
   fetchSummary,
   fetchVideoPreview,
   fetchVideos,
+  renewEvidenceProtection,
 } from "./api";
-import type { CreateVideoInput, ImageQuery, VideoPreviewQuery } from "./types";
+import type {
+  CreateEvidenceProtectionInput,
+  CreateExportInput,
+  CreateVideoInput,
+  ImageQuery,
+  VideoPreviewQuery,
+} from "./types";
 
 export const portalQueryKeys = {
   profile: ["portal", "profile"] as const,
@@ -19,6 +30,8 @@ export const portalQueryKeys = {
   images: (query: ImageQuery) => ["portal", "images", query] as const,
   videos: ["portal", "videos"] as const,
   videoPreview: (query: VideoPreviewQuery) => ["portal", "videos", "preview", query] as const,
+  exports: ["portal", "exports"] as const,
+  protections: ["portal", "protections"] as const,
 };
 
 export function useClientProfile() {
@@ -65,6 +78,53 @@ export function useCreateVideoRequest() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: portalQueryKeys.videos });
       void queryClient.invalidateQueries({ queryKey: portalQueryKeys.summary });
+    },
+  });
+}
+
+export function useExportRequests() {
+  return useQuery({
+    queryKey: portalQueryKeys.exports,
+    queryFn: fetchExportRequests,
+  });
+}
+
+export function useEvidenceProtections() {
+  return useQuery({
+    queryKey: portalQueryKeys.protections,
+    queryFn: fetchEvidenceProtections,
+  });
+}
+
+export function useCreateExportRequest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: CreateExportInput) => createExportRequest(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: portalQueryKeys.exports });
+    },
+  });
+}
+
+export function useCreateEvidenceProtection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: CreateEvidenceProtectionInput) => createEvidenceProtection(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: portalQueryKeys.protections });
+    },
+  });
+}
+
+export function useRenewEvidenceProtection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => renewEvidenceProtection(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: portalQueryKeys.protections });
     },
   });
 }

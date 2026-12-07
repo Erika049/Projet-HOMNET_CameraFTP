@@ -36,6 +36,15 @@ export function formatTime(iso: string): string {
   return new Intl.DateTimeFormat(LOCALE, { timeStyle: "medium" }).format(value);
 }
 
+export function formatTimeShort(iso: string): string {
+  const value = toDate(iso);
+  if (!value) return "—";
+  return new Intl.DateTimeFormat(LOCALE, {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(value);
+}
+
 export function formatLongDate(iso: string): string {
   const value = toDate(iso);
   if (!value) return "—";

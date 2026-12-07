@@ -103,6 +103,7 @@ export interface VideoRequest {
   createdAt: string;
   imageCount: number;
   durationSeconds: number;
+  progressPercent: number;
   sizeBytes: number | null;
   warning: string | null;
 }
@@ -133,4 +134,52 @@ export interface CreateVideoInput {
   to: string;
   cadence: VideoCadence;
   regenerate?: boolean;
+}
+
+export type ExportStatus = "pending_validation" | "preparing" | "ready" | "rejected";
+
+export type EvidenceProtectionStatus =
+  "pending_validation" | "active" | "renewal_pending" | "expired" | "ended";
+
+export interface ExportRequest {
+  id: string;
+  reference: string | null;
+  cameraId: string;
+  cameraName: string;
+  from: string;
+  to: string;
+  reason: string;
+  status: ExportStatus;
+  requestedAt: string;
+  archiveSizeBytes: number | null;
+  downloadUrl: string | null;
+}
+
+export interface EvidenceProtection {
+  id: string;
+  reference: string | null;
+  cameraId: string;
+  cameraName: string;
+  from: string;
+  to: string;
+  reason: string;
+  status: EvidenceProtectionStatus;
+  requestedAt: string;
+  activeUntil: string | null;
+  renewable: boolean;
+  renewalRequested: boolean;
+}
+
+export interface CreateExportInput {
+  cameraId: string;
+  from: string;
+  to: string;
+  reason: string;
+}
+
+export interface CreateEvidenceProtectionInput {
+  cameraId: string;
+  from: string;
+  to: string;
+  reason: string;
 }

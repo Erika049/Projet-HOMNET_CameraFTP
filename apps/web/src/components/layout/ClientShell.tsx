@@ -34,7 +34,7 @@ const NAV_ITEMS = [
   { to: "/cameras", label: "Mes caméras", icon: IconCamera },
   { to: "/galerie", label: "Galerie photos", icon: IconGallery },
   { to: "/videos", label: "Vidéos timelapse", icon: IconVideo },
-  { to: "/exports", label: "Mes exports", icon: IconDownload },
+  { to: "/exports", label: "Exports et preuves", icon: IconDownload },
   { to: "/offre", label: "Mon offre", icon: IconStar },
 ];
 
@@ -44,8 +44,7 @@ export function ClientShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [opened, setOpened] = useState(false);
 
-  const isActive = (to: string) =>
-    to === "/" ? pathname === "/" : pathname.startsWith(to);
+  const isActive = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
 
   const handleSignOut = () => {
     signOut();
@@ -88,7 +87,11 @@ export function ClientShell({ children }: { children: ReactNode }) {
             <UnstyledButton
               aria-label="Notifications"
               title="Notifications"
-              style={{ position: "relative", display: "flex", color: "var(--mantine-color-gray-7)" }}
+              style={{
+                position: "relative",
+                display: "flex",
+                color: "var(--mantine-color-gray-7)",
+              }}
             >
               <IconBell size={20} />
               <Box
@@ -159,11 +162,7 @@ export function ClientShell({ children }: { children: ReactNode }) {
             Besoin d'aide ?
           </Button>
           <Divider my="md" />
-          <UnstyledButton
-            onClick={handleSignOut}
-            aria-label="Se déconnecter du compte"
-            w="100%"
-          >
+          <UnstyledButton onClick={handleSignOut} aria-label="Se déconnecter du compte" w="100%">
             <Group gap="sm" wrap="nowrap">
               <Avatar color="blue" radius="xl" size={36}>
                 {session?.profile.initials ?? "AK"}
