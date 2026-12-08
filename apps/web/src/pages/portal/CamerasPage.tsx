@@ -32,10 +32,7 @@ export function CamerasPage() {
 
   if (cameras.isError) {
     return (
-      <ErrorState
-        message="Impossible de charger vos caméras."
-        onRetry={() => cameras.refetch()}
-      />
+      <ErrorState message="Impossible de charger vos caméras." onRetry={() => cameras.refetch()} />
     );
   }
 
@@ -51,8 +48,7 @@ export function CamerasPage() {
   const visible = items.filter((camera) => {
     const matchesFilter = filter === "all" || camera.status === filter;
     const matchesSearch =
-      query.length === 0 ||
-      `${camera.name} ${camera.location}`.toLowerCase().includes(query);
+      query.length === 0 || `${camera.name} ${camera.location}`.toLowerCase().includes(query);
     return matchesFilter && matchesSearch;
   });
 
@@ -62,11 +58,7 @@ export function CamerasPage() {
         title="Mes caméras"
         subtitle="Suivez l'état de vos caméras et accédez à leurs images."
         action={
-          <Button
-            component={Link}
-            to="/videos/nouvelle"
-            leftSection={<IconVideo size={16} />}
-          >
+          <Button component={Link} to="/videos/nouvelle" leftSection={<IconVideo size={16} />}>
             Générer un timelapse
           </Button>
         }
@@ -106,8 +98,7 @@ export function CamerasPage() {
       )}
 
       <Alert color="blue" variant="light" title="Besoin d'une nouvelle caméra ?">
-        Contactez votre commercial HOMNET pour ajouter un site ou une caméra à votre
-        offre.
+        Contactez votre commercial HOMNET pour ajouter un site ou une caméra à votre offre.
       </Alert>
     </Stack>
   );

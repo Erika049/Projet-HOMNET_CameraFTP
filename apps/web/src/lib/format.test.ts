@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatBytes,
-  formatElapsed,
-  formatFrequencyLabel,
-  formatPercentDelta,
-} from "./format";
+import { formatBytes, formatElapsed, formatFrequencyLabel, formatPercentDelta } from "./format";
 
 describe("format", () => {
   it("formate les octets avec des unités lisibles", () => {
@@ -20,12 +15,12 @@ describe("format", () => {
   });
 
   it("calcule le temps écoulé", () => {
-    expect(
-      formatElapsed("2026-01-01T10:00:00.000Z", new Date("2026-01-01T12:14:00.000Z")),
-    ).toBe("2 h 14");
-    expect(
-      formatElapsed("2026-01-01T10:00:00.000Z", new Date("2026-01-01T10:00:30.000Z")),
-    ).toBe("30 s");
+    expect(formatElapsed("2026-01-01T10:00:00.000Z", new Date("2026-01-01T12:14:00.000Z"))).toBe(
+      "2 h 14",
+    );
+    expect(formatElapsed("2026-01-01T10:00:00.000Z", new Date("2026-01-01T10:00:30.000Z"))).toBe(
+      "30 s",
+    );
   });
 
   it("calcule l'écart en pourcentage", () => {

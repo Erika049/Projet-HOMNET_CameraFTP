@@ -22,12 +22,7 @@ import { GalleryImageCard } from "../../features/portal/components/GalleryImageC
 import { OfferSummaryCard } from "../../features/portal/components/OfferSummaryCard";
 import { StatCard } from "../../features/portal/components/StatCard";
 import { CameraStatusBadge } from "../../features/portal/components/StatusBadge";
-import {
-  useCameras,
-  useImages,
-  useOffer,
-  useSummary,
-} from "../../features/portal/hooks";
+import { useCameras, useImages, useOffer, useSummary } from "../../features/portal/hooks";
 import {
   formatBytes,
   formatElapsed,
@@ -77,11 +72,7 @@ export function DashboardPage() {
         title={`Bonjour ${firstName}`}
         subtitle={subtitle}
         action={
-          <Button
-            component={Link}
-            to="/videos/nouvelle"
-            leftSection={<IconVideo size={16} />}
-          >
+          <Button component={Link} to="/videos/nouvelle" leftSection={<IconVideo size={16} />}>
             Créer un timelapse
           </Button>
         }
@@ -93,13 +84,11 @@ export function DashboardPage() {
           variant="light"
           icon={<IconAlert size={18} />}
           title={`${offlineCamera.name} ne transmet plus${
-            offlineCamera.lastImageAt
-              ? ` depuis ${formatElapsed(offlineCamera.lastImageAt)}`
-              : ""
+            offlineCamera.lastImageAt ? ` depuis ${formatElapsed(offlineCamera.lastImageAt)}` : ""
           }`}
         >
-          Vérifiez l'alimentation et la connexion réseau de la caméra. Vous serez
-          prévenu dès son retour.
+          Vérifiez l'alimentation et la connexion réseau de la caméra. Vous serez prévenu dès son
+          retour.
         </Alert>
       ) : null}
 
@@ -118,9 +107,7 @@ export function DashboardPage() {
           label="Stockage utilisé"
           value={formatBytes(data.storageUsedBytes)}
           hint={
-            offer.data
-              ? `${offer.data.storageLabel} avec l'offre ${offer.data.name}`
-              : undefined
+            offer.data ? `${offer.data.storageLabel} avec l'offre ${offer.data.name}` : undefined
           }
         />
         <StatCard
@@ -140,9 +127,7 @@ export function DashboardPage() {
               </Anchor>
             </Group>
 
-            {cameras.isPending ? (
-              <LoadingState label="Chargement des caméras…" />
-            ) : null}
+            {cameras.isPending ? <LoadingState label="Chargement des caméras…" /> : null}
             {cameras.isError ? (
               <ErrorState
                 message="Impossible de charger vos caméras."
@@ -177,17 +162,11 @@ export function DashboardPage() {
                         </Table.Td>
                         <Table.Td>
                           <Text size="sm">
-                            {camera.lastImageAt
-                              ? formatRelativeTime(camera.lastImageAt)
-                              : "jamais"}
+                            {camera.lastImageAt ? formatRelativeTime(camera.lastImageAt) : "jamais"}
                           </Text>
                         </Table.Td>
                         <Table.Td>
-                          <Anchor
-                            component={Link}
-                            to={`/galerie?camera=${camera.id}`}
-                            size="sm"
-                          >
+                          <Anchor component={Link} to={`/galerie?camera=${camera.id}`} size="sm">
                             Voir les images
                           </Anchor>
                         </Table.Td>
@@ -203,9 +182,7 @@ export function DashboardPage() {
         <Grid.Col span={{ base: 12, lg: 4 }}>
           <Stack gap="md">
             {offer.data ? <OfferSummaryCard offer={offer.data} /> : null}
-            {offer.isPending ? (
-              <LoadingState label="Chargement de votre offre…" />
-            ) : null}
+            {offer.isPending ? <LoadingState label="Chargement de votre offre…" /> : null}
 
             <Paper withBorder radius="md" p="lg">
               <Group justify="space-between" mb="sm">
@@ -215,9 +192,7 @@ export function DashboardPage() {
                 </Anchor>
               </Group>
 
-              {latestImages.isPending ? (
-                <LoadingState label="Chargement des images…" />
-              ) : null}
+              {latestImages.isPending ? <LoadingState label="Chargement des images…" /> : null}
               {latestImages.isError ? (
                 <Text size="sm" c="red">
                   Impossible de charger les dernières images.
@@ -235,9 +210,7 @@ export function DashboardPage() {
                     key={image.id}
                     image={image}
                     compact
-                    onOpen={(selected) =>
-                      navigate(`/galerie?camera=${selected.cameraId}`)
-                    }
+                    onOpen={(selected) => navigate(`/galerie?camera=${selected.cameraId}`)}
                   />
                 ))}
               </SimpleGrid>

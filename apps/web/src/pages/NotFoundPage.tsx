@@ -9,8 +9,8 @@ export function NotFoundPage() {
       </Text>
       <Title order={2}>Page introuvable</Title>
       <Text c="dimmed" ta="center" maw={480}>
-        La page demandée n'existe pas ou a été déplacée. Revenez au tableau de bord pour
-        retrouver vos caméras.
+        La page demandée n'existe pas ou a été déplacée. Revenez au tableau de bord pour retrouver
+        vos caméras.
       </Text>
       <Button component={Link} to="/" mt="sm">
         Retour au tableau de bord

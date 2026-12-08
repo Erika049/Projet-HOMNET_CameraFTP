@@ -80,27 +80,9 @@ export function ScenePlaceholder({ cameraId, seed }: ScenePlaceholderProps) {
       <rect y="128" width="320" height="52" fill={palette.ground} />
       <rect y="120" width="320" height="10" fill={palette.building} opacity={0.35} />
       <g fill={palette.building}>
-        <rect
-          x={18 + (hash % 20)}
-          y={86 + (hash % 12)}
-          width={58}
-          height={44}
-          opacity={0.85}
-        />
-        <rect
-          x={96 + (hash % 14)}
-          y={70 + (hash % 18)}
-          width={42}
-          height={60}
-          opacity={0.7}
-        />
-        <rect
-          x={210 - (hash % 18)}
-          y={94 + (hash % 10)}
-          width={72}
-          height={36}
-          opacity={0.8}
-        />
+        <rect x={18 + (hash % 20)} y={86 + (hash % 12)} width={58} height={44} opacity={0.85} />
+        <rect x={96 + (hash % 14)} y={70 + (hash % 18)} width={42} height={60} opacity={0.7} />
+        <rect x={210 - (hash % 18)} y={94 + (hash % 10)} width={72} height={36} opacity={0.8} />
       </g>
       <g fill="#f6e6b4" opacity={0.55}>
         <rect x={28 + (hash % 18)} y={94 + (hash % 10)} width={5} height={5} />

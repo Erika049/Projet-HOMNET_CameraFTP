@@ -59,9 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const completePasswordChange = useCallback(() => {
-    setSession((current) =>
-      current ? { ...current, requiresPasswordChange: false } : current,
-    );
+    setSession((current) => (current ? { ...current, requiresPasswordChange: false } : current));
   }, []);
 
   const value = useMemo(
@@ -74,15 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       completePasswordChange,
     }),
-    [
-      session,
-      pendingLogin,
-      startLogin,
-      switchChannel,
-      signIn,
-      signOut,
-      completePasswordChange,
-    ],
+    [session, pendingLogin, startLogin, switchChannel, signIn, signOut, completePasswordChange],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

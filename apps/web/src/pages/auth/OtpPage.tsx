@@ -1,13 +1,4 @@
-import {
-  Alert,
-  Anchor,
-  Button,
-  Group,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-} from "@mantine/core";
+import { Alert, Anchor, Button, Group, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -30,9 +21,7 @@ export function OtpPage() {
   const [code, setCode] = useState("");
   const [attemptsLeft, setAttemptsLeft] = useState(OTP_MAX_ATTEMPTS);
   const [expiresAt, setExpiresAt] = useState(() => Date.now() + OTP_TTL_SECONDS * 1000);
-  const [resendAt, setResendAt] = useState(
-    () => Date.now() + OTP_RESEND_DELAY_SECONDS * 1000,
-  );
+  const [resendAt, setResendAt] = useState(() => Date.now() + OTP_RESEND_DELAY_SECONDS * 1000);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -108,8 +97,7 @@ export function OtpPage() {
             Vérification
           </Title>
           <Text c="dimmed" mt={4}>
-            Saisissez le code à 6 chiffres envoyé par {channelLabel} au{" "}
-            {pendingLogin.destination}.
+            Saisissez le code à 6 chiffres envoyé par {channelLabel} au {pendingLogin.destination}.
           </Text>
         </div>
 
@@ -181,8 +169,8 @@ export function OtpPage() {
         </Stack>
 
         <Text size="xs" c="dimmed" ta="center">
-          Vous ne recevez rien ? Après l'envoi par SMS, contactez le support HOMNET au
-          +237 6 90 00 00 00 pour récupérer l'accès à votre compte.
+          Vous ne recevez rien ? Après l'envoi par SMS, contactez le support HOMNET au +237 6 90 00
+          00 00 pour récupérer l'accès à votre compte.
         </Text>
       </Stack>
     </AuthLayout>

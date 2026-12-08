@@ -45,8 +45,8 @@ export function ForcedPasswordChangePage() {
             Changez votre mot de passe
           </Title>
           <Text c="dimmed" mt={4}>
-            Votre compte utilise encore un mot de passe temporaire. Pour votre sécurité,
-            choisissez un mot de passe personnel avant de continuer.
+            Votre compte utilise encore un mot de passe temporaire. Pour votre sécurité, choisissez
+            un mot de passe personnel avant de continuer.
           </Text>
         </div>
 

@@ -8,9 +8,7 @@ describe("DashboardPage", () => {
     renderWithProviders(<DashboardPage />);
 
     expect(await screen.findByText("Bonjour Awa")).toBeInTheDocument();
-    expect(
-      await screen.findByText(/Entrepôt Bassa ne transmet plus depuis/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Entrepôt Bassa ne transmet plus depuis/)).toBeInTheDocument();
     expect(screen.getByText("Dernière image")).toBeInTheDocument();
     expect(screen.getByText("Dernières images")).toBeInTheDocument();
 

@@ -56,9 +56,7 @@ function StepProgress({ active }: { active: number }) {
             style={{
               borderRadius: 2,
               background:
-                index <= active
-                  ? "var(--mantine-color-blue-6)"
-                  : "var(--mantine-color-gray-2)",
+                index <= active ? "var(--mantine-color-blue-6)" : "var(--mantine-color-gray-2)",
             }}
           />
           <Text size="xs" c={index <= active ? "blue.7" : "dimmed"} mt={6}>
@@ -77,9 +75,7 @@ export function ForgotPasswordPage() {
   const [code, setCode] = useState("");
   const [attemptsLeft, setAttemptsLeft] = useState(OTP_MAX_ATTEMPTS);
   const [expiresAt, setExpiresAt] = useState(() => Date.now() + OTP_TTL_SECONDS * 1000);
-  const [resendAt, setResendAt] = useState(
-    () => Date.now() + OTP_RESEND_DELAY_SECONDS * 1000,
-  );
+  const [resendAt, setResendAt] = useState(() => Date.now() + OTP_RESEND_DELAY_SECONDS * 1000);
   const [now, setNow] = useState(() => Date.now());
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -200,8 +196,8 @@ export function ForgotPasswordPage() {
                 Mot de passe oublié
               </Title>
               <Text c="dimmed" mt={4}>
-                Indiquez votre identifiant. Nous vous enverrons un code pour choisir un
-                nouveau mot de passe.
+                Indiquez votre identifiant. Nous vous enverrons un code pour choisir un nouveau mot
+                de passe.
               </Text>
             </div>
             <form onSubmit={handleIdentify}>
@@ -259,8 +255,8 @@ export function ForgotPasswordPage() {
                 Saisissez le code
               </Title>
               <Text c="dimmed" mt={4}>
-                Si un compte correspond à {identifier}, un code à 6 chiffres a été envoyé
-                par {channelLabel}.
+                Si un compte correspond à {identifier}, un code à 6 chiffres a été envoyé par{" "}
+                {channelLabel}.
               </Text>
             </div>
             {isMockModeEnabled() ? (
@@ -295,11 +291,7 @@ export function ForgotPasswordPage() {
               </Stack>
             </form>
             <Stack gap="xs">
-              <Button
-                variant="subtle"
-                onClick={handleResend}
-                disabled={resendRemaining > 0}
-              >
+              <Button variant="subtle" onClick={handleResend} disabled={resendRemaining > 0}>
                 {resendRemaining > 0
                   ? `Renvoyer le code (dans ${resendRemaining} s)`
                   : "Renvoyer le code"}
@@ -352,8 +344,8 @@ export function ForgotPasswordPage() {
                 Mot de passe modifié
               </Title>
               <Text c="dimmed" mt={6} ta="center">
-                Votre nouveau mot de passe est actif. Connectez-vous avec celui-ci pour
-                accéder à votre espace.
+                Votre nouveau mot de passe est actif. Connectez-vous avec celui-ci pour accéder à
+                votre espace.
               </Text>
             </div>
             <Button component={Link} to="/login" size="md" fullWidth>

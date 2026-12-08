@@ -43,17 +43,12 @@ export function OfferPage() {
 
   if (offer.isError || !offer.data) {
     return (
-      <ErrorState
-        message="Impossible de charger votre offre."
-        onRetry={() => offer.refetch()}
-      />
+      <ErrorState message="Impossible de charger votre offre." onRetry={() => offer.refetch()} />
     );
   }
 
   const data = offer.data;
-  const remainingDays = Math.ceil(
-    (new Date(data.renewalAt).getTime() - Date.now()) / 86_400_000,
-  );
+  const remainingDays = Math.ceil((new Date(data.renewalAt).getTime() - Date.now()) / 86_400_000);
 
   return (
     <Stack gap="lg">
@@ -103,9 +98,7 @@ export function OfferPage() {
               <Feature
                 label="Générations simultanées"
                 value={
-                  data.concurrentGenerations === null
-                    ? "Illimité"
-                    : `${data.concurrentGenerations}`
+                  data.concurrentGenerations === null ? "Illimité" : `${data.concurrentGenerations}`
                 }
               />
               <Feature label="Assistance" value={data.supportLabel} />
@@ -153,8 +146,8 @@ export function OfferPage() {
             <Card withBorder radius="md" p="lg">
               <Text fw={700}>Une question sur votre offre ?</Text>
               <Text size="sm" c="dimmed" mt={4}>
-                Notre équipe vous accompagne pour ajuster le nombre de caméras ou la durée
-                de conservation.
+                Notre équipe vous accompagne pour ajuster le nombre de caméras ou la durée de
+                conservation.
               </Text>
               <Button
                 variant="light"

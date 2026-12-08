@@ -1,13 +1,4 @@
-import {
-  Alert,
-  Anchor,
-  Button,
-  Checkbox,
-  Stack,
-  Text,
-  ThemeIcon,
-  Title,
-} from "@mantine/core";
+import { Alert, Anchor, Button, Checkbox, Stack, Text, ThemeIcon, Title } from "@mantine/core";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -34,13 +25,11 @@ export function ResetPasswordPage() {
             Lien invalide ou expiré
           </Title>
           <Text c="dimmed">
-            Ce lien de réinitialisation n'est plus valable. Les liens envoyés par
-            l'administrateur sont valables {RESET_LINK_TTL_MINUTES} minutes et ne peuvent
-            être utilisés qu'une seule fois.
+            Ce lien de réinitialisation n'est plus valable. Les liens envoyés par l'administrateur
+            sont valables {RESET_LINK_TTL_MINUTES} minutes et ne peuvent être utilisés qu'une seule
+            fois.
           </Text>
-          <Text c="dimmed">
-            Contactez le support HOMNET pour recevoir un nouveau lien.
-          </Text>
+          <Text c="dimmed">Contactez le support HOMNET pour recevoir un nouveau lien.</Text>
           <Button component={Link} to="/login" size="md" fullWidth>
             Retour à la connexion
           </Button>
@@ -99,8 +88,8 @@ export function ResetPasswordPage() {
         </div>
 
         <Alert color="blue" variant="light">
-          Ce lien est valable {RESET_LINK_TTL_MINUTES} minutes. Après validation, le mot
-          de passe temporaire envoyé par l'administrateur ne fonctionnera plus.
+          Ce lien est valable {RESET_LINK_TTL_MINUTES} minutes. Après validation, le mot de passe
+          temporaire envoyé par l'administrateur ne fonctionnera plus.
         </Alert>
 
         {error ? (

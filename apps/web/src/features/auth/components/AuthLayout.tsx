@@ -45,18 +45,14 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             Vos caméras, vos images, vos timelapses.
           </Title>
           <Text c="blue.1" size="lg">
-            Suivez l'avancement de vos chantiers et la sécurité de vos sites depuis un seul
-            espace.
+            Suivez l'avancement de vos chantiers et la sécurité de vos sites depuis un seul espace.
           </Text>
           <Stack gap="sm" mt="sm">
             <Bullet
               icon={<IconCamera size={20} />}
               text="Toutes vos caméras réunies au même endroit"
             />
-            <Bullet
-              icon={<IconVideo size={20} />}
-              text="Timelapses générés en quelques clics"
-            />
+            <Bullet icon={<IconVideo size={20} />} text="Timelapses générés en quelques clics" />
             <Bullet
               icon={<IconShield size={20} />}
               text="Images protégées et conservées selon votre offre"

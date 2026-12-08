@@ -9,13 +9,7 @@ interface StatCardProps {
 export function StatCard({ label, value, hint }: StatCardProps) {
   return (
     <Paper withBorder radius="md" p="lg">
-      <Text
-        size="xs"
-        fw={700}
-        c="dimmed"
-        tt="uppercase"
-        style={{ letterSpacing: "0.04em" }}
-      >
+      <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: "0.04em" }}>
         {label}
       </Text>
       <Text fw={700} mt={6} style={{ fontSize: 28, lineHeight: 1.1 }}>
