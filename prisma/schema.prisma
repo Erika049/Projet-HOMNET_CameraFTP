@@ -6,3 +6,186 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+enum ClientStatus {
+  actif
+  suspendu
+  resilie
+
+  @@map("client_status")
+}
+
+enum CameraStatus {
+  en_attente
+  active
+  hors_ligne
+  desactivee
+
+  @@map("camera_status")
+}
+
+enum ImageStatus {
+  disponible
+  rejetee
+  supprimee
+
+  @@map("image_status")
+}
+
+enum SubscriptionStatus {
+  actif
+  grace
+  expire
+  suspendu
+  resilie
+
+  @@map("subscription_status")
+}
+
+enum VideoRequestStatus {
+  en_attente
+  en_cours
+  terminee
+  terminee_avec_avertissement
+  echec
+  annulee
+
+  @@map("video_request_status")
+}
+
+model Client {
+  id            String         @id @default(uuid()) @db.Uuid
+  name          String
+  status        ClientStatus   @default(actif)
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  cameras       Camera[]
+  images        Image[]
+  videoRequests VideoRequest[]
+  videos        Video[]
+  subscriptions Subscription[]
+
+  @@map("clients")
+}
+
+model Offer {
+  id                       String         @id @default(uuid()) @db.Uuid
+  code                     String         @unique
+  name                     String
+  maxConcurrentGenerations Int?           @map("max_concurrent_generations")
+  maxVideos                Int?           @map("max_videos")
+  retentionDays            Int            @map("retention_days")
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+  subscriptions            Subscription[]
+
+  @@map("offers")
+}
+
+model Subscription {
+  id        String             @id @default(uuid()) @db.Uuid
+  clientId  String             @map("client_id") @db.Uuid
+  offerId   String             @map("offer_id") @db.Uuid
+  status    SubscriptionStatus @default(actif)
+  startedAt DateTime           @map("started_at")
+  endsAt    DateTime?          @map("ends_at")
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+  client    Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  offer     Offer              @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, status])
+  @@index([offerId])
+  @@map("subscriptions")
+}
+
+model Camera {
+  id                     String         @id @default(uuid()) @db.Uuid
+  clientId               String         @map("client_id") @db.Uuid
+  name                   String
+  serialNumber           String         @unique @map("serial_number")
+  status                 CameraStatus   @default(en_attente)
+  captureIntervalSeconds Int            @default(3) @map("capture_interval_seconds")
+  lastReceivedAt         DateTime?      @map("last_received_at")
+  createdAt              DateTime       @default(now()) @map("created_at")
+  updatedAt              DateTime       @updatedAt @map("updated_at")
+  client                 Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  images                 Image[]
+  videoRequests          VideoRequest[]
+  videos                 Video[]
+
+  @@index([clientId])
+  @@index([status])
+  @@map("cameras")
+}
+
+model Image {
+  id         String      @id @default(uuid()) @db.Uuid
+  clientId   String      @map("client_id") @db.Uuid
+  cameraId   String      @map("camera_id") @db.Uuid
+  storageKey String      @unique @map("storage_key")
+  capturedAt DateTime    @map("captured_at")
+  receivedAt DateTime    @map("received_at")
+  format     String
+  width      Int
+  height     Int
+  sizeBytes  Int         @map("size_bytes")
+  status     ImageStatus @default(disponible)
+  createdAt  DateTime    @default(now()) @map("created_at")
+  client     Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  camera     Camera      @relation(fields: [cameraId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, receivedAt])
+  @@index([cameraId, receivedAt])
+  @@index([status])
+  @@map("images")
+}
+
+model VideoRequest {
+  id                String             @id @default(uuid()) @db.Uuid
+  clientId          String             @map("client_id") @db.Uuid
+  cameraId          String             @map("camera_id") @db.Uuid
+  name              String?
+  periodStart       DateTime           @map("period_start")
+  periodEnd         DateTime           @map("period_end")
+  cadence           Int
+  status            VideoRequestStatus @default(en_attente)
+  progressPercent   Int                @default(0) @map("progress_percent")
+  imageCount        Int                @default(0) @map("image_count")
+  missingImageCount Int                @default(0) @map("missing_image_count")
+  errorCode         String?            @map("error_code")
+  errorMessage      String?            @map("error_message")
+  startedAt         DateTime?          @map("started_at")
+  finishedAt        DateTime?          @map("finished_at")
+  deletedAt         DateTime?          @map("deleted_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+  client            Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  camera            Camera             @relation(fields: [cameraId], references: [id], onDelete: Restrict)
+  video             Video?
+
+  @@index([clientId, createdAt])
+  @@index([cameraId, periodStart, periodEnd])
+  @@index([status])
+  @@map("video_requests")
+}
+
+model Video {
+  id              String       @id @default(uuid()) @db.Uuid
+  requestId       String       @unique @map("request_id") @db.Uuid
+  clientId        String       @map("client_id") @db.Uuid
+  cameraId        String       @map("camera_id") @db.Uuid
+  storageKey      String       @unique @map("storage_key")
+  durationSeconds Int?         @map("duration_seconds")
+  sizeBytes       Int?         @map("size_bytes")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+  deletedAt       DateTime?    @map("deleted_at")
+  request         VideoRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  client          Client       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  camera          Camera       @relation(fields: [cameraId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, createdAt])
+  @@index([cameraId, createdAt])
+  @@map("videos")
+}
