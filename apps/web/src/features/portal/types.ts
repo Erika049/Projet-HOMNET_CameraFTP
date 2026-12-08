@@ -86,46 +86,28 @@ export interface DownloadLink {
   expiresAt: string;
 }
 
-export type VideoCadence = 5 | 10 | 15 | 25;
+export type {
+  VideoCadence,
+  VideoItem,
+  VideoPreview,
+  VideoPreviewItem,
+  VideoStatus,
+} from "@camera-ftp/shared";
 
-export type VideoStatus =
-  "pending" | "processing" | "completed" | "completed_with_warning" | "failed" | "cancelled";
+import type { VideoCadence, VideoItem } from "@camera-ftp/shared";
 
-export interface VideoRequest {
-  id: string;
-  name: string;
-  cameraId: string;
-  cameraName: string;
+export type VideoRequest = VideoItem;
+
+export type VideoMissingRange = {
   from: string;
   to: string;
-  cadence: VideoCadence;
-  status: VideoStatus;
-  createdAt: string;
-  imageCount: number;
-  durationSeconds: number;
-  progressPercent: number;
-  sizeBytes: number | null;
-  videoUrl: string | null;
-  warning: string | null;
-}
-
-export interface VideoMissingRange {
-  from: string;
-  to: string;
-}
+};
 
 export interface VideoPreviewQuery {
   cameraId: string;
   from: string;
   to: string;
   cadence: VideoCadence;
-}
-
-export interface VideoPreview {
-  imageCount: number;
-  estimatedDurationSeconds: number;
-  missingRanges: VideoMissingRange[];
-  existingVideo: VideoRequest | null;
 }
 
 export interface CreateVideoInput {

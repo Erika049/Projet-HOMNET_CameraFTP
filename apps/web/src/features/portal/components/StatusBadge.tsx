@@ -24,12 +24,12 @@ const OFFER_STATUS: Record<OfferStatus, { label: string; color: string }> = {
 };
 
 const VIDEO_STATUS: Record<VideoStatus, { label: string; color: string }> = {
-  pending: { label: "En attente", color: "gray" },
-  processing: { label: "En cours", color: "blue" },
-  completed: { label: "Terminée", color: "green" },
-  completed_with_warning: { label: "Terminée avec avertissement", color: "yellow" },
-  failed: { label: "Échec", color: "red" },
-  cancelled: { label: "Annulée", color: "gray" },
+  en_attente: { label: "En attente", color: "gray" },
+  en_cours: { label: "En cours", color: "blue" },
+  terminee: { label: "Terminée", color: "green" },
+  terminee_avec_avertissement: { label: "Terminée avec avertissement", color: "yellow" },
+  echec: { label: "Échec", color: "red" },
+  annulee: { label: "Annulée", color: "gray" },
 };
 
 const EXPORT_STATUS: Record<ExportStatus, { label: string; color: string }> = {

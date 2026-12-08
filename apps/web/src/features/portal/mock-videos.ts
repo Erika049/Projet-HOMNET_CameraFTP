@@ -39,7 +39,7 @@ export const mockVideos: VideoRequest[] = [
     cameraName: cameraName(GRUE_ID),
     ...period(dayAt(0, 7), dayAt(0, 18)),
     cadence: 15,
-    status: "processing",
+    status: "en_cours",
     createdAt: dayAt(0, 6, 55).toISOString(),
     imageCount: 0,
     durationSeconds: 0,
@@ -55,7 +55,7 @@ export const mockVideos: VideoRequest[] = [
     cameraName: cameraName(GRUE_ID),
     ...grueYesterday,
     cadence: 15,
-    status: "completed",
+    status: "terminee",
     createdAt: dayAt(1, 18, 20).toISOString(),
     imageCount: 13_120,
     durationSeconds: 875,
@@ -71,7 +71,7 @@ export const mockVideos: VideoRequest[] = [
     cameraName: cameraName(ENTRÉE_ID),
     ...period(dayAt(7, 7), dayAt(7, 18)),
     cadence: 25,
-    status: "completed_with_warning",
+    status: "terminee_avec_avertissement",
     createdAt: dayAt(7, 18, 40).toISOString(),
     imageCount: 9_050,
     durationSeconds: 362,
@@ -87,7 +87,7 @@ export const mockVideos: VideoRequest[] = [
     cameraName: cameraName(ENTRÉE_ID),
     ...period(dayAt(3, 9), dayAt(3, 12)),
     cadence: 10,
-    status: "completed",
+    status: "terminee",
     createdAt: dayAt(3, 12, 15).toISOString(),
     imageCount: 2_160,
     durationSeconds: 216,
@@ -103,7 +103,7 @@ export const mockVideos: VideoRequest[] = [
     cameraName: cameraName(BASSA_ID),
     ...period(dayAt(5, 20), dayAt(4, 6)),
     cadence: 5,
-    status: "failed",
+    status: "echec",
     createdAt: dayAt(5, 6, 10).toISOString(),
     imageCount: 0,
     durationSeconds: 0,
@@ -119,7 +119,7 @@ export const mockVideos: VideoRequest[] = [
     cameraName: cameraName(ENTRÉE_ID),
     ...period(dayAt(1, 7), dayAt(1, 9)),
     cadence: 15,
-    status: "completed",
+    status: "terminee",
     createdAt: dayAt(1, 9, 20).toISOString(),
     imageCount: 1_800,
     durationSeconds: 120,
@@ -135,7 +135,7 @@ export const mockVideos: VideoRequest[] = [
     cameraName: cameraName(GRUE_ID),
     ...period(dayAt(10, 7), dayAt(10, 18)),
     cadence: 15,
-    status: "completed",
+    status: "terminee",
     createdAt: dayAt(10, 18, 30).toISOString(),
     imageCount: 13_500,
     durationSeconds: 900,
@@ -183,8 +183,8 @@ function existingVideoFor(cameraId: string, from: string, to: string): VideoRequ
         video.cameraId === cameraId &&
         video.from === from &&
         video.to === to &&
-        video.status !== "failed" &&
-        video.status !== "cancelled",
+        video.status !== "echec" &&
+        video.status !== "annulee",
     ) ?? null
   );
 }
@@ -261,7 +261,7 @@ export function createMockVideoRequest(input: CreateVideoInput): VideoRequest {
   }
 
   const activeGenerations = mockVideos.filter(
-    (video) => video.status === "pending" || video.status === "processing",
+    (video) => video.status === "en_attente" || video.status === "en_cours",
   ).length;
   if (
     mockOffer.concurrentGenerations !== null &&
@@ -291,7 +291,7 @@ export function createMockVideoRequest(input: CreateVideoInput): VideoRequest {
     from: from.toISOString(),
     to: to.toISOString(),
     cadence: input.cadence,
-    status: "pending",
+    status: "en_attente",
     createdAt: new Date().toISOString(),
     imageCount: images.length,
     durationSeconds: Math.round(images.length / input.cadence),
@@ -314,9 +314,9 @@ export function advanceMockVideoGenerations(): void {
   for (const video of mockVideos) {
     const simulated = /^video-\d{13,}$/.test(video.id);
     if (!simulated) continue;
-    if (video.status !== "pending" && video.status !== "processing") continue;
+    if (video.status !== "en_attente" && video.status !== "en_cours") continue;
 
-    video.status = video.warning ? "completed_with_warning" : "completed";
+    video.status = video.warning ? "terminee_avec_avertissement" : "terminee";
     video.progressPercent = 100;
     video.sizeBytes = Math.max(1, Math.round(video.durationSeconds * 48_000));
     video.videoUrl = "/demo-timelapse.mp4";

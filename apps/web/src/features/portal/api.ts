@@ -54,7 +54,7 @@ export function fetchSummary(): Promise<ClientSummary> {
   if (isMockModeEnabled()) {
     advanceMockVideoGenerations();
     const videosInProgress = mockVideos.filter(
-      (video) => video.status === "pending" || video.status === "processing",
+      (video) => video.status === "en_attente" || video.status === "en_cours",
     ).length;
     return mockResponse({
       ...mockSummary,

@@ -180,7 +180,7 @@ export function NewVideoPage() {
     disabled: !camera.hasImages,
   }));
   const activeGenerations =
-    videos.data?.filter((video) => video.status === "pending" || video.status === "processing")
+    videos.data?.filter((video) => video.status === "en_attente" || video.status === "en_cours")
       .length ?? 0;
   const videosTotal = videos.data?.length ?? 0;
   const maxConcurrent = offer.data?.concurrentGenerations ?? null;
@@ -502,6 +502,20 @@ export function NewVideoPage() {
                   <Alert color="red" variant="light" title="Aucune image disponible">
                     Cette caméra n'a pas transmis d'image sur la période sélectionnée. Choisissez
                     une autre date ou une autre plage horaire.
+                  </Alert>
+                ) : null}
+
+                {preview.data && preview.data.missingRanges.length > 0 && !noImages ? (
+                  <Alert
+                    color="orange"
+                    variant="light"
+                    title="Des images manquantes sur cette période"
+                  >
+                    La vidéo sera partielle :{" "}
+                    {preview.data.missingRanges.length === 1
+                      ? "une plage sans image a été détectée"
+                      : `${preview.data.missingRanges.length} plages sans image ont été détectées`}
+                    . Vous pouvez continuer ou ajuster la période.
                   </Alert>
                 ) : null}
 

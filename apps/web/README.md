@@ -138,7 +138,8 @@ npm run build -w @camera-ftp/web
 Les tests couvrent le formatage, les règles de mot de passe, la liste des caméras, la page
 offre, le tableau de bord, la galerie (filtres, ouverture de la visionneuse, navigation,
 pagination, sélection et téléchargement), le formulaire de nouvelle vidéo (aperçu, doublon,
-régénération et création d'une demande en attente), la bibliothèque vidéo (statuts,
+images manquantes signalées sans blocage, régénération et création d'une demande en attente),
+la bibliothèque vidéo (statuts,
 progression, quotas, lecture, téléchargement, suppression et régénération), les exports et
 protections (création d'une demande, téléchargement d'un export prêt, renouvellement) et
 le parcours connexion → OTP → tableau de bord.

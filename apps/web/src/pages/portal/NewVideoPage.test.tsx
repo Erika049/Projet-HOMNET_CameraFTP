@@ -116,6 +116,25 @@ describe("NewVideoPage", () => {
     expect(screen.getByRole("button", { name: "Lancer la génération" })).toBeDisabled();
   });
 
+  it("signale les images manquantes sans bloquer la génération", async () => {
+    const camera = mockCameras[1]!;
+    const from = new Date();
+    from.setDate(from.getDate() - 2);
+    from.setHours(7, 0, 0, 0);
+    const to = new Date(from);
+    to.setHours(18, 0, 0, 0);
+
+    renderWithProviders(<NewVideoPage />, {
+      route: periodRoute(camera.id, from, to),
+    });
+
+    expect(await screen.findByText("Des images manquantes sur cette période")).toBeInTheDocument();
+    expect(screen.getByText(/La vidéo sera partielle/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Lancer la génération" })).toBeEnabled();
+    });
+  });
+
   it("crée une demande en attente de génération", async () => {
     const camera = mockCameras[0]!;
     const { from, to } = yesterdayPeriod();

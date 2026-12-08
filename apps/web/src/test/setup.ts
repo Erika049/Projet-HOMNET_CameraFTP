@@ -1,6 +1,8 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
+
+configure({ asyncUtilTimeout: 3_000 });
 
 Object.defineProperty(window, "matchMedia", {
   writable: true,

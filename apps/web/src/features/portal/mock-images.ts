@@ -56,6 +56,7 @@ function imagesForCamera(camera: (typeof mockCameras)[number], cameraIndex: numb
     for (let index = 0; index < count; index += 1) {
       const captured = new Date(endTime.getTime() - index * IMAGE_INTERVAL_MS);
       if (captured.getTime() < dayStart.getTime()) break;
+      if (cameraIndex === 1 && dayOffset === 2 && index >= 8 && index < 18) continue;
 
       const seed = hashString(`${camera.id}:${captured.getTime()}:${index}`);
       const receivedAt = new Date(captured.getTime() + 800 + (seed % 1_500));
