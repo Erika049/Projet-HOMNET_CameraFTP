@@ -49,6 +49,8 @@ jobs:
             npm install --no-audit --no-fund
           fi
       - run: npx prisma generate
+      # Les applications importent @camera-ftp/shared depuis sa version compilée (dist/).
+      - run: npm run build -w @camera-ftp/shared
       - run: npm run lint --if-present
       - run: npm run typecheck --if-present
       - run: npm test --if-present
