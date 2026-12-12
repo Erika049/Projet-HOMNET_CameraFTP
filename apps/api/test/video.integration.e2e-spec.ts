@@ -3,6 +3,7 @@ import type { ExecutionContext, INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { PrismaClient } from "@prisma/client";
 import request from "supertest";
+import { AccessTokenGuard } from "../src/auth/access-token.guard";
 import { ClientAuthGuard } from "../src/auth/client-auth.guard";
 import { PrismaService } from "../src/database/prisma.service";
 import { VideoController } from "../src/modules/video/video.controller";
@@ -156,6 +157,8 @@ describe("Video intégration base réelle (e2e)", () => {
         { provide: VIDEO_JOB_QUEUE, useValue: { enqueue: jest.fn() } },
       ],
     })
+      .overrideGuard(AccessTokenGuard)
+      .useValue(guard)
       .overrideGuard(ClientAuthGuard)
       .useValue(guard)
       .compile();

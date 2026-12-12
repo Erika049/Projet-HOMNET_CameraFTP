@@ -40,6 +40,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from "@nestjs/swagger";
 import type { ZodError } from "zod";
+import { AccessTokenGuard } from "../../auth/access-token.guard";
 import { ClientAuthGuard, CurrentClientId } from "../../auth/client-auth.guard";
 import { VideoPresenter } from "./video.presenter";
 import { VideoService } from "./video.service";
@@ -136,7 +137,7 @@ const downloadLinkSchema = {
 @ApiCookieAuth("session")
 @ApiUnauthorizedResponse({ description: "Session absente ou invalide." })
 @Controller("portal/videos")
-@UseGuards(ClientAuthGuard)
+@UseGuards(AccessTokenGuard, ClientAuthGuard)
 export class VideoController {
   constructor(
     private readonly service: VideoService,

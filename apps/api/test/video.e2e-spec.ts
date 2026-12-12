@@ -2,6 +2,7 @@ import type { ExecutionContext, INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { VideoItem, VideoPreview } from "@camera-ftp/shared";
 import request from "supertest";
+import { AccessTokenGuard } from "../src/auth/access-token.guard";
 import { ClientAuthGuard } from "../src/auth/client-auth.guard";
 import { VideoController } from "../src/modules/video/video.controller";
 import { VideoPresenter } from "../src/modules/video/video.presenter";
@@ -69,6 +70,8 @@ describe("Video (e2e)", () => {
         { provide: VideoPresenter, useValue: presenter },
       ],
     })
+      .overrideGuard(AccessTokenGuard)
+      .useValue(guard)
       .overrideGuard(ClientAuthGuard)
       .useValue(guard)
       .compile();
