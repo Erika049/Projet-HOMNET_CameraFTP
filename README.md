@@ -205,8 +205,9 @@ Les identifiants de développement sont définis dans `.env.example` et dans
 [`deploy/README.md`](deploy/README.md). Ils ne doivent jamais être utilisés en production.
 
 > Le socle est exécutable : l'API expose `GET /api/v1/health` et Swagger sur `/api/docs`,
-> le portail Vite répond sur `http://localhost:5173`, et le worker démarre sur Redis. Les
-> migrations Prisma et le seed seront activés avec le premier modèle de données.
+> le portail Vite répond sur `http://localhost:5173`, et le worker démarre sur Redis. La migration
+> vidéo est disponible et les routes vidéo sont documentées dans Swagger. Le seed reste à
+> implémenter avec le module d'identité.
 
 ---
 

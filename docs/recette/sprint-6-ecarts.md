@@ -14,11 +14,11 @@ Les sévérités sont définies ainsi :
 
 ## 2. Synthèse
 
-| Sévérité | Nombre |
-| -------- | ------ |
-| Bloquant | 4      |
-| Majeur   | 5      |
-| Mineur   | 4      |
+| Sévérité | Nombre | Ouverts |
+| -------- | ------ | ------- |
+| Bloquant | 4      | 4       |
+| Majeur   | 5      | 3       |
+| Mineur   | 4      | 3       |
 
 ## 3. Écarts bloquants
 
@@ -31,15 +31,17 @@ Les sévérités sont définies ainsi :
 - **Responsable** : Wilfried pour l’identité, Lionel pour l’intégration du guard.
 - **Statut** : ouvert.
 
-### E6-B02 — Infrastructure de recette indisponible et migration non appliquée
+### E6-B02 — Infrastructure Compose et seed non finalisés
 
 - **Type** : réserve.
-- **Impact** : PostgreSQL, Redis, MinIO, FFmpeg et Docker ne sont pas démarrés. La migration
-  `VideoRequest.deletedAt` n’a pas été appliquée et la chaîne API → BullMQ → worker → MinIO n’a
-  jamais été exécutée avec les services réels.
-- **Contournement** : tests unitaires et e2e avec doubles.
-- **Responsable** : Erika pour l’infrastructure, Yvan pour la migration.
-- **Statut** : ouvert.
+- **Impact** : Compose a été corrigé avec des ports hôtes configurables et sans dépendance à
+  l’image `minio/mc`. PostgreSQL 17, Redis et MinIO ont démarré via Compose sur les ports `5433`,
+  `6379` et `9000` ; la migration `20261207130000_init_video_foundation` a été appliquée et la
+  chaîne API → BullMQ → worker → MinIO a été exécutée avec FFmpeg 9.1. Le seed reste absent,
+  SFTPGo et Mailpit n’ont pas été validés dans ce scénario vidéo.
+- **Contournement** : seed absent, données de validation créées hors dépôt.
+- **Responsable** : Erika pour l’infrastructure, Yvan pour la migration et le seed.
+- **Statut** : partiellement levé.
 
 ### E6-B03 — Modules API hors vidéo non livrés
 
@@ -71,23 +73,25 @@ Les sévérités sont définies ainsi :
 - **Responsable** : Lionel.
 - **Statut** : ouvert.
 
-### E6-M02 — Chaîne worker réelle non exécutée
+### E6-M02 — Chaîne worker réelle validée localement
 
 - **Type** : réserve.
-- **Impact** : FFmpeg, téléchargement MinIO, upload, transaction Prisma et reprise BullMQ ne sont
-  validés que par des doubles.
-- **Contournement** : tests unitaires du processeur et des adapters.
+- **Impact** : un job BullMQ réel a téléchargé 12 images depuis MinIO, lancé FFmpeg 9.1 avec
+  `libx264`, produit un MP4 H.264 640×480 `yuv420p`, l’a envoyé dans MinIO et finalisé la demande
+  Prisma en `terminee`. La reprise après incident et le serveur de recette restent à vérifier.
+- **Contournement** : validation locale manuelle hors Compose.
 - **Responsable** : Lionel et Erika.
-- **Statut** : ouvert.
+- **Statut** : levé localement.
 
-### E6-M03 — URLs signées non validées avec MinIO
+### E6-M03 — URLs signées validées localement avec MinIO
 
 - **Type** : réserve.
-- **Impact** : la lecture et le téléchargement dépendent d’URLs signées, de leur expiration et
-  des règles CORS du bucket. Ces points n’ont pas été vérifiés sur MinIO réel.
-- **Contournement** : présentateur testé avec un stockage simulé.
+- **Impact** : les URLs de lecture et de téléchargement signées ont répondu `200` sur MinIO réel,
+  avec `video/mp4`, la taille et l’expiration attendues. Le `Content-Disposition` UTF-8 et l’en-tête
+  CORS pour `http://localhost:5173` ont été vérifiés. Le test reste manuel et hors CI.
+- **Contournement** : validation locale avec le service API compilé.
 - **Responsable** : Erika et Lionel.
-- **Statut** : ouvert.
+- **Statut** : levé localement.
 
 ### E6-M04 — Recette caméra Hikvision non réalisée
 
@@ -98,14 +102,16 @@ Les sévérités sont définies ainsi :
 - **Responsable** : Erika et équipe de recette.
 - **Statut** : ouvert.
 
-### E6-M05 — Tests HTTP sans base réelle ni isolation croisée
+### E6-M05 — Tests HTTP avec base réelle partiels
 
 - **Type** : réserve.
-- **Impact** : les e2e utilisent des services simulés. L’isolation entre deux clients, les
-  transactions Prisma et les contraintes de base ne sont pas démontrées par HTTP.
-- **Contournement** : tests repository et service avec doubles.
+- **Impact** : les e2e HTTP utilisent des services simulés. Les 5 tests d’intégration PostgreSQL
+  réel couvrent désormais l’isolation vidéo entre deux clients sur la liste, le détail, la
+  suppression, la création et le téléchargement. Les transactions Prisma et les contraintes de
+  base des autres modules restent non démontrées.
+- **Contournement** : `npm run test:integration` avec Compose démarré ; guard simulé.
 - **Responsable** : Lionel et Yvan.
-- **Statut** : ouvert.
+- **Statut** : partiellement levé.
 
 ## 5. Écarts mineurs
 
@@ -117,21 +123,23 @@ Les sévérités sont définies ainsi :
 - **Responsable** : Erika.
 - **Statut** : ouvert.
 
-### E6-m02 — Documentation OpenAPI vidéo absente
+### E6-m02 — Documentation OpenAPI vidéo ajoutée
 
 - **Type** : écart.
-- **Impact** : les routes vidéo ne sont pas décrites dans Swagger. Le contrat est couvert par les
-  types partagés et les tests, pas par une documentation OpenAPI.
+- **Impact** : Swagger décrit les six routes vidéo, les paramètres, les corps, les schémas de
+  réponse, les erreurs principales et le cookie de session. Le document est servi sur `/api/docs`
+  et son JSON est disponible sur `/api/docs-json`.
 - **Responsable** : Lionel.
-- **Statut** : ouvert.
+- **Statut** : levé.
 
-### E6-m03 — Tests du stockage MinIO API absents
+### E6-m03 — Tests du stockage MinIO API ajoutés
 
 - **Type** : réserve.
-- **Impact** : `MinioStorageService` n’a pas de test unitaire dédié pour les URLs signées et les
-  noms de fichiers.
+- **Impact** : `MinioStorageService` est couvert pour l’URL de lecture, le bucket configuré,
+  l’expiration de 3 600 s et le `Content-Disposition` UTF-8 du téléchargement. La validation sur
+  MinIO réel reste manuelle et n’est pas dans la CI.
 - **Responsable** : Lionel.
-- **Statut** : ouvert.
+- **Statut** : levé.
 
 ### E6-m04 — Avertissement de taille du bundle web
 
@@ -144,9 +152,10 @@ Les sévérités sont définies ainsi :
 ## 6. Plan de levée
 
 1. Brancher l’identité et les sessions JWT, puis alimenter `request.user` pour le guard vidéo.
-2. Démarrer Docker Compose, appliquer la migration Prisma, exécuter le seed et vérifier Redis,
-   MinIO et FFmpeg.
+2. Rejouer le démarrage Docker Compose corrigé, implémenter le seed, puis reproduire
+   l’environnement local sans services manuels ni surcharge de port.
 3. Livrer les modules API manquants et l’audit, puis activer les notifications.
-4. Ajouter les tests Playwright, l’intégration HTTP avec base réelle et la vérification MinIO.
+4. Ajouter les tests Playwright, l’intégration HTTP avec base réelle et automatiser la vérification
+   MinIO/FFmpeg.
 5. Exécuter REC-001 à REC-026 sur le serveur de recette avec la caméra Hikvision, consigner les
    résultats et signer le PV final.
