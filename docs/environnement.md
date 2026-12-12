@@ -68,12 +68,25 @@ cp .env.example .env
 npm install
 npm run services:up
 npx prisma generate
+npm run prisma:migrate
+npm run seed
 npm run dev
 ```
 
-Remplacer `cp` par `Copy-Item` sous PowerShell.
+Remplacer `cp` par `Copy-Item` sous PowerShell. En développement, `OTP_DEBUG=true` expose le code
+OTP dans la réponse d’authentification et dans la console.
 
-## 5. Services locaux
+## 5. Comptes de démonstration
+
+| Compte                  | Mot de passe | Profil                         |
+| ----------------------- | ------------ | ------------------------------ |
+| `awa.kamga`             | `Demo123!`   | Client                         |
+| `awa.kamga.temporaire`  | `Demo123!`   | Client, changement obligatoire |
+| `admin@cameraftp.local` | `Demo123!`   | Super-administrateur           |
+
+Le seed est idempotent et peut être rejoué après `npm run services:reset`.
+
+## 6. Services locaux
 
 | Service   | Adresse                         | Identifiants de développement    |
 | --------- | ------------------------------- | -------------------------------- |
@@ -86,7 +99,7 @@ Remplacer `cp` par `Copy-Item` sous PowerShell.
 
 Les ports de référence sont ceux de `deploy/docker-compose.dev.yml`.
 
-## 6. Commandes utiles
+## 7. Commandes utiles
 
 ```bash
 npm run services:up        # démarrer les services
@@ -102,7 +115,7 @@ npm run format             # formater le dépôt avec Prettier
 npm run format:check       # vérifier le formatage
 ```
 
-## 7. Développement sans caméra
+## 8. Développement sans caméra
 
 Le simulateur `tools/fake-camera` génère des images horodatées et les envoie à SFTPGo. Il permet
 de tester la réception, la galerie et les timelapses sans matériel.
@@ -114,7 +127,7 @@ En développement :
 - les fournisseurs WhatsApp et SMS sont simulés ;
 - le simulateur peut produire des fichiers invalides pour tester les rejets.
 
-## 8. Dépannage
+## 9. Dépannage
 
 | Symptôme                              | Cause probable                                   | Solution                                             |
 | ------------------------------------- | ------------------------------------------------ | ---------------------------------------------------- |
@@ -127,7 +140,7 @@ En développement :
 | `npm ci` échoue                       | Lockfile absent ou désynchronisé                 | `npm install` depuis la racine, commit du lockfile   |
 | Premier `npm install` très long       | Téléchargement initial de toutes les dépendances | Laisser terminer, puis committer `package-lock.json` |
 
-## 9. Serveur de recette
+## 10. Serveur de recette
 
 Chaque pull request fusionnée dans `develop` est déployée automatiquement sur le serveur de
 recette. C'est l'environnement de référence pour vérifier que l'API, le worker, le front-end et

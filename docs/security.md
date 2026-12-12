@@ -43,6 +43,23 @@ Le profil « Installateur » est exclu de la version initiale.
 - Toute connexion, tout échec et toute validation OTP sont historisés.
 - La désactivation d'un compte retire immédiatement les accès.
 
+Implémentation actuelle :
+
+- Argon2id pour les mots de passe ; login normalisé en minuscules.
+- Access token JWT HS256 de 15 minutes dans un cookie `session` `HttpOnly`, `SameSite=Lax`,
+  `Secure` en production, ou en `Authorization: Bearer`.
+- Refresh token opaque de 7 jours, haché en base et renouvelé par rotation ; cookie `refresh`
+  limité au chemin `/api/v1/auth`.
+- OTP de 6 chiffres haché en HMAC-SHA256 dans Redis avec le `challengeId` comme sel ; 5 minutes de
+  validité, 5 tentatives et 2 minutes avant renvoi.
+- Sessions révocables en base, contrôle du statut du compte et du client à chaque requête.
+- `AuthEvent` journalise connexion, OTP, rafraîchissement, déconnexion, échecs et changements de
+  mot de passe.
+- `mustChangePassword` bloque les routes vidéo avec `403 PASSWORD_CHANGE_REQUIRED`.
+- `OTP_DEBUG=true` n’expose le code que hors production ; les notifications réelles WhatsApp/SMS
+  restent simulées.
+- Limitation de débit distribuée à ajouter avant la recette finale.
+
 ## 5. Comptes de transfert des caméras
 
 - Un compte de transfert distinct par caméra.

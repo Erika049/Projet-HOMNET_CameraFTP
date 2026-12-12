@@ -28,12 +28,14 @@ npm run build
 ```
 
 La CI exécute le lint, les tests et le build. Les tests d’intégration base réelle nécessitent
-PostgreSQL, Redis et MinIO démarrés via `npm run services:up`. Les commandes Playwright seront
-activées lorsque les parcours seront implémentés.
+PostgreSQL, Redis et MinIO démarrés via `npm run services:up`, puis `npm run seed` et
+`OTP_DEBUG=true` pour les parcours d’authentification. Les commandes Playwright seront activées
+lorsque les parcours seront implémentés.
 
 ## 4. Données de test
 
-- Un client de démonstration et un administrateur.
+- Un client de démonstration et un administrateur via `npm run seed`.
+- Un compte client avec mot de passe temporaire pour vérifier le changement forcé.
 - Deux caméras avec des fréquences différentes.
 - Des images valides, des fichiers trop volumineux, des fichiers corrompus et des doublons.
 - Des images couvrant J0, J7, J8, J37, J38 et J97.

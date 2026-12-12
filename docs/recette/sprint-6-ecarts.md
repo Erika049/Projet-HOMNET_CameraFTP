@@ -16,20 +16,23 @@ Les sévérités sont définies ainsi :
 
 | Sévérité | Nombre | Ouverts |
 | -------- | ------ | ------- |
-| Bloquant | 4      | 4       |
+| Bloquant | 4      | 2       |
 | Majeur   | 5      | 3       |
-| Mineur   | 4      | 3       |
+| Mineur   | 4      | 2       |
 
 ## 3. Écarts bloquants
 
-### E6-B01 — Authentification et identité réelles non branchées
+### E6-B01 — Authentification et identité réelles branchées
 
 - **Type** : écart.
-- **Impact** : les routes vidéo exigent `request.user`, mais aucun module d’identité ne
-  l’alimente. En mode réel, le portail reçoit donc `401 AUTH_REQUIRED`.
-- **Contournement** : recette en mode démonstration.
+- **Impact** : le module `auth` fournit désormais la connexion mot de passe + OTP, les sessions
+  JWT, le rafraîchissement, la déconnexion, le profil, le changement et la réinitialisation de mot
+  de passe. Les cookies `session` et `refresh` alimentent `request.user` ; les routes vidéo sont
+  protégées par `AccessTokenGuard` puis `ClientAuthGuard`. Les tests couvrent le parcours complet
+  sur PostgreSQL et Redis réels.
+- **Contournement** : aucun nécessaire en mode réel.
 - **Responsable** : Wilfried pour l’identité, Lionel pour l’intégration du guard.
-- **Statut** : ouvert.
+- **Statut** : levé.
 
 ### E6-B02 — Infrastructure Compose et seed non finalisés
 
@@ -37,18 +40,20 @@ Les sévérités sont définies ainsi :
 - **Impact** : Compose a été corrigé avec des ports hôtes configurables et sans dépendance à
   l’image `minio/mc`. PostgreSQL 17, Redis et MinIO ont démarré via Compose sur les ports `5433`,
   `6379` et `9000` ; la migration `20261207130000_init_video_foundation` a été appliquée et la
-  chaîne API → BullMQ → worker → MinIO a été exécutée avec FFmpeg 9.1. Le seed reste absent,
-  SFTPGo et Mailpit n’ont pas été validés dans ce scénario vidéo.
-- **Contournement** : seed absent, données de validation créées hors dépôt.
+  chaîne API → BullMQ → worker → MinIO a été exécutée avec FFmpeg 9.1. Le seed idempotent crée les
+  rôles, trois utilisateurs, un client, deux caméras, deux offres, l’abonnement et les paramètres
+  système. SFTPGo et Mailpit n’ont pas été validés dans ce scénario vidéo.
+- **Contournement** : seed disponible ; SFTPGo et Mailpit restent à démarrer et valider.
 - **Responsable** : Erika pour l’infrastructure, Yvan pour la migration et le seed.
 - **Statut** : partiellement levé.
 
 ### E6-B03 — Modules API hors vidéo non livrés
 
 - **Type** : écart.
-- **Impact** : les modules `identity`, `clients`, `cameras`, `ingestion`, `images`, `portal`,
-  `retention`, `subscriptions`, `notifications` et `admin` ne contiennent pas leur implémentation
-  API. Les critères REC-001 à REC-014 et REC-019 à REC-026 ne peuvent pas être déroulés.
+- **Impact** : le module `auth` est livré, mais les modules `clients`, `cameras`, `ingestion`,
+  `images`, `portal`, `retention`, `subscriptions`, `notifications` et `admin` ne contiennent pas
+  leur implémentation API. Les critères REC-001 à REC-014 et REC-019 à REC-026 ne peuvent pas être
+  déroulés.
 - **Contournement** : portail client en mode démonstration uniquement.
 - **Responsable** : propriétaires de modules définis dans `docs/organisation.md`.
 - **Statut** : ouvert.
@@ -56,11 +61,12 @@ Les sévérités sont définies ainsi :
 ### E6-B04 — Audit et notifications absents
 
 - **Type** : écart.
-- **Impact** : aucune action sensible n’est journalisée et aucune notification de fin de
-  génération ou d’échec n’est envoyée. REC-025 ne peut pas être validé.
-- **Contournement** : aucun pour la recette finale.
+- **Impact** : les événements d’authentification sont désormais journalisés dans `AuthEvent`, mais
+  les autres actions sensibles ne le sont pas encore et les notifications restent simulées. REC-025
+  n’est que partiellement couvert.
+- **Contournement** : partiel pour la recette finale.
 - **Responsable** : Yvan pour l’audit, Wilfried pour les notifications.
-- **Statut** : ouvert.
+- **Statut** : partiellement levé.
 
 ## 4. Écarts majeurs
 
@@ -105,11 +111,12 @@ Les sévérités sont définies ainsi :
 ### E6-M05 — Tests HTTP avec base réelle partiels
 
 - **Type** : réserve.
-- **Impact** : les e2e HTTP utilisent des services simulés. Les 5 tests d’intégration PostgreSQL
-  réel couvrent désormais l’isolation vidéo entre deux clients sur la liste, le détail, la
-  suppression, la création et le téléchargement. Les transactions Prisma et les contraintes de
-  base des autres modules restent non démontrées.
-- **Contournement** : `npm run test:integration` avec Compose démarré ; guard simulé.
+- **Impact** : les e2e HTTP unitaires utilisent des services simulés. Les 8 tests d’intégration
+  sur base réelle couvrent l’isolation vidéo entre deux clients et le parcours d’authentification
+  complet (mot de passe, OTP, profil, rafraîchissement, déconnexion, réinitialisation) avec
+  PostgreSQL et Redis réels. Les transactions Prisma et les contraintes de base des autres modules
+  restent non démontrées.
+- **Contournement** : `npm run test:integration` avec Compose et `OTP_DEBUG=true`.
 - **Responsable** : Lionel et Yvan.
 - **Statut** : partiellement levé.
 
@@ -151,11 +158,8 @@ Les sévérités sont définies ainsi :
 
 ## 6. Plan de levée
 
-1. Brancher l’identité et les sessions JWT, puis alimenter `request.user` pour le guard vidéo.
-2. Rejouer le démarrage Docker Compose corrigé, implémenter le seed, puis reproduire
-   l’environnement local sans services manuels ni surcharge de port.
-3. Livrer les modules API manquants et l’audit, puis activer les notifications.
-4. Ajouter les tests Playwright, l’intégration HTTP avec base réelle et automatiser la vérification
-   MinIO/FFmpeg.
-5. Exécuter REC-001 à REC-026 sur le serveur de recette avec la caméra Hikvision, consigner les
+1. Livrer les modules API manquants, généraliser l’audit et activer les notifications.
+2. Démarrer et valider SFTPGo et Mailpit dans Compose, puis rejouer le seed sur un volume vierge.
+3. Ajouter les tests Playwright et automatiser la vérification MinIO/FFmpeg.
+4. Exécuter REC-001 à REC-026 sur le serveur de recette avec la caméra Hikvision, consigner les
    résultats et signer le PV final.

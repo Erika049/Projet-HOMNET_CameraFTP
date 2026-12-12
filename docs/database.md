@@ -46,7 +46,9 @@ d'une story dédiée avec un client généré partagé entre l'API et le worker.
 | ------------------------------ | ----------------------------------------------------------- |
 | `User`                         | Compte client ou administratif, rôle, statut                |
 | `Role`                         | Profil et permissions                                       |
-| `Session` ou `RefreshToken`    | Sessions révocables                                         |
+| `Session` ou `RefreshToken`    | Sessions révocables, hash du refresh et métadonnées         |
+| `AuthEvent`                    | Journal d’authentification et d’actions sur le mot de passe |
+| `SystemSetting`                | Paramètres système clé/valeur                               |
 | `Client`                       | Organisation propriétaire, espace logique, statut           |
 | `Plan` ou `Offer`              | Offre commerciale paramétrable                              |
 | `Subscription`                 | Abonnement, dates, état, historique des changements         |
@@ -64,7 +66,10 @@ d'une story dédiée avec un client généré partagé entre l'API et le worker.
 | `Incident`                     | Anomalies de réception, rejets, échecs de génération        |
 
 Le modèle détaillé sera construit story par story. Toute entité ajoutée doit être justifiée par
-une règle du cahier des charges ou une décision validée.
+une règle du cahier des charges ou une décision validée. Les entités `Role`, `User`, `Session`,
+`AuthEvent`, `SystemSetting`, `Client`, `Offer`, `Subscription`, `Camera`, `VideoRequest` et `Video`
+sont implémentées. La migration `20261212113103_add_identity_sessions` ajoute l’identité et le seed
+idempotent crée les rôles, comptes et données de démonstration.
 
 ## 5. Champs de date à distinguer
 
