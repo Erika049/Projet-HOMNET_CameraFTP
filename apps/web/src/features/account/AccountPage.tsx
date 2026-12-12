@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { errorMessage } from "../../lib/api-client";
 import { accountApi } from "../../lib/api/identity";
-import { formatDate } from "../../lib/format";
+import { formatDate } from "../../lib/identity-format";
 import { ReasonModal } from "../admin/clients/ClientActionModals";
 
 /** Mon compte (portail client) : sécurité et résiliation en libre-service (ABO-04). */
@@ -38,7 +38,7 @@ export function AccountPage() {
         <Text size="sm" c="dimmed" mb="md">
           Chaque connexion est confirmée par un code envoyé sur WhatsApp (ou par SMS en secours).
         </Text>
-        <Button component={Link} to="/changer-mot-de-passe" variant="default">
+        <Button component={Link} to="/changement-mot-de-passe" variant="default">
           Changer mon mot de passe
         </Button>
       </Paper>

@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout";
 import { errorMessage } from "../../lib/api-client";
 import { authApi } from "../../lib/api/identity";
-import { formatDateTime } from "../../lib/format";
+import { formatDateTime } from "../../lib/identity-format";
 import { PasswordChangedCard } from "./ForgotPasswordPage";
 import { NewPasswordFields, passwordReady } from "./NewPasswordFields";
 

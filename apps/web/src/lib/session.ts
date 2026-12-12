@@ -37,6 +37,6 @@ export function can(user: SessionUser | null | undefined, permission: Permission
 
 /** Page d'accueil selon le profil. */
 export function homeFor(user: SessionUser): string {
-  if (user.mustChangePassword) return "/changer-mot-de-passe";
-  return user.role === "CLIENT" ? "/espace" : "/admin/clients";
+  if (user.mustChangePassword) return "/changement-mot-de-passe";
+  return user.role === "CLIENT" ? "/" : "/admin/clients";
 }

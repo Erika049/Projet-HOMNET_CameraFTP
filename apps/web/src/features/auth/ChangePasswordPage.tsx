@@ -2,7 +2,7 @@ import { Alert, Button, PasswordInput, Stack, Text, Title } from "@mantine/core"
 import { type FormEvent, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout";
-import { IconLock } from "../../components/icons";
+import { IconLock } from "../../components/ui-icons";
 import { errorMessage } from "../../lib/api-client";
 import { authApi } from "../../lib/api/identity";
 import { homeFor, useSession, useSetSession } from "../../lib/session";
@@ -19,7 +19,7 @@ export function ChangePasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  if (session.isSuccess && !session.data) return <Navigate to="/connexion" replace />;
+  if (session.isSuccess && !session.data) return <Navigate to="/login" replace />;
   const temporary = session.data?.mustChangePassword !== false;
 
   async function submit(event: FormEvent) {

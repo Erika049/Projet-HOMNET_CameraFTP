@@ -3,21 +3,18 @@ import type { Permission } from "@camera-ftp/shared";
 import type { ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { AppShellLayout, type NavItem } from "../components/AppShellLayout";
+import { ClientShell } from "../components/layout/ClientShell";
 import {
   IconArchive,
-  IconFile,
   IconGrid,
   IconInbox,
   IconList,
-  IconPlay,
   IconPulse,
   IconSettings,
-  IconShield,
   IconStar,
-  IconUserShield,
   IconUsers,
   IconVideo,
-} from "../components/icons";
+} from "../components/ui-icons";
 import { AccountPage } from "../features/account/AccountPage";
 import { AuditPage } from "../features/admin/audit/AuditPage";
 import { ClientDetailPage } from "../features/admin/clients/ClientDetailPage";
@@ -26,29 +23,42 @@ import { StaffPage } from "../features/admin/staff/StaffPage";
 import { ChangePasswordPage } from "../features/auth/ChangePasswordPage";
 import { ForgotPasswordPage } from "../features/auth/ForgotPasswordPage";
 import { LoginPage } from "../features/auth/LoginPage";
+import { RequireAuth } from "../features/auth/RequireAuth";
 import { ResetPasswordPage } from "../features/auth/ResetPasswordPage";
 import { can, homeFor, useSession } from "../lib/session";
+import { NotFoundPage } from "../pages/NotFoundPage";
+import { CamerasPage } from "../pages/portal/CamerasPage";
+import { DashboardPage } from "../pages/portal/DashboardPage";
+import { ExportsPage } from "../pages/portal/ExportsPage";
+import { GalleryPage } from "../pages/portal/GalleryPage";
+import { NewVideoPage } from "../pages/portal/NewVideoPage";
+import { OfferPage } from "../pages/portal/OfferPage";
+import { VideosPage } from "../pages/portal/VideosPage";
 
 /**
- * Routes du portail. Les écrans d'authentification, de clients, d'audit et d'équipe sont livrés ;
- * les autres entrées de menu pointent vers les écrans des autres modules (en cours).
+ * Routes du portail :
+ * - authentification (Dév. 2) : connexion + OTP, mot de passe oublié, lien de réinitialisation ;
+ * - espace client (Dév. 3) : tableau de bord, caméras, galerie, vidéos, exports, offre, compte ;
+ * - console HOMNET (Dév. 2 et 4) : clients, journal d'audit, équipe.
  */
 export function AppRoutes() {
   return (
     <Routes>
       <Route
-        path="/connexion"
+        path="/login"
         element={
           <PublicOnly>
             <LoginPage />
           </PublicOnly>
         }
       />
+      <Route path="/connexion" element={<Navigate to="/login" replace />} />
       <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
       <Route path="/reinitialiser-mot-de-passe" element={<ResetPasswordPage />} />
-      <Route path="/changer-mot-de-passe" element={<ChangePasswordPage />} />
+      <Route path="/reinitialisation" element={<ResetPasswordPage />} />
+      <Route path="/changement-mot-de-passe" element={<ChangePasswordPage />} />
 
-      <Route element={<RequireSession staff />}>
+      <Route element={<RequireStaff />}>
         <Route element={<AdminShell />}>
           <Route path="/admin" element={<Navigate to="/admin/clients" replace />} />
           <Route
@@ -87,16 +97,28 @@ export function AppRoutes() {
         </Route>
       </Route>
 
-      <Route element={<RequireSession client />}>
-        <Route element={<ClientShell />}>
-          <Route path="/espace" element={<UpcomingScreen title="Tableau de bord" />} />
-          <Route path="/espace/compte" element={<AccountPage />} />
-          <Route path="/espace/*" element={<UpcomingScreen />} />
-        </Route>
+      <Route element={<ProtectedLayout />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="/cameras" element={<CamerasPage />} />
+        <Route path="/offre" element={<OfferPage />} />
+        <Route path="/galerie" element={<GalleryPage />} />
+        <Route path="/videos" element={<VideosPage />} />
+        <Route path="/videos/nouvelle" element={<NewVideoPage />} />
+        <Route path="/exports" element={<ExportsPage />} />
+        <Route path="/compte" element={<AccountPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
-
-      <Route path="*" element={<HomeRedirect />} />
     </Routes>
+  );
+}
+
+function ProtectedLayout() {
+  return (
+    <RequireAuth>
+      <ClientShell>
+        <Outlet />
+      </ClientShell>
+    </RequireAuth>
   );
 }
 
@@ -108,29 +130,20 @@ function FullPageLoader() {
   );
 }
 
-function HomeRedirect() {
-  const { data: user, isLoading } = useSession();
-  if (isLoading) return <FullPageLoader />;
-  return <Navigate to={user ? homeFor(user) : "/connexion"} replace />;
-}
-
 function PublicOnly({ children }: { children: ReactNode }) {
   const { data: user, isLoading } = useSession();
   if (isLoading) return <FullPageLoader />;
   return user ? <Navigate to={homeFor(user)} replace /> : <>{children}</>;
 }
 
-function RequireSession({ staff, client }: { staff?: boolean; client?: boolean }) {
+function RequireStaff() {
   const { data: user, isLoading } = useSession();
   const location = useLocation();
   if (isLoading) return <FullPageLoader />;
   if (!user)
-    return (
-      <Navigate to="/connexion" replace state={{ from: location.pathname + location.search }} />
-    );
-  if (user.mustChangePassword) return <Navigate to="/changer-mot-de-passe" replace />;
-  if (staff && user.role === "CLIENT") return <Navigate to="/espace" replace />;
-  if (client && user.role !== "CLIENT") return <Navigate to="/admin/clients" replace />;
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  if (user.mustChangePassword) return <Navigate to="/changement-mot-de-passe" replace />;
+  if (user.role === "CLIENT") return <Navigate to="/" replace />;
   return <Outlet />;
 }
 
@@ -183,34 +196,13 @@ function AdminShell() {
   );
 }
 
-function ClientShell() {
-  const nav: NavItem[] = [
-    { to: "/espace", label: "Tableau de bord", icon: IconGrid, end: true },
-    { to: "/espace/cameras", label: "Mes caméras", icon: IconVideo },
-    { to: "/espace/galerie", label: "Galerie", icon: IconFile },
-    { to: "/espace/videos", label: "Vidéos timelapse", icon: IconPlay },
-    { to: "/espace/exports", label: "Exports et preuves", icon: IconShield },
-    { to: "/espace/offre", label: "Mon offre", icon: IconStar },
-    { to: "/espace/compte", label: "Mon compte", icon: IconUserShield },
-  ];
-  return (
-    <AppShellLayout
-      section="Espace client"
-      nav={nav}
-      searchPlaceholder="Rechercher une caméra, une vidéo…"
-    >
-      <Outlet />
-    </AppShellLayout>
-  );
-}
-
-/** Emplacement des écrans réalisés par les autres modules (caméras, galerie, vidéos, offres…). */
-function UpcomingScreen({ title }: { title?: string }) {
+/** Emplacement des écrans de la console réalisés par les autres modules. */
+function UpcomingScreen() {
   const location = useLocation();
   return (
     <Stack gap="xs">
       <Title order={1} fz={26}>
-        {title ?? "Écran en cours de réalisation"}
+        Écran en cours de réalisation
       </Title>
       <Text size="sm" c="dimmed">
         Cet écran ({location.pathname}) est développé dans un autre module du projet.

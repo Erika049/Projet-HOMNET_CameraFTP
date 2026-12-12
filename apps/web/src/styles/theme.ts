@@ -1,6 +1,6 @@
 import { createTheme, type MantineColorsTuple } from "@mantine/core";
 
-/** Bleu HOMNET (#0865FE, logo et maquettes). */
+/** Bleu HOMNET (#0865FE, logo et maquettes), utilisé par les écrans de connexion et la console. */
 const homnet: MantineColorsTuple = [
   "#e8f1ff",
   "#d0e1ff",
@@ -15,13 +15,7 @@ const homnet: MantineColorsTuple = [
 ];
 
 export const theme = createTheme({
-  primaryColor: "homnet",
-  primaryShade: 6,
+  primaryColor: "blue",
   colors: { homnet },
-  fontFamily: "Inter, 'Segoe UI', system-ui, -apple-system, sans-serif",
-  headings: {
-    fontFamily: "Inter, 'Segoe UI', system-ui, -apple-system, sans-serif",
-    fontWeight: "700",
-  },
   defaultRadius: "md",
 });

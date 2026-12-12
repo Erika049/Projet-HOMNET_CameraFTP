@@ -14,7 +14,7 @@ import type { OtpChallengeResponse } from "@camera-ftp/shared";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout";
-import { IconInfo } from "../../components/icons";
+import { IconInfo } from "../../components/ui-icons";
 import { errorMessage } from "../../lib/api-client";
 import { authApi } from "../../lib/api/identity";
 import { homeFor, useSetSession } from "../../lib/session";
@@ -65,9 +65,12 @@ export function LoginPage() {
             const user = await authApi.verifyOtp(challenge.challengeId, code);
             setSession(user);
             const from = (location.state as { from?: string } | null)?.from;
-            navigate(user.mustChangePassword ? "/changer-mot-de-passe" : (from ?? homeFor(user)), {
-              replace: true,
-            });
+            navigate(
+              user.mustChangePassword ? "/changement-mot-de-passe" : (from ?? homeFor(user)),
+              {
+                replace: true,
+              },
+            );
           }}
         />
       ) : (

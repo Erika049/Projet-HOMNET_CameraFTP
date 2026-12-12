@@ -28,10 +28,10 @@ import {
   IconCopy,
   IconLock,
   IconRefresh,
-} from "../../../components/icons";
+} from "../../../components/ui-icons";
 import { errorMessage } from "../../../lib/api-client";
 import { clientsApi } from "../../../lib/api/identity";
-import { formatDateTime, formatPhone } from "../../../lib/format";
+import { formatDateTime, formatPhone } from "../../../lib/identity-format";
 
 /**
  * Réinitialisation du mot de passe par HOMNET (maquettes 12 et 13), 3e niveau de récupération :

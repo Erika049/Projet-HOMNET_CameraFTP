@@ -10,7 +10,8 @@
     "start:prod": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --passWithNoTests",
-    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config test/jest-e2e.json --passWithNoTests"
+    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config test/jest-e2e.json --passWithNoTests",
+    "test:integration": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config test/jest-integration.json --runInBand --passWithNoTests"
   },
   "dependencies": {
     "@camera-ftp/shared": "0.1.0",

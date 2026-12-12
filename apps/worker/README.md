@@ -25,8 +25,10 @@ src/
 └── main.ts       démarrage des workers
 ```
 
-Le socle démarre un worker BullMQ sur la file `timelapse`. Les files `retention`,
-`notifications` et `exports` seront ajoutées avec leurs stories.
+La file `timelapse` télécharge les images depuis MinIO, assemble un MP4 avec FFmpeg,
+le stocke dans MinIO et met à jour la demande dans PostgreSQL. Les images JPEG sont converties en
+H.264 `yuv420p` à plage limitée pour maximiser la compatibilité des navigateurs. Les files
+`retention`, `notifications` et `exports` seront ajoutées avec leurs stories.
 
 ## Règles
 
@@ -44,7 +46,9 @@ Le socle démarre un worker BullMQ sur la file `timelapse`. Les files `retention
 ## Variables d'environnement
 
 Le worker lit le même fichier `.env` que l'API : `DATABASE_URL`, `REDIS_URL`, `MINIO_*`,
-`SMTP_*` et les paramètres métier.
+`SMTP_*` et les paramètres métier. `FFMPEG_PATH` et `WORKER_TMP_DIR` surchargent
+respectivement le binaire FFmpeg et le répertoire temporaire. `TIMELAPSE_CONCURRENCY`
+contrôle le nombre de vidéos encodées simultanément.
 
 ## Commandes
 
@@ -53,6 +57,7 @@ npm run dev -w @camera-ftp/worker
 npm run start -w @camera-ftp/worker
 npm run build -w @camera-ftp/worker
 npm run typecheck -w @camera-ftp/worker
+npm test -w @camera-ftp/worker
 ```
 
 `tsx` et TypeScript sont installés via les workspaces du monorepo.

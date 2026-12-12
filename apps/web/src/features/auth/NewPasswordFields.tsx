@@ -1,6 +1,6 @@
 import { Group, PasswordInput, Progress, Stack, Text } from "@mantine/core";
 import { PASSWORD_RULES } from "@camera-ftp/shared";
-import { IconCheck, IconX } from "../../components/icons";
+import { IconCheck, IconX } from "../../components/ui-icons";
 
 const STRENGTH = ["Très faible", "Faible", "Faible", "Moyenne", "Bonne", "Excellente"];
 

@@ -22,10 +22,10 @@ import {
 } from "@camera-ftp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { IconPlus } from "../../../components/icons";
+import { IconPlus } from "../../../components/ui-icons";
 import { errorMessage } from "../../../lib/api-client";
 import { staffApi } from "../../../lib/api/identity";
-import { formatDateTime, formatPhone } from "../../../lib/format";
+import { formatDateTime, formatPhone } from "../../../lib/identity-format";
 import { useSession } from "../../../lib/session";
 
 const ROLE_OPTIONS = STAFF_ROLE_VALUES.map((value) => ({ value, label: ROLE_LABELS[value] }));

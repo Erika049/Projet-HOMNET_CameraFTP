@@ -1,7 +1,7 @@
 import { Box, Group, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { Brand } from "./Brand";
-import { IconPlay, IconShield, IconVideo } from "./icons";
+import { IconPlay, IconShield, IconVideo } from "./ui-icons";
 import classes from "./AuthLayout.module.css";
 
 const FEATURES = [

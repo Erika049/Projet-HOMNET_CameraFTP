@@ -1,6 +1,6 @@
 import { Badge } from "@mantine/core";
 import { CLIENT_STATUS_LABELS, type ClientStatus } from "@camera-ftp/shared";
-import { formatDate } from "../lib/format";
+import { formatDate } from "../lib/identity-format";
 
 const COLORS: Record<ClientStatus, string> = {
   ACTIVE: "teal",

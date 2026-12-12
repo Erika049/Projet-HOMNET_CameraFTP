@@ -48,7 +48,7 @@ Chaque module possède un README qui décrit son périmètre et ses règles.
 | `/api/v1/clients`       | Gestion administrative des clients                   |
 | `/api/v1/cameras`       | Gestion des caméras et des comptes de transfert      |
 | `/api/v1/images`        | Recherche, consultation et téléchargement des images |
-| `/api/v1/videos`        | Demandes et bibliothèque de vidéos                   |
+| `/api/v1/portal/videos` | Demandes et bibliothèque de vidéos du client         |
 | `/api/v1/subscriptions` | Offres et abonnements                                |
 | `/api/v1/retention`     | Archivage, exports et suppressions contrôlées        |
 | `/api/v1/admin`         | Supervision et opérations d'administration           |

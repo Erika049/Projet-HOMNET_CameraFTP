@@ -3,11 +3,11 @@ import { ROLE_LABELS } from "@camera-ftp/shared";
 import type { ComponentType, ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { authApi } from "../lib/api/identity";
-import { initials } from "../lib/format";
+import { initials } from "../lib/identity-format";
 import { useSession, useSetSession } from "../lib/session";
 import { NotificationsBell } from "../features/notifications/NotificationsBell";
 import { Brand } from "./Brand";
-import { IconLock, IconLogout, IconSearch } from "./icons";
+import { IconLock, IconLogout, IconSearch } from "./ui-icons";
 import classes from "./AppShellLayout.module.css";
 
 export interface NavItem {
@@ -38,7 +38,7 @@ export function AppShellLayout({ section, nav, children, searchPlaceholder }: Pr
   async function logout() {
     await authApi.logout().catch(() => undefined);
     setSession(null);
-    navigate("/connexion", { replace: true });
+    navigate("/login", { replace: true });
   }
 
   const subtitle = user
@@ -122,7 +122,7 @@ export function AppShellLayout({ section, nav, children, searchPlaceholder }: Pr
                 <Menu.Label>{user?.login}</Menu.Label>
                 <Menu.Item
                   leftSection={<IconLock size={16} />}
-                  onClick={() => navigate("/changer-mot-de-passe")}
+                  onClick={() => navigate("/changement-mot-de-passe")}
                 >
                   Changer mon mot de passe
                 </Menu.Item>

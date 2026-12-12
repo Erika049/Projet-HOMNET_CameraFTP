@@ -2,7 +2,7 @@ import { Alert, Button, Group, Modal, SimpleGrid, Stack, Text, TextInput } from 
 import { clientCreateSchema } from "@camera-ftp/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { IconInfo } from "../../../components/icons";
+import { IconInfo } from "../../../components/ui-icons";
 import { ApiError, errorMessage } from "../../../lib/api-client";
 import { clientsApi } from "../../../lib/api/identity";
 

@@ -36,6 +36,23 @@ capture de la caméra.
 
 `VideoRequest`, `Video`.
 
+## Routes HTTP
+
+Préfixe : `/api/v1/portal/videos`. Toutes les routes exigent un acteur client authentifié
+(`request.user` avec le rôle `client`).
+
+| Méthode  | Route           | Usage                                        |
+| -------- | --------------- | -------------------------------------------- |
+| `GET`    | `/preview`      | Aperçu d’une période et détection de doublon |
+| `POST`   | `/`             | Création d’une demande de génération         |
+| `GET`    | `/`             | Bibliothèque vidéo du client                 |
+| `GET`    | `/:id`          | Détail d’une vidéo                           |
+| `POST`   | `/:id/download` | Lien signé de téléchargement                 |
+| `DELETE` | `/:id`          | Suppression logique de la vidéo              |
+
+Les routes, paramètres, corps, schémas de réponse et erreurs principales sont documentés dans
+Swagger sur `/api/docs`.
+
 ## Dépendances
 
 BullMQ, MinIO, modules `images`, `cameras`, `subscriptions`, `notifications`, `audit`.

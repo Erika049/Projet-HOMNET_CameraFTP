@@ -11,9 +11,9 @@ import {
 } from "@mantine/core";
 import type { OtpChallengeResponse, OtpChannel } from "@camera-ftp/shared";
 import { useEffect, useState } from "react";
-import { IconChevronLeft, IconInfo, IconMessage } from "../../components/icons";
+import { IconChevronLeft, IconInfo, IconMessage } from "../../components/ui-icons";
 import { ApiError, errorMessage } from "../../lib/api-client";
-import { mmss, secondsUntil } from "../../lib/format";
+import { mmss, secondsUntil } from "../../lib/identity-format";
 
 const CHANNEL: Record<OtpChannel, string> = { WHATSAPP: "WhatsApp", SMS: "SMS" };
 

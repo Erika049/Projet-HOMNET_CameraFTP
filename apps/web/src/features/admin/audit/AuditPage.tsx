@@ -16,9 +16,9 @@ import { AUDIT_ACTIONS, type AuditCategory, type AuditLogEntry } from "@camera-f
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { IconDownload } from "../../../components/icons";
+import { IconDownload } from "../../../components/ui-icons";
 import { auditApi } from "../../../lib/api/identity";
-import { formatDateTimeSeconds, initials } from "../../../lib/format";
+import { formatDateTimeSeconds, initials } from "../../../lib/identity-format";
 import { can, useSession } from "../../../lib/session";
 
 const LIMIT = 25;

@@ -12,7 +12,7 @@ import {
 import { type ClientDetail, clientUpdateSchema } from "@camera-ftp/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
-import { IconAlert } from "../../../components/icons";
+import { IconAlert } from "../../../components/ui-icons";
 import { errorMessage } from "../../../lib/api-client";
 import { clientsApi } from "../../../lib/api/identity";
 

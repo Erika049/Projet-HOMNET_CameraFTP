@@ -14,10 +14,10 @@ import { CLIENT_STATUS_LABELS, type ClientStatus } from "@camera-ftp/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { IconPlus, IconSearch } from "../../../components/icons";
+import { IconPlus, IconSearch } from "../../../components/ui-icons";
 import { ClientStatusBadge } from "../../../components/StatusBadge";
 import { clientsApi } from "../../../lib/api/identity";
-import { formatPhone } from "../../../lib/format";
+import { formatPhone } from "../../../lib/identity-format";
 import { can, useSession } from "../../../lib/session";
 import { ClientCreateModal } from "./ClientCreateModal";
 

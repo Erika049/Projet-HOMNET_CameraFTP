@@ -8,9 +8,9 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { IconBell } from "../../components/icons";
+import { IconBell } from "../../components/ui-icons";
 import { notificationsApi } from "../../lib/api/identity";
-import { formatShort } from "../../lib/format";
+import { formatShort } from "../../lib/identity-format";
 
 /** Cloche : notifications du portail (client) ou de la console HOMNET (NOT-01). */
 export function NotificationsBell() {

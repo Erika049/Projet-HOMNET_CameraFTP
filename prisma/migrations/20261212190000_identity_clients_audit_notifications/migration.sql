@@ -5,9 +5,6 @@ CREATE TYPE "public"."user_role" AS ENUM ('SUPER_ADMIN', 'ADMIN', 'SUPPORT', 'CL
 CREATE TYPE "public"."user_status" AS ENUM ('ACTIVE', 'DISABLED');
 
 -- CreateEnum
-CREATE TYPE "public"."client_status" AS ENUM ('ACTIVE', 'DISABLED', 'TERMINATING', 'TERMINATED');
-
--- CreateEnum
 CREATE TYPE "public"."otp_channel" AS ENUM ('WHATSAPP', 'SMS');
 
 -- CreateEnum
@@ -25,31 +22,44 @@ CREATE TYPE "public"."notification_channel" AS ENUM ('EMAIL', 'WHATSAPP', 'SMS',
 -- CreateEnum
 CREATE TYPE "public"."notification_status" AS ENUM ('PENDING', 'SENT', 'FAILED', 'READ');
 
--- CreateTable
-CREATE TABLE "public"."clients" (
-    "id" UUID NOT NULL,
-    "code" TEXT NOT NULL,
-    "login" TEXT NOT NULL,
-    "company_name" TEXT NOT NULL,
-    "contact_name" TEXT,
-    "email" TEXT NOT NULL,
-    "phone" TEXT NOT NULL,
-    "address" TEXT,
-    "status" "public"."client_status" NOT NULL DEFAULT 'ACTIVE',
-    "storage_prefix" TEXT NOT NULL,
-    "admin_comment" TEXT,
-    "disabled_at" TIMESTAMP(3),
-    "disabled_reason" TEXT,
-    "termination_requested_at" TIMESTAMP(3),
-    "termination_reason" TEXT,
-    "access_ends_at" TIMESTAMP(3),
-    "export_ends_at" TIMESTAMP(3),
-    "terminated_at" TIMESTAMP(3),
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
+-- AlterEnum
+ALTER TYPE "public"."client_status" ADD VALUE 'en_resiliation';
 
-    CONSTRAINT "clients_pkey" PRIMARY KEY ("id")
-);
+-- AlterTable : le client du socle vidéo devient le client complet (compte, coordonnées, cycle de vie).
+-- Les colonnes obligatoires sont ajoutées nullables, remplies pour les clients déjà présents
+-- (données de démonstration), puis rendues obligatoires.
+ALTER TABLE "public"."clients" ADD COLUMN     "access_ends_at" TIMESTAMP(3),
+ADD COLUMN     "address" TEXT,
+ADD COLUMN     "admin_comment" TEXT,
+ADD COLUMN     "code" TEXT,
+ADD COLUMN     "contact_name" TEXT,
+ADD COLUMN     "disabled_at" TIMESTAMP(3),
+ADD COLUMN     "disabled_reason" TEXT,
+ADD COLUMN     "email" TEXT,
+ADD COLUMN     "export_ends_at" TIMESTAMP(3),
+ADD COLUMN     "login" TEXT,
+ADD COLUMN     "phone" TEXT,
+ADD COLUMN     "storage_prefix" TEXT,
+ADD COLUMN     "terminated_at" TIMESTAMP(3),
+ADD COLUMN     "termination_reason" TEXT,
+ADD COLUMN     "termination_requested_at" TIMESTAMP(3);
+
+-- Numérotation des codes clients (CLI-0001, CLI-0002...).
+CREATE SEQUENCE IF NOT EXISTS client_code_seq START 1;
+
+UPDATE "public"."clients" AS c
+SET "code" = 'CLI-' || lpad(nextval('client_code_seq')::text, 4, '0'),
+    "login" = 'client-' || substr(c."id"::text, 1, 8),
+    "email" = 'a-renseigner+' || substr(c."id"::text, 1, 8) || '@cameraftp.local',
+    "phone" = '+237600000000',
+    "storage_prefix" = 'clients/client-' || substr(c."id"::text, 1, 8) || '/'
+WHERE c."code" IS NULL;
+
+ALTER TABLE "public"."clients" ALTER COLUMN "code" SET NOT NULL,
+ALTER COLUMN "email" SET NOT NULL,
+ALTER COLUMN "login" SET NOT NULL,
+ALTER COLUMN "phone" SET NOT NULL,
+ALTER COLUMN "storage_prefix" SET NOT NULL;
 
 -- CreateTable
 CREATE TABLE "public"."users" (
@@ -152,21 +162,6 @@ CREATE TABLE "public"."notifications" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "clients_code_key" ON "public"."clients"("code");
-
--- CreateIndex
-CREATE UNIQUE INDEX "clients_login_key" ON "public"."clients"("login");
-
--- CreateIndex
-CREATE UNIQUE INDEX "clients_storage_prefix_key" ON "public"."clients"("storage_prefix");
-
--- CreateIndex
-CREATE INDEX "clients_status_idx" ON "public"."clients"("status");
-
--- CreateIndex
-CREATE INDEX "clients_access_ends_at_idx" ON "public"."clients"("access_ends_at");
-
--- CreateIndex
 CREATE UNIQUE INDEX "users_login_key" ON "public"."users"("login");
 
 -- CreateIndex
@@ -217,6 +212,21 @@ CREATE INDEX "notifications_channel_status_idx" ON "public"."notifications"("cha
 -- CreateIndex
 CREATE INDEX "notifications_event_idx" ON "public"."notifications"("event");
 
+-- CreateIndex
+CREATE UNIQUE INDEX "clients_code_key" ON "public"."clients"("code");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "clients_login_key" ON "public"."clients"("login");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "clients_storage_prefix_key" ON "public"."clients"("storage_prefix");
+
+-- CreateIndex
+CREATE INDEX "clients_status_idx" ON "public"."clients"("status");
+
+-- CreateIndex
+CREATE INDEX "clients_access_ends_at_idx" ON "public"."clients"("access_ends_at");
+
 -- AddForeignKey
 ALTER TABLE "public"."users" ADD CONSTRAINT "users_client_id_fkey" FOREIGN KEY ("client_id") REFERENCES "public"."clients"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
@@ -251,6 +261,3 @@ CREATE TRIGGER audit_logs_no_truncate
 
 -- Référence lisible du journal (AUD-<année>-<numéro>).
 CREATE SEQUENCE IF NOT EXISTS audit_log_reference_seq START 1;
-
--- Numérotation des codes clients (CLI-0001, CLI-0002...).
-CREATE SEQUENCE IF NOT EXISTS client_code_seq START 1;
