@@ -50,6 +50,9 @@ Préfixe : `/api/v1/portal/videos`. Toutes les routes exigent un acteur client a
 | `POST`   | `/:id/download` | Lien signé de téléchargement                 |
 | `DELETE` | `/:id`          | Suppression logique de la vidéo              |
 
+Les routes, paramètres, corps, schémas de réponse et erreurs principales sont documentés dans
+Swagger sur `/api/docs`.
+
 ## Dépendances
 
 BullMQ, MinIO, modules `images`, `cameras`, `subscriptions`, `notifications`, `audit`.

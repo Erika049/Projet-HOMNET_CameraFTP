@@ -17,6 +17,7 @@ async function bootstrap(): Promise<void> {
     .setTitle("Camera FTP API")
     .setDescription("API du portail client et de la console d'administration Camera FTP")
     .setVersion("1.0")
+    .addCookieAuth("session")
     .build();
   SwaggerModule.setup("api/docs", app, SwaggerModule.createDocument(app, swaggerConfig));
 
