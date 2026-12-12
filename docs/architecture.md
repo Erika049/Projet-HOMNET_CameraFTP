@@ -27,7 +27,7 @@ caméras et pouvoir évoluer sans remise en cause de l'architecture.
 | ------------- | -------------------------------- | -------------------------------------------------- |
 | `apps/web`    | React, Vite, TypeScript, Mantine | Portail client et console d'administration         |
 | `apps/api`    | NestJS, TypeScript, Prisma       | API REST, authentification, droits, modules métier |
-| `apps/worker` | BullMQ, FFmpeg, Pillow           | Timelapse, conservation, notifications, exports    |
+| `apps/worker` | BullMQ, FFmpeg, Prisma, MinIO    | Timelapse, conservation, notifications, exports    |
 | SFTPGo        | Service d'ingestion              | Comptes de transfert par caméra, FTP/FTPS/SFTP     |
 | PostgreSQL    | Base relationnelle               | Clients, caméras, images, vidéos, offres, audit    |
 | MinIO         | Stockage objet                   | Images originales, vignettes, vidéos, exports      |
@@ -40,8 +40,8 @@ caméras et pouvoir évoluer sans remise en cause de l'architecture.
 - `apps/web` ne parle qu'à l'API via HTTP. Elle ne contacte jamais PostgreSQL, MinIO, Redis ou
   SFTPGo directement.
 - `apps/api` est propriétaire des règles métier et de l'accès aux données.
-- `apps/worker` réutilise les services et la configuration de l'API. Il ne duplique pas les
-  règles métier.
+- `apps/worker` partage les contrats de `packages/shared` et la base PostgreSQL. Il possède ses
+  adapters Prisma, MinIO et FFmpeg, mais ne décide pas des droits ni des quotas.
 - `packages/shared` contient uniquement des types, schémas de validation et constantes. Aucune
   logique d'accès aux données.
 - SFTPGo est un service d'infrastructure : il ne décide pas des droits métier. L'API vérifie
@@ -69,14 +69,18 @@ Règles associées :
 ## 6. Flux : génération d'un timelapse
 
 1. Le client choisit une caméra, une date, une heure de début, une heure de fin et une cadence.
-2. L'API vérifie la propriété de la caméra, les droits du client et la période demandée.
-3. L'API crée une demande au statut `en attente` et place une tâche dans BullMQ.
-4. Le worker récupère les images de la période dans MinIO, les ordonne chronologiquement et
-   lance FFmpeg à la cadence choisie.
-5. La vidéo est enregistrée dans MinIO et la demande passe à `terminée` ou
-   `terminée avec avertissement`.
-6. Le client est notifié. Les images originales ne sont jamais modifiées ni supprimées par la
-   génération.
+2. L'API vérifie la propriété de la caméra, les droits du client, la période demandée, les images
+   disponibles et l'existence éventuelle d'une vidéo sur la même période.
+3. L'API crée une demande au statut `en_attente` puis place une tâche BullMQ avec l'identifiant
+   de la demande.
+4. Le worker passe la demande à `en_cours`, récupère les images de la période dans MinIO, les
+   ordonne chronologiquement et lance FFmpeg à la cadence choisie.
+5. La vidéo est enregistrée dans MinIO, les métadonnées dans PostgreSQL, puis la demande passe à
+   `terminee` ou `terminee_avec_avertissement`.
+6. En cas d'absence totale d'image ou d'erreur définitive, la demande passe à `echec` et le motif
+   est conservé. Une vidéo supprimée est masquée par suppression logique, sans toucher aux images.
+7. Le client est notifié. Les images originales ne sont jamais modifiées ni supprimées par la
+   génération. La lecture et le téléchargement utilisent des URLs MinIO signées.
 
 Cadences de référence : 5, 10, 15 (défaut) et 25 images par seconde. La cadence est indépendante
 de la fréquence de capture de la caméra.

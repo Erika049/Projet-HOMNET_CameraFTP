@@ -104,3 +104,7 @@ lorsque les parcours seront implémentés.
 
 Dahua et Uniview ne seront pas vérifiés en profondeur dans cette version. Ils seront marqués
 « non vérifiés » dans la liste des écarts.
+
+Le PV de la recette technique interne du Sprint 6 et sa liste d’écarts sont disponibles dans
+[`recette/sprint-6-pv.md`](recette/sprint-6-pv.md) et
+[`recette/sprint-6-ecarts.md`](recette/sprint-6-ecarts.md).

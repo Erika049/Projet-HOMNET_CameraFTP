@@ -4,7 +4,7 @@
 src/
 ├── queues/       définition et traitement des files BullMQ
 ├── lib/          connexions et utilitaires partagés
-└── index.ts      point d'entrée
+└── main.ts       point d'entrée
 ```
 
 ## Règles

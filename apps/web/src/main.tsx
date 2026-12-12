@@ -6,6 +6,8 @@ import { BrowserRouter } from "react-router-dom";
 import "@mantine/core/styles.css";
 import "./styles/global.css";
 import { App } from "./App";
+import { AuthProvider } from "./features/auth/AuthContext";
+import { theme } from "./styles/theme";
 
 const queryClient = new QueryClient();
 
@@ -16,11 +18,13 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <MantineProvider defaultColorScheme="auto">
+    <MantineProvider theme={theme} defaultColorScheme="light">
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <AuthProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </AuthProvider>
       </QueryClientProvider>
     </MantineProvider>
   </StrictMode>,
