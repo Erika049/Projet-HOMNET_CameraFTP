@@ -53,6 +53,14 @@ enum VideoRequestStatus {
   @@map("video_request_status")
 }
 
+enum UserStatus {
+  actif
+  inactif
+  suspendu
+
+  @@map("user_status")
+}
+
 model Client {
   id            String         @id @default(uuid()) @db.Uuid
   name          String
@@ -64,8 +72,89 @@ model Client {
   videoRequests VideoRequest[]
   videos        Video[]
   subscriptions Subscription[]
+  users         User[]
+  authEvents    AuthEvent[]
 
   @@map("clients")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  permissions String[] @default([])
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  users       User[]
+
+  @@map("roles")
+}
+
+model User {
+  id                 String      @id @default(uuid()) @db.Uuid
+  login              String      @unique
+  passwordHash       String      @map("password_hash")
+  displayName        String      @map("display_name")
+  email              String?     @unique
+  phone              String?
+  status             UserStatus  @default(actif)
+  mustChangePassword Boolean     @default(false) @map("must_change_password")
+  lastLoginAt        DateTime?   @map("last_login_at")
+  roleId             String      @map("role_id") @db.Uuid
+  clientId           String?     @map("client_id") @db.Uuid
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+  role               Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  client             Client?     @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  sessions           Session[]
+  authEvents         AuthEvent[]
+
+  @@index([clientId])
+  @@index([roleId])
+  @@map("users")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  lastUsedAt       DateTime? @map("last_used_at")
+  ipAddress        String?   @map("ip_address")
+  userAgent        String?   @map("user_agent")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+model AuthEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  clientId  String?  @map("client_id") @db.Uuid
+  type      String
+  success   Boolean  @default(true)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  client    Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([clientId, createdAt])
+  @@index([type, createdAt])
+  @@map("auth_events")
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
 }
 
 model Offer {
