@@ -11,14 +11,13 @@ deploy/
 
 ## Services de développement
 
-| Service    | Image                | Ports                         | Rôle                                 |
-| ---------- | -------------------- | ----------------------------- | ------------------------------------ |
-| PostgreSQL | `postgres:17-alpine` | 5432                          | Base de données                      |
-| Redis      | `redis:7-alpine`     | 6379                          | Files BullMQ et données éphémères    |
-| MinIO      | `minio/minio`        | 9000, 9001                    | Stockage objet privé                 |
-| MinIO init | `minio/mc`           | -                             | Création du bucket initial           |
-| SFTPGo     | `drakkan/sftpgo`     | 8080, 2121, 2022, 50000-50009 | Réception FTP, FTPS et SFTP          |
-| Mailpit    | `axllent/mailpit`    | 1025, 8025                    | Capture des e-mails de développement |
+| Service    | Image                | Ports                                            | Rôle                                 |
+| ---------- | -------------------- | ------------------------------------------------ | ------------------------------------ |
+| PostgreSQL | `postgres:17-alpine` | `POSTGRES_PORT` (5432)                           | Base de données                      |
+| Redis      | `redis:7-alpine`     | `REDIS_PORT` (6379)                              | Files BullMQ et données éphémères    |
+| MinIO      | `minio/minio`        | `MINIO_PORT` (9000), `MINIO_CONSOLE_PORT` (9001) | Stockage objet privé                 |
+| SFTPGo     | `drakkan/sftpgo`     | 8080, 2121, 2022, 50000-50009                    | Réception FTP, FTPS et SFTP          |
+| Mailpit    | `axllent/mailpit`    | 1025, `MAILPIT_HTTP_PORT`                        | Capture des e-mails de développement |
 
 ## Commandes
 
@@ -30,6 +29,10 @@ npm run services:logs
 ```
 
 `services:reset` supprime les volumes et donc les données locales.
+
+Les ports hôtes sont configurables dans `.env`. Par exemple, si `5432` est déjà occupé, définir
+`POSTGRES_PORT=5433` et adapter `DATABASE_URL`. Le bucket MinIO est créé automatiquement par le
+worker au démarrage.
 
 ## Identifiants de développement
 
@@ -45,7 +48,7 @@ production.
 ## Règles
 
 - Les images et vidéos vont dans MinIO, jamais dans Git.
-- Le bucket MinIO est privé : `mc anonymous set none`.
+- Le bucket MinIO est privé et créé par le worker si nécessaire.
 - Les comptes SFTPGo sont créés par caméra et limités à leur dossier.
 - Les mots de passe réels ne sont jamais versionnés.
 - Les images Docker doivent être épinglées avant la mise en production.

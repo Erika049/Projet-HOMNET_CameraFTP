@@ -23,11 +23,13 @@ les cas normaux et les cas limites.
 npm run lint
 npm test
 npm run test:e2e
+npm run test:integration
 npm run build
 ```
 
-La CI exécute le lint, les tests et le build. Les commandes de bout en bout seront activées
-lorsque les parcours seront implémentés.
+La CI exécute le lint, les tests et le build. Les tests d’intégration base réelle nécessitent
+PostgreSQL, Redis et MinIO démarrés via `npm run services:up`. Les commandes Playwright seront
+activées lorsque les parcours seront implémentés.
 
 ## 4. Données de test
 

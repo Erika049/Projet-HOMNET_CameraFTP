@@ -26,8 +26,9 @@ src/
 ```
 
 La file `timelapse` télécharge les images depuis MinIO, assemble un MP4 avec FFmpeg,
-le stocke dans MinIO et met à jour la demande dans PostgreSQL. Les files `retention`,
-`notifications` et `exports` seront ajoutées avec leurs stories.
+le stocke dans MinIO et met à jour la demande dans PostgreSQL. Les images JPEG sont converties en
+H.264 `yuv420p` à plage limitée pour maximiser la compatibilité des navigateurs. Les files
+`retention`, `notifications` et `exports` seront ajoutées avec leurs stories.
 
 ## Règles
 
