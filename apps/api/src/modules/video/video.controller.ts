@@ -14,6 +14,8 @@ import {
 } from "@nestjs/common";
 import {
   createVideoRequestSchema,
+  VIDEO_CADENCES,
+  VIDEO_STATUSES,
   videoPreviewQuerySchema,
   videoStatusSchema,
   type CreateVideoRequestInput,
@@ -23,6 +25,20 @@ import {
   type VideoPreviewQuery,
   type VideoStatus,
 } from "@camera-ftp/shared";
+import {
+  ApiBody,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
+} from "@nestjs/swagger";
 import type { ZodError } from "zod";
 import { ClientAuthGuard, CurrentClientId } from "../../auth/client-auth.guard";
 import { VideoPresenter } from "./video.presenter";
@@ -43,6 +59,82 @@ type ListQuery = {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const missingRangeSchema = {
+  type: "object",
+  required: ["from", "to"],
+  properties: {
+    from: { type: "string", format: "date-time" },
+    to: { type: "string", format: "date-time" },
+  },
+};
+
+const createVideoBodySchema = {
+  type: "object",
+  required: ["cameraId", "from", "to"],
+  properties: {
+    cameraId: { type: "string", format: "uuid" },
+    from: { type: "string", format: "date-time" },
+    to: { type: "string", format: "date-time" },
+    cadence: { type: "integer", enum: [...VIDEO_CADENCES], default: 15 },
+    name: { type: "string", maxLength: 80 },
+    regenerate: { type: "boolean", default: false },
+  },
+};
+
+const videoPreviewItemSchema = {
+  type: "object",
+  required: ["id", "name", "cameraId", "cameraName", "from", "to", "cadence", "status"],
+  properties: {
+    id: { type: "string", format: "uuid" },
+    name: { type: "string" },
+    cameraId: { type: "string", format: "uuid" },
+    cameraName: { type: "string" },
+    from: { type: "string", format: "date-time" },
+    to: { type: "string", format: "date-time" },
+    cadence: { type: "integer", enum: [...VIDEO_CADENCES] },
+    status: { type: "string", enum: [...VIDEO_STATUSES] },
+  },
+};
+
+const videoItemSchema = {
+  ...videoPreviewItemSchema,
+  required: [...videoPreviewItemSchema.required, "createdAt", "imageCount", "progressPercent"],
+  properties: {
+    ...videoPreviewItemSchema.properties,
+    createdAt: { type: "string", format: "date-time" },
+    imageCount: { type: "integer" },
+    durationSeconds: { type: "integer" },
+    progressPercent: { type: "integer", minimum: 0, maximum: 100 },
+    sizeBytes: { type: "integer", nullable: true },
+    videoUrl: { type: "string", nullable: true },
+    warning: { type: "string", nullable: true },
+  },
+};
+
+const videoPreviewSchema = {
+  type: "object",
+  required: ["imageCount", "estimatedDurationSeconds", "missingRanges"],
+  properties: {
+    imageCount: { type: "integer" },
+    estimatedDurationSeconds: { type: "integer" },
+    missingRanges: { type: "array", items: missingRangeSchema },
+    existingVideo: { ...videoPreviewItemSchema, nullable: true },
+  },
+};
+
+const downloadLinkSchema = {
+  type: "object",
+  required: ["url", "fileName", "expiresAt"],
+  properties: {
+    url: { type: "string" },
+    fileName: { type: "string" },
+    expiresAt: { type: "string", format: "date-time" },
+  },
+};
+
+@ApiTags("Vidéos")
+@ApiCookieAuth("session")
+@ApiUnauthorizedResponse({ description: "Session absente ou invalide." })
 @Controller("portal/videos")
 @UseGuards(ClientAuthGuard)
 export class VideoController {
@@ -52,6 +144,16 @@ export class VideoController {
   ) {}
 
   @Get("preview")
+  @ApiOperation({ summary: "Prévisualiser une génération de vidéo" })
+  @ApiQuery({ name: "cameraId", required: true, format: "uuid" })
+  @ApiQuery({ name: "from", required: true, format: "date-time" })
+  @ApiQuery({ name: "to", required: true, format: "date-time" })
+  @ApiQuery({ name: "cadence", required: false, enum: [...VIDEO_CADENCES] })
+  @ApiOkResponse({
+    description: "Images disponibles, durée estimée et plages manquantes.",
+    schema: videoPreviewSchema,
+  })
+  @ApiUnprocessableEntityResponse({ description: "Période ou cadence invalide." })
   preview(
     @CurrentClientId() clientId: string,
     @Query() query: PreviewQuery,
@@ -60,12 +162,28 @@ export class VideoController {
   }
 
   @Post()
+  @ApiOperation({ summary: "Créer une demande de vidéo timelapse" })
+  @ApiBody({ schema: createVideoBodySchema })
+  @ApiCreatedResponse({
+    description: "Demande créée et publiée dans la file timelapse.",
+    schema: videoItemSchema,
+  })
+  @ApiUnprocessableEntityResponse({ description: "Demande invalide ou quota atteint." })
   async create(@CurrentClientId() clientId: string, @Body() body: unknown): Promise<VideoItem> {
     const created = await this.service.create(clientId, parseCreateInput(body));
     return this.presenter.present(await this.service.get(clientId, created.id));
   }
 
   @Get()
+  @ApiOperation({ summary: "Lister les vidéos du client connecté" })
+  @ApiQuery({ name: "page", required: false, type: Number, example: 1 })
+  @ApiQuery({ name: "limit", required: false, type: Number, example: 50 })
+  @ApiQuery({ name: "status", required: false, enum: [...VIDEO_STATUSES] })
+  @ApiOkResponse({
+    description: "Vidéos non supprimées du client.",
+    schema: { type: "array", items: videoItemSchema },
+  })
+  @ApiUnprocessableEntityResponse({ description: "Statut vidéo invalide." })
   async list(@CurrentClientId() clientId: string, @Query() query: ListQuery): Promise<VideoItem[]> {
     const { items } = await this.service.list(
       clientId,
@@ -77,11 +195,22 @@ export class VideoController {
   }
 
   @Get(":id")
+  @ApiOperation({ summary: "Consulter une vidéo" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiOkResponse({ description: "Vidéo du client connecté.", schema: videoItemSchema })
+  @ApiNotFoundResponse({ description: "Vidéo introuvable pour ce client." })
   async get(@CurrentClientId() clientId: string, @Param("id") id: string): Promise<VideoItem> {
     return this.presenter.present(await this.service.get(clientId, parseId(id)));
   }
 
   @Post(":id/download")
+  @ApiOperation({ summary: "Obtenir un lien de téléchargement signé" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiOkResponse({
+    description: "Lien signé, nom de fichier et date d’expiration.",
+    schema: downloadLinkSchema,
+  })
+  @ApiNotFoundResponse({ description: "Vidéo introuvable ou pas encore prête." })
   async download(
     @CurrentClientId() clientId: string,
     @Param("id") id: string,
@@ -99,6 +228,10 @@ export class VideoController {
 
   @Delete(":id")
   @HttpCode(204)
+  @ApiOperation({ summary: "Supprimer logiquement une vidéo" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiNoContentResponse({ description: "Vidéo supprimée logiquement." })
+  @ApiNotFoundResponse({ description: "Vidéo introuvable pour ce client." })
   remove(@CurrentClientId() clientId: string, @Param("id") id: string): Promise<void> {
     return this.service.remove(clientId, parseId(id));
   }

@@ -83,6 +83,8 @@ describe("buildFfmpegArgs", () => {
     assert.ok(args.includes("concat"));
     assert.equal(args.at(-1), "output.mp4");
     assert.equal(args[args.indexOf("-r") + 1], "25");
+    assert.equal(args[args.indexOf("-vf") + 1], "scale=in_range=full:out_range=limited");
+    assert.equal(args[args.indexOf("-pix_fmt") + 1], "yuv420p");
     assert.ok(args.includes("+faststart"));
   });
 });

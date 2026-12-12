@@ -35,10 +35,10 @@ prisma/*.db-journal
 prisma/dev.db*
 
 # Données locales et exports
-storage/
-uploads/
-tmp/
-temp/
+/storage/
+/uploads/
+/tmp/
+/temp/
 tools/fake-camera/out/
 
 # IDE et systèmes

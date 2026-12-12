@@ -94,6 +94,8 @@ export function buildFfmpegArgs(
     concatFilePath,
     "-r",
     String(fps),
+    "-vf",
+    "scale=in_range=full:out_range=limited",
     "-c:v",
     "libx264",
     "-pix_fmt",
