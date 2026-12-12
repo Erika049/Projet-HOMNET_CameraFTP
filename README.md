@@ -273,19 +273,21 @@ En résumé :
 
 ## 11. Documentation
 
-| Document                                                 | Contenu                                                     |
-| -------------------------------------------------------- | ----------------------------------------------------------- |
-| [`docs/README.md`](docs/README.md)                       | Index de la documentation                                   |
-| [`docs/architecture.md`](docs/architecture.md)           | Architecture, composants, flux et frontières                |
-| [`docs/organisation.md`](docs/organisation.md)           | Équipe, modules, découpage et responsabilités               |
-| [`docs/environnement.md`](docs/environnement.md)         | Installation de Docker, Node.js et dépannage                |
-| [`docs/conventions.md`](docs/conventions.md)             | Conventions de code, nommage, API, erreurs, logs            |
-| [`docs/git-workflow.md`](docs/git-workflow.md)           | Branches, commits, pull requests, revues, conflits          |
-| [`docs/security.md`](docs/security.md)                   | Isolation client, OTP, secrets, stockage privé, audit       |
-| [`docs/database.md`](docs/database.md)                   | Prisma, migrations, modèle de données, seed                 |
-| [`docs/testing.md`](docs/testing.md)                     | Stratégie de tests et critères de recette REC-001 à REC-026 |
-| [`docs/decisions/README.md`](docs/decisions/README.md)   | Journal des décisions d'architecture (ADR)                  |
-| [`docs/references/README.md`](docs/references/README.md) | Cahier des charges et documents de référence                |
+| Document                                                             | Contenu                                                     |
+| -------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [`docs/README.md`](docs/README.md)                                   | Index de la documentation                                   |
+| [`docs/architecture.md`](docs/architecture.md)                       | Architecture, composants, flux et frontières                |
+| [`docs/organisation.md`](docs/organisation.md)                       | Équipe, modules, découpage et responsabilités               |
+| [`docs/environnement.md`](docs/environnement.md)                     | Installation de Docker, Node.js et dépannage                |
+| [`docs/conventions.md`](docs/conventions.md)                         | Conventions de code, nommage, API, erreurs, logs            |
+| [`docs/git-workflow.md`](docs/git-workflow.md)                       | Branches, commits, pull requests, revues, conflits          |
+| [`docs/security.md`](docs/security.md)                               | Isolation client, OTP, secrets, stockage privé, audit       |
+| [`docs/database.md`](docs/database.md)                               | Prisma, migrations, modèle de données, seed                 |
+| [`docs/testing.md`](docs/testing.md)                                 | Stratégie de tests et critères de recette REC-001 à REC-026 |
+| [`docs/recette/sprint-6-pv.md`](docs/recette/sprint-6-pv.md)         | PV de la recette technique interne du Sprint 6              |
+| [`docs/recette/sprint-6-ecarts.md`](docs/recette/sprint-6-ecarts.md) | Écarts et réserves du Sprint 6                              |
+| [`docs/decisions/README.md`](docs/decisions/README.md)               | Journal des décisions d'architecture (ADR)                  |
+| [`docs/references/README.md`](docs/references/README.md)             | Cahier des charges et documents de référence                |
 
 ---
 
