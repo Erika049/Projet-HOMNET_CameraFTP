@@ -27,4 +27,18 @@ describe("ClientAuthGuard", () => {
       expect(exception.getResponse()).toMatchObject({ code: "AUTH_REQUIRED" });
     }
   });
+
+  it("refuse un client qui doit changer son mot de passe", () => {
+    try {
+      guard.canActivate(
+        context({ clientId: "client-1", role: "client", mustChangePassword: true }),
+      );
+      throw new Error("Une erreur de changement de mot de passe était attendue.");
+    } catch (error) {
+      expect(error).toBeInstanceOf(HttpException);
+      const exception = error as HttpException;
+      expect(exception.getStatus()).toBe(HttpStatus.FORBIDDEN);
+      expect(exception.getResponse()).toMatchObject({ code: "PASSWORD_CHANGE_REQUIRED" });
+    }
+  });
 });
