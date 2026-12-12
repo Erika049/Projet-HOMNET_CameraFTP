@@ -1,14 +1,16 @@
 import {
   createParamDecorator,
-  type CanActivate,
-  type ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
+  type CanActivate,
+  type ExecutionContext,
 } from "@nestjs/common";
 
 export type ClientPrincipal = {
   clientId: string;
   role: "client";
+  mustChangePassword?: boolean;
 };
 
 export type ClientRequest = {
@@ -28,6 +30,13 @@ export class ClientAuthGuard implements CanActivate {
       throw new UnauthorizedException({
         code: "AUTH_REQUIRED",
         message: "Vous devez être connecté pour accéder à cet espace.",
+      });
+    }
+
+    if (request.user.mustChangePassword) {
+      throw new ForbiddenException({
+        code: "PASSWORD_CHANGE_REQUIRED",
+        message: "Vous devez changer votre mot de passe avant de continuer.",
       });
     }
 
