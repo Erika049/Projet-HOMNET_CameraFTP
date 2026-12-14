@@ -157,12 +157,14 @@ export interface DemandePage {
   total: number;
   page: number;
   limit: number;
-  counts: { pending: number; ongoing: number };
+  counts: { pending: number; ongoing: number; history: number };
 }
 
 export interface DemandeQuery {
   kind?: DemandeKind;
   status?: string;
+  /** Onglet de la page Demandes : demande, en cours ou historique. */
+  tab?: "pending" | "ongoing" | "history";
   page?: number;
   limit?: number;
 }

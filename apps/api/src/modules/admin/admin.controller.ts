@@ -37,6 +37,7 @@ import { AdminConsoleService } from "./admin.service";
 const demandeQuerySchema = z.object({
   kind: z.enum(DEMANDE_KINDS).optional(),
   status: z.string().trim().max(30).optional(),
+  tab: z.enum(["pending", "ongoing", "history"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(15),
 });

@@ -82,11 +82,12 @@ export const consoleApi = {
       body: { action } satisfies ArchiveVisibilityActionInput,
     }),
 
-  requests: (params: DemandeQuery & { kind?: DemandeKind }) =>
+  requests: (params: DemandeQuery) =>
     api<DemandePage>("/admin/requests", {
       query: {
         kind: params.kind || undefined,
         status: params.status || undefined,
+        tab: params.tab || undefined,
         page: params.page,
         limit: params.limit,
       },

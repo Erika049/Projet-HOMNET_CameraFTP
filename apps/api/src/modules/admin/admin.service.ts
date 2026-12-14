@@ -315,11 +315,37 @@ export class AdminConsoleService {
     const kinds: DemandeKind[] = query.kind ? [query.kind] : ["EXPORT", "EVIDENCE"];
     // `status` accepte une liste séparée par des virgules (ex. « REQUESTED,APPROVED »).
     const statuses = query.status?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
+    // Les ongets de la page Demandes regroupent des statuts différents selon le type de demande.
+    const tabStatuses: Record<
+      NonNullable<DemandeQuery["tab"]>,
+      { export: ExportStatus[]; evidence: EvidenceStatus[] }
+    > = {
+      pending: { export: ["REQUESTED"], evidence: ["REQUESTED"] },
+      ongoing: { export: ["APPROVED", "PROCESSING", "READY"], evidence: ["ACTIVE"] },
+      history: { export: ["REJECTED", "EXPIRED", "FAILED"], evidence: ["REJECTED", "EXPIRED", "LIFTED"] },
+    };
+    const tabbed = query.tab ? tabStatuses[query.tab] : null;
+    const exportWhere = tabbed
+      ? { status: { in: tabbed.export } }
+      : statuses.length
+        ? { status: { in: statuses as ExportStatus[] } }
+        : {};
+    const evidenceWhere = tabbed
+      ? { status: { in: tabbed.evidence } }
+      : statuses.length
+        ? { status: { in: statuses as EvidenceStatus[] } }
+        : {};
 
-    const [exports, evidences, pendingExports, pendingEvidence] = await Promise.all([
+    const countPair = (exportStatuses: ExportStatus[], evidenceStatuses: EvidenceStatus[]) =>
+      Promise.all([
+        this.prisma.exportRequest.count({ where: { status: { in: exportStatuses } } }),
+        this.prisma.evidenceProtection.count({ where: { status: { in: evidenceStatuses } } }),
+      ]).then(([e, v]) => e + v);
+
+    const [exports, evidences, pending, ongoing, history] = await Promise.all([
       kinds.includes("EXPORT")
         ? this.prisma.exportRequest.findMany({
-            where: statuses.length ? { status: { in: statuses as ExportStatus[] } } : {},
+            where: exportWhere,
             include: {
               client: { select: { name: true } },
               camera: { select: { name: true } },
@@ -331,7 +357,7 @@ export class AdminConsoleService {
         : Promise.resolve([]),
       kinds.includes("EVIDENCE")
         ? this.prisma.evidenceProtection.findMany({
-            where: statuses.length ? { status: { in: statuses as EvidenceStatus[] } } : {},
+            where: evidenceWhere,
             include: {
               client: { select: { name: true } },
               camera: { select: { name: true } },
@@ -341,8 +367,9 @@ export class AdminConsoleService {
             take: limit * 2,
           })
         : Promise.resolve([]),
-      this.prisma.exportRequest.count({ where: { status: "REQUESTED" } }),
-      this.prisma.evidenceProtection.count({ where: { status: "REQUESTED" } }),
+      countPair(["REQUESTED"], ["REQUESTED"]),
+      countPair(["APPROVED", "PROCESSING", "READY"], ["ACTIVE"]),
+      countPair(["REJECTED", "EXPIRED", "FAILED"], ["REJECTED", "EXPIRED", "LIFTED"]),
     ]);
 
     const items: DemandeItem[] = [
@@ -394,14 +421,10 @@ export class AdminConsoleService {
 
     const total =
       (kinds.includes("EXPORT")
-        ? await this.prisma.exportRequest.count({
-            where: statuses.length ? { status: { in: statuses as ExportStatus[] } } : {},
-          })
+        ? await this.prisma.exportRequest.count({ where: exportWhere })
         : 0) +
       (kinds.includes("EVIDENCE")
-        ? await this.prisma.evidenceProtection.count({
-            where: statuses.length ? { status: { in: statuses as EvidenceStatus[] } } : {},
-          })
+        ? await this.prisma.evidenceProtection.count({ where: evidenceWhere })
         : 0);
 
     return {
@@ -409,7 +432,7 @@ export class AdminConsoleService {
       total,
       page,
       limit,
-      counts: { pending: pendingExports + pendingEvidence, ongoing: 0 },
+      counts: { pending, ongoing, history },
     };
   }
 
