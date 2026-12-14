@@ -216,8 +216,17 @@ export function ArchivePage() {
                   variant="default"
                   size="sm"
                   leftSection={<Icon size={16} />}
-                  disabled={selected.size === 0 || mutation.isPending}
-                  onClick={() => requestAction([...selected], a)}
+                  disabled={mutation.isPending}
+                  onClick={() => {
+                    if (selected.size === 0) {
+                      notifications.show({
+                        color: "gray",
+                        message: "Cochez d'abord un ou plusieurs dossiers dans le tableau.",
+                      });
+                      return;
+                    }
+                    requestAction([...selected], a);
+                  }}
                 >
                   {meta.label}
                 </Button>
