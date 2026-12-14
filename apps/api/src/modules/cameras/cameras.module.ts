@@ -1,13 +1,25 @@
 import { Module } from "@nestjs/common";
+import { ClientsModule } from "../clients/clients.module";
 import { AdminCamerasController } from "./admin-cameras.controller";
+import { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
 import { CamerasPresenter } from "./cameras.presenter";
 import { CamerasRepository } from "./cameras.repository";
 import { CamerasService } from "./cameras.service";
 import { PortalCamerasController } from "./portal-cameras.controller";
+import { SFTPGO_CONFIG, loadSftpgoConfig } from "./sftpgo.config";
+import { SftpgoGateway } from "./sftpgo.gateway";
 
 @Module({
+  imports: [ClientsModule],
   controllers: [AdminCamerasController, PortalCamerasController],
-  providers: [CamerasPresenter, CamerasRepository, CamerasService],
-  exports: [CamerasPresenter, CamerasRepository, CamerasService],
+  providers: [
+    CamerasPresenter,
+    CamerasRepository,
+    CamerasService,
+    CameraTransferAccountsService,
+    SftpgoGateway,
+    { provide: SFTPGO_CONFIG, useFactory: loadSftpgoConfig },
+  ],
+  exports: [CamerasPresenter, CamerasRepository, CamerasService, CameraTransferAccountsService],
 })
 export class CamerasModule {}

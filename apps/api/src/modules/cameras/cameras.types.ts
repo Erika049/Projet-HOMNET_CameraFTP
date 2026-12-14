@@ -1,7 +1,23 @@
-import type { CameraProtocol, CameraStatus, Prisma } from "@prisma/client";
+import type {
+  CameraProtocol,
+  CameraStatus,
+  CameraTransferAccountStatus,
+  ClientStatus,
+  Prisma,
+} from "@prisma/client";
 
 export const cameraListInclude = {
-  client: { select: { id: true, companyName: true } },
+  client: { select: { id: true, companyName: true, status: true } },
+  transferAccount: {
+    select: {
+      username: true,
+      homeDir: true,
+      status: true,
+      lastPasswordResetAt: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  },
   _count: { select: { images: true } },
 } satisfies Prisma.CameraInclude;
 
@@ -25,6 +41,18 @@ export type CameraListInput = {
   search?: string;
   status?: CameraStatus;
   clientId?: string;
+};
+
+export type CameraClientRecord = {
+  id: string;
+  companyName: string;
+  status: ClientStatus;
+};
+
+export type CreateTransferAccountRecord = {
+  username: string;
+  homeDir: string;
+  status: CameraTransferAccountStatus;
 };
 
 export type CreateCameraRecord = {

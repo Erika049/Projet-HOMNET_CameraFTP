@@ -1,0 +1,160 @@
+import type { CameraRecord } from "./cameras.types";
+import {
+  CameraTransferAccountsService,
+  createTransferPassword,
+  createTransferUsername,
+  isTransferAccountEnabled,
+} from "./camera-transfer-accounts.service";
+import type { ClientLifecycleHooks } from "../clients/client-lifecycle.hooks";
+import type { CamerasRepository } from "./cameras.repository";
+import type { SftpgoConfig } from "./sftpgo.config";
+import type { SftpgoGateway } from "./sftpgo.gateway";
+
+const CAMERA_ID = "6f1c2a10-0f4a-4d1e-8b37-1a2b3c4d5e02";
+const ACCOUNT = {
+  username: "cam-0123456789abcdef01234567",
+  homeDir: `/srv/sftpgo/data/cameras/${CAMERA_ID}`,
+  status: "actif" as const,
+  lastPasswordResetAt: null,
+  createdAt: new Date("2026-12-14T08:00:00.000Z"),
+  updatedAt: new Date("2026-12-14T08:00:00.000Z"),
+};
+const CONFIG: SftpgoConfig = {
+  baseUrl: "http://localhost:8080",
+  adminUser: "admin",
+  adminPassword: "admin",
+  timeoutMs: 5_000,
+  cameraHomePrefix: "/srv/sftpgo/data/cameras",
+};
+const RECORD = {
+  id: CAMERA_ID,
+  client: {
+    id: "b4f2c1d8-2f1a-4f6c-9d3e-7a1b2c3d4e5f",
+    companyName: "Client démo",
+    status: "ACTIVE",
+  },
+  transferAccount: ACCOUNT,
+} as unknown as CameraRecord;
+
+describe("CameraTransferAccountsService", () => {
+  const gateway = {
+    createCameraUser: jest.fn(),
+    setUserEnabled: jest.fn(),
+    resetPassword: jest.fn(),
+    deleteUser: jest.fn(),
+  };
+  const repository = {
+    markPasswordReset: jest.fn(),
+    findTransferAccountsByClient: jest.fn(),
+    updateTransferAccountStatus: jest.fn(),
+  };
+  const hooks = { register: jest.fn() };
+  let service: CameraTransferAccountsService;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    service = new CameraTransferAccountsService(
+      CONFIG,
+      gateway as unknown as SftpgoGateway,
+      repository as unknown as CamerasRepository,
+      hooks as unknown as ClientLifecycleHooks,
+    );
+    service.onModuleInit();
+  });
+
+  it("génère des identifiants opaques sans numéro de série", () => {
+    const first = createTransferUsername();
+    const second = createTransferUsername();
+    const password = createTransferPassword();
+
+    expect(first).toMatch(/^cam-[0-9a-f]{18}$/);
+    expect(first).not.toBe(second);
+    expect(password).toHaveLength(32);
+    expect(password).not.toBe(createTransferPassword());
+  });
+
+  it("provisionne un compte actif pour une caméra d'un client actif", async () => {
+    const result = await service.provision(CAMERA_ID, "en_attente", "ACTIVE");
+
+    expect(result.credentials.homeDir).toBe(`/srv/sftpgo/data/cameras/${CAMERA_ID}`);
+    expect(result.record).toEqual({
+      username: result.credentials.username,
+      homeDir: result.credentials.homeDir,
+      status: "actif",
+    });
+    expect(gateway.createCameraUser).toHaveBeenCalledWith({
+      ...result.credentials,
+      enabled: true,
+    });
+  });
+
+  it("provisionne un compte suspendu si le client est suspendu", async () => {
+    const result = await service.provision(CAMERA_ID, "en_attente", "DISABLED");
+
+    expect(result.record.status).toBe("suspendu");
+    expect(gateway.createCameraUser).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: false }),
+    );
+  });
+
+  it("désactive le compte quand la caméra est désactivée", async () => {
+    const status = await service.synchronize(RECORD, "desactivee");
+
+    expect(status).toBe("suspendu");
+    expect(gateway.setUserEnabled).toHaveBeenCalledWith(ACCOUNT.username, false);
+  });
+
+  it("réactive le compte quand le client et la caméra sont actifs", async () => {
+    const status = await service.synchronize(RECORD, "active");
+
+    expect(status).toBe("actif");
+    expect(gateway.setUserEnabled).toHaveBeenCalledWith(ACCOUNT.username, true);
+  });
+
+  it("ignore une caméra sans compte de transfert", async () => {
+    const status = await service.synchronize({ ...RECORD, transferAccount: null }, "desactivee");
+
+    expect(status).toBeUndefined();
+    expect(gateway.setUserEnabled).not.toHaveBeenCalled();
+  });
+
+  it("synchronise tous les comptes d'un client selon chaque caméra", async () => {
+    repository.findTransferAccountsByClient.mockResolvedValue([
+      { cameraId: "camera-active", username: "cam-active", cameraStatus: "active" },
+      { cameraId: "camera-disabled", username: "cam-disabled", cameraStatus: "desactivee" },
+    ]);
+
+    await service.synchronizeClient("b4f2c1d8-2f1a-4f6c-9d3e-7a1b2c3d4e5f", "ACTIVE");
+
+    expect(gateway.setUserEnabled).toHaveBeenNthCalledWith(1, "cam-active", true);
+    expect(gateway.setUserEnabled).toHaveBeenNthCalledWith(2, "cam-disabled", false);
+    expect(repository.updateTransferAccountStatus).toHaveBeenNthCalledWith(
+      1,
+      "camera-active",
+      "actif",
+    );
+    expect(repository.updateTransferAccountStatus).toHaveBeenNthCalledWith(
+      2,
+      "camera-disabled",
+      "suspendu",
+    );
+  });
+
+  it("réinitialise le mot de passe et met à jour la date locale", async () => {
+    const result = await service.reset(CAMERA_ID, ACCOUNT);
+
+    expect(gateway.resetPassword).toHaveBeenCalledWith(ACCOUNT.username, result.password);
+    expect(repository.markPasswordReset).toHaveBeenCalledWith(CAMERA_ID);
+    expect(result.username).toBe(ACCOUNT.username);
+    expect(result.homeDir).toBe(ACCOUNT.homeDir);
+    expect(result.password).not.toBe("Demo123!");
+  });
+
+  it("calcule l'activation à partir du client et de la caméra", () => {
+    expect(isTransferAccountEnabled("en_attente", "ACTIVE")).toBe(true);
+    expect(isTransferAccountEnabled("active", "ACTIVE")).toBe(true);
+    expect(isTransferAccountEnabled("hors_ligne", "ACTIVE")).toBe(true);
+    expect(isTransferAccountEnabled("desactivee", "ACTIVE")).toBe(false);
+    expect(isTransferAccountEnabled("active", "DISABLED")).toBe(false);
+  });
+});
