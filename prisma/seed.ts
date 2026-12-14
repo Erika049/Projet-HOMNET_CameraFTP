@@ -68,7 +68,74 @@ async function main(): Promise<void> {
       },
     });
   }
-  console.log("Seed identité : admin, support et client-demo prêts.");
+  await upsertPlans();
+  console.log("Seed identité : admin, support, client-demo et offres prêts.");
+}
+
+const GO = 1024 ** 3;
+
+async function upsertPlans(): Promise<void> {
+  const plans = [
+    {
+      code: "STANDARD",
+      name: "Standard",
+      description: "Pour les petits sites : 3 caméras, conservation 7 jours.",
+      maxCameras: 3,
+      minCaptureIntervalSec: 3,
+      maxImageWidth: 1280,
+      maxImageHeight: 720,
+      retentionDays: 7,
+      extendedRetentionDays: 0,
+      storageQuotaBytes: BigInt(10 * GO),
+      maxConcurrentVideoJobs: 1,
+      maxVideoPeriodHours: 24,
+      maxStoredVideos: 3,
+      maxExportsPerMonth: 5,
+      supportChannels: ["EMAIL"],
+      validityDays: 365,
+    },
+    {
+      code: "PREMIUM",
+      name: "Premium",
+      description: "Jusqu'à 10 caméras, 1 image / s, conservation prolongée à J37.",
+      maxCameras: 10,
+      minCaptureIntervalSec: 1,
+      maxImageWidth: 1920,
+      maxImageHeight: 1080,
+      retentionDays: 7,
+      extendedRetentionDays: 30,
+      storageQuotaBytes: BigInt(50 * GO),
+      maxConcurrentVideoJobs: 2,
+      maxVideoPeriodHours: 48,
+      maxStoredVideos: 10,
+      maxExportsPerMonth: 20,
+      supportChannels: ["EMAIL", "PHONE"],
+      validityDays: 365,
+    },
+    {
+      code: "ENTREPRISE",
+      name: "Entreprise",
+      description: "Offre sur devis : caméras, quotas et conservation négociés.",
+      isCustom: true,
+      maxCameras: null,
+      minCaptureIntervalSec: 1,
+      maxImageWidth: null,
+      maxImageHeight: null,
+      retentionDays: 7,
+      extendedRetentionDays: 30,
+      storageQuotaBytes: null,
+      maxConcurrentVideoJobs: 4,
+      maxVideoPeriodHours: 72,
+      maxStoredVideos: null,
+      maxExportsPerMonth: null,
+      supportChannels: ["EMAIL", "PHONE"],
+      validityDays: null,
+    },
+  ];
+  for (const plan of plans) {
+    const { code, ...data } = plan;
+    await prisma.plan.upsert({ where: { code }, update: {}, create: { code, ...data } });
+  }
 }
 
 main()

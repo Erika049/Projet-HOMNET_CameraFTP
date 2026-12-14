@@ -66,7 +66,11 @@ function describe(plan: PlanSummary): { label: string; value: string }[] {
     },
     {
       label: "Stockage",
-      value: plan.storageQuotaBytes === null ? "Illimité" : formatBytes(plan.storageQuotaBytes),
+      value: plan.storageQuotaBytes === null
+        ? plan.isCustom
+          ? "Sur devis"
+          : "Illimité"
+        : formatBytes(plan.storageQuotaBytes),
     },
     {
       label: "Période vidéo max.",
