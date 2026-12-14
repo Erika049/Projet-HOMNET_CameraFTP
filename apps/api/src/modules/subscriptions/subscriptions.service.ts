@@ -20,7 +20,11 @@ export class SubscriptionsAdminService {
 
   async listPlans(): Promise<PlanSummary[]> {
     const plans = await this.prisma.plan.findMany({
-      orderBy: { name: "asc" },
+      orderBy: [
+        { isCustom: "asc" },
+        { maxCameras: { sort: "asc", nulls: "last" } },
+        { name: "asc" },
+      ],
       include: {
         _count: {
           select: {
@@ -68,6 +72,7 @@ export class SubscriptionsAdminService {
         name: input.name,
         description: input.description ?? null,
         isCustom: input.isCustom ?? false,
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         ...(input.maxCameras !== undefined ? { maxCameras: input.maxCameras } : {}),
         ...(input.minCaptureIntervalSec !== undefined
           ? { minCaptureIntervalSec: input.minCaptureIntervalSec }
