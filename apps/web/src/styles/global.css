@@ -7,3 +7,14 @@ body,
 body {
   margin: 0;
 }
+
+/* Charte HOMNET : survol des lignes de tableau gris très clair (jamais bleu) */
+.mantine-Table-root tbody tr:hover {
+  background-color: #f8fafc !important;
+}
+
+/* Charte HOMNET : accent des cases à cocher = bleu primaire */
+.mantine-Checkbox-input,
+input[type="checkbox"] {
+  accent-color: #2563eb;
+}

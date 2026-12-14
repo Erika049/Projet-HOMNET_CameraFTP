@@ -1,6 +1,5 @@
 import {
   ActionIcon,
-  Badge,
   Button,
   Checkbox,
   Group,
@@ -8,16 +7,15 @@ import {
   Modal,
   Pagination,
   Paper,
-  SegmentedControl,
   Select,
   Stack,
   Table,
   Text,
   Title,
+  UnstyledButton,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
-  ARCHIVE_VISIBILITIES,
   RETENTION_STAGES,
   type ArchiveFolder,
   type ArchiveVisibility,
@@ -26,10 +24,11 @@ import {
 } from "@camera-ftp/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
 import { IconArchive, IconDots, IconEye, IconEyeOff, IconRotate, IconTrash } from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
 import { clientsApi } from "../../../lib/api/identity";
-import { formatBytes, formatDate, formatElapsed } from "../../../lib/format";
+import { formatBytes, formatDate } from "../../../lib/format";
 import { can, useSession } from "../../../lib/session";
 
 const STAGE_LABELS: Record<RetentionStage, string> = {
@@ -40,10 +39,10 @@ const STAGE_LABELS: Record<RetentionStage, string> = {
   DELETED: "Supprimé",
 };
 
-const VISIBILITY_LABELS: Record<ArchiveVisibility, string> = {
-  VISIBLE: "Visible",
-  HIDDEN: "Masqué",
-  ARCHIVED: "Archivé",
+const VISIBILITY_PILLS: Record<ArchiveVisibility, { label: string; tone: StatusPillTone }> = {
+  VISIBLE: { label: "Visible", tone: "visible" },
+  HIDDEN: { label: "Masqué", tone: "masked" },
+  ARCHIVED: { label: "Archivé", tone: "masked" },
 };
 
 function folderActions(f: ArchiveFolder): ArchiveVisibilityAction[] {
@@ -52,27 +51,27 @@ function folderActions(f: ArchiveFolder): ArchiveVisibilityAction[] {
   return ["SHOW", "ARCHIVE"];
 }
 
-function conservationBadge(f: ArchiveFolder) {
-  const dayMonth = (iso: string) => {
-    const d = new Date(iso);
-    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
-  };
-  if (f.evidenceProtected)
-    return { label: "Protection des preuves", color: "green" };
+const dayMonth = (iso: string) => {
+  const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+function conservationPill(f: ArchiveFolder): { label: string; tone: StatusPillTone } {
+  if (f.evidenceProtected) return { label: "Protection des preuves", tone: "protected" };
   switch (f.retentionStage) {
     case "CURRENT":
-      return { label: `Courant · J7 le ${dayMonth(f.currentUntil)}`, color: "blue" };
+      return { label: `Courant · J7 le ${dayMonth(f.currentUntil)}`, tone: "info" };
     case "EXTENDED":
       return {
         label: `Prolongé · J37 le ${f.extendedUntil ? dayMonth(f.extendedUntil) : "-"}`,
-        color: "blue",
+        tone: "info",
       };
     case "END_OF_RETENTION":
-      return { label: `Fin de conservation · J97 le ${dayMonth(f.retentionEndsAt)}`, color: "yellow" };
+      return { label: `Fin de conservation · J97 le ${dayMonth(f.retentionEndsAt)}`, tone: "warning" };
     case "GRACE":
-      return { label: `Délai de grâce · suppression le ${dayMonth(f.retentionEndsAt)}`, color: "red" };
+      return { label: `Délai de grâce · suppression le ${dayMonth(f.retentionEndsAt)}`, tone: "danger" };
     default:
-      return { label: "Supprimé", color: "gray" };
+      return { label: "Supprimé", tone: "masked" };
   }
 }
 
@@ -83,6 +82,11 @@ const ACTION_META: Record<ArchiveVisibilityAction, { label: string; icon: typeof
   RESTORE: { label: "Restaurer", icon: IconRotate },
 };
 
+const DATE_TABS = [
+  { value: "all", label: "Toutes les dates" },
+  { value: "expiring", label: "Échéance < 7 jours" },
+];
+
 /** Page Archivage (maquette « Archivage ») : dossiers J0, sélection multiple, actions groupées. */
 export function ArchivePage() {
   const { data: user } = useSession();
@@ -91,7 +95,6 @@ export function ArchivePage() {
   const [clientId, setClientId] = useState("");
   const [cameraId, setCameraId] = useState("");
   const [stage, setStage] = useState<string | null>(null);
-  const [visibility, setVisibility] = useState<string | null>(null);
   const [dateTab, setDateTab] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<{ ids: string[]; action: ArchiveVisibilityAction } | null>(null);
@@ -109,7 +112,7 @@ export function ArchivePage() {
   });
 
   const { data, isLoading } = useQuery({
-    queryKey: ["admin", "archives", page, clientId, cameraId, stage, visibility, dateTab],
+    queryKey: ["admin", "archives", page, clientId, cameraId, stage, dateTab],
     queryFn: () =>
       consoleApi.folders({
         page,
@@ -117,17 +120,32 @@ export function ArchivePage() {
         clientId: clientId || undefined,
         cameraId: cameraId || undefined,
         stage: (stage as never) || undefined,
-        visibility: (visibility as never) || undefined,
         expiringWithinDays: dateTab === "expiring" ? 7 : undefined,
       }),
     placeholderData: keepPreviousData,
   });
 
   const mutation = useMutation({
-    mutationFn: ({ ids, action }: { ids: string[]; action: ArchiveVisibilityAction }) =>
-      Promise.all(ids.map((id) => consoleApi.setFolderVisibility(id, action))),
-    onSuccess: () => {
-      notifications.show({ color: "teal", message: "Dossiers mis à jour." });
+    mutationFn: async ({ ids, action }: { ids: string[]; action: ArchiveVisibilityAction }) => {
+      const results = await Promise.allSettled(
+        ids.map((id) => consoleApi.setFolderVisibility(id, action)),
+      );
+      const failed = results.filter((r) => r.status === "rejected").length;
+      if (failed > 0 && failed === ids.length) {
+        const first = results.find((r) => r.status === "rejected");
+        throw first && first.status === "rejected" ? first.reason : new Error("Action impossible.");
+      }
+      return { done: ids.length - failed, failed };
+    },
+    onSuccess: ({ done, failed }) => {
+      if (failed > 0) {
+        notifications.show({
+          color: "orange",
+          message: `${done} dossier(s) mis à jour, ${failed} ignoré(s) (action impossible pour leur état).`,
+        });
+      } else {
+        notifications.show({ color: "teal", message: "Dossiers mis à jour." });
+      }
       void queryClient.invalidateQueries({ queryKey: ["admin", "archives"] });
       setSelected(new Set());
       setConfirm(null);
@@ -138,8 +156,30 @@ export function ArchivePage() {
   const canManage = can(user, "archives.manage");
 
   const requestAction = (ids: string[], action: ArchiveVisibilityAction) => {
-    if (action === "ARCHIVE" || action === "HIDE") setConfirm({ ids, action });
-    else mutation.mutate({ ids, action });
+    const folders = (data?.items ?? []).filter((f) => ids.includes(f.id));
+    const allowed = folders.filter((f) => folderActions(f).includes(action)).map((f) => f.id);
+    const skipped = ids.length - allowed.length;
+    if (allowed.length === 0) {
+      notifications.show({
+        color: "gray",
+        message: "Aucun dossier sélectionné ne peut recevoir cette action.",
+      });
+      return;
+    }
+    if (skipped > 0) {
+      notifications.show({
+        color: "gray",
+        message: `${skipped} dossier(s) ignoré(s) : action impossible pour leur état.`,
+      });
+    }
+    if (action === "ARCHIVE" || action === "HIDE") setConfirm({ ids: allowed, action });
+    else mutation.mutate({ ids: allowed, action });
+  };
+
+  const resetFilters = (fn: () => void) => () => {
+    fn();
+    setPage(1);
+    setSelected(new Set());
   };
 
   const toggleAll = (checked: boolean) =>
@@ -158,15 +198,15 @@ export function ArchivePage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={1} fz={26}>
+          <Title order={1} fz={24} fw={700}>
             Archivage
           </Title>
-          <Text size="sm" c="dimmed">
+          <Text size="sm" c="#94A3B8">
             Un dossier = une caméra × une journée de réception
           </Text>
         </div>
         {canManage && (
-          <Group gap="xs">
+          <Group gap={8}>
             {(["SHOW", "HIDE", "ARCHIVE", "RESTORE"] as ArchiveVisibilityAction[]).map((a) => {
               const meta = ACTION_META[a];
               const Icon = meta.icon;
@@ -187,19 +227,15 @@ export function ArchivePage() {
         )}
       </Group>
 
-      <Group gap="sm" wrap="wrap" align="flex-end">
+      <Group gap={12} wrap="wrap" align="center">
         <Select
           placeholder="Tous les clients"
           data={(clients.data?.items ?? []).map((c) => ({ value: c.id, label: c.companyName }))}
           value={clientId || null}
-          onChange={(v) => {
-            setClientId(v ?? "");
-            setPage(1);
-            setSelected(new Set());
-          }}
+          onChange={(v) => resetFilters(() => setClientId(v ?? ""))()}
           clearable
           searchable
-          w={220}
+          w={180}
         />
         <Select
           placeholder="Toutes les caméras"
@@ -208,61 +244,88 @@ export function ArchivePage() {
             label: c.clientName ? `${c.name} · ${c.clientName}` : c.name,
           }))}
           value={cameraId || null}
-          onChange={(v) => {
-            setCameraId(v ?? "");
-            setPage(1);
-            setSelected(new Set());
-          }}
+          onChange={(v) => resetFilters(() => setCameraId(v ?? ""))()}
           clearable
           searchable
-          w={240}
+          w={200}
         />
         <Select
           placeholder="Étape : toutes"
           data={RETENTION_STAGES.map((s) => ({ value: s, label: STAGE_LABELS[s] }))}
           value={stage}
-          onChange={(v) => {
-            setStage(v);
-            setPage(1);
-            setSelected(new Set());
-          }}
+          onChange={(v) => resetFilters(() => setStage(v))()}
           clearable
-          w={200}
+          w={180}
         />
-        <Select
-          placeholder="Visibilité"
-          data={ARCHIVE_VISIBILITIES.map((v) => ({ value: v, label: VISIBILITY_LABELS[v] }))}
-          value={visibility}
-          onChange={(v) => {
-            setVisibility(v);
-            setPage(1);
-            setSelected(new Set());
+        <div
+          style={{
+            display: "flex",
+            gap: 4,
+            background: "#F1F5F9",
+            padding: 4,
+            borderRadius: 8,
           }}
-          clearable
-          w={160}
-        />
-        <SegmentedControl
-          value={dateTab}
-          onChange={(v) => {
-            setDateTab(v);
-            setPage(1);
-            setSelected(new Set());
-          }}
-          data={[
-            { value: "all", label: "Toutes les dates" },
-            { value: "expiring", label: "Échéance < 7 jours" },
-          ]}
-        />
+        >
+          {DATE_TABS.map((t) => (
+            <UnstyledButton
+              key={t.value}
+              onClick={() => resetFilters(() => setDateTab(t.value))()}
+              style={{
+                padding: "6px 14px",
+                borderRadius: 6,
+                fontSize: 13,
+                fontWeight: 500,
+                color: dateTab === t.value ? "#FFFFFF" : "#94A3B8",
+                background: dateTab === t.value ? "#2563EB" : "transparent",
+              }}
+            >
+              {t.label}
+            </UnstyledButton>
+          ))}
+        </div>
       </Group>
 
-      <Paper withBorder radius="lg">
+      <Paper
+        withBorder
+        radius={10}
+        style={{ borderColor: "#E2E8F0", overflow: "hidden" }}
+      >
         <Table.ScrollContainer minWidth={960}>
-          <Table verticalSpacing="sm" highlightOnHover>
-            <Table.Thead bg="gray.0">
+          <Table
+            verticalSpacing={0}
+            highlightOnHover
+            styles={{
+              table: { borderCollapse: "collapse" },
+              thead: { backgroundColor: "#F8FAFC" },
+              th: {
+                padding: "14px 20px",
+                fontSize: 11,
+                textTransform: "uppercase",
+                color: "#94A3B8",
+                fontWeight: 600,
+                letterSpacing: "0.5px",
+                borderBottom: "1px solid #E2E8F0",
+              },
+              td: {
+                padding: "16px 20px",
+                fontSize: 13,
+                borderBottom: "1px solid #E2E8F0",
+                verticalAlign: "middle",
+              },
+              tbody: {
+                "tr:last-child td": { borderBottom: "none" },
+              },
+            }}
+          >
+            <Table.Thead>
               <Table.Tr>
-                <Table.Th w={44}>
+                <Table.Th w={40}>
                   {canManage && (
-                    <Checkbox checked={allChecked} onChange={(e) => toggleAll(e.currentTarget.checked)} aria-label="Tout sélectionner" />
+                    <Checkbox
+                      checked={allChecked}
+                      onChange={(e) => toggleAll(e.currentTarget.checked)}
+                      aria-label="Tout sélectionner"
+                    />
                   )}
                 </Table.Th>
                 <Table.Th>Jour (J0)</Table.Th>
@@ -272,43 +335,46 @@ export function ArchivePage() {
                 <Table.Th>Volume</Table.Th>
                 <Table.Th>Visibilité</Table.Th>
                 <Table.Th>Conservation</Table.Th>
-                <Table.Th w={44} />
+                <Table.Th w={40} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
               {(data?.items ?? []).map((f) => {
-                const pill = conservationBadge(f);
+                const conservation = conservationPill(f);
+                const visibility = VISIBILITY_PILLS[f.visibility];
                 const actions = folderActions(f);
                 return (
                   <Table.Tr key={f.id}>
                     <Table.Td>
-                      {canManage && <Checkbox checked={selected.has(f.id)} onChange={(e) => toggleOne(f.id, e.currentTarget.checked)} aria-label="Sélectionner" />}
+                      {canManage && (
+                        <Checkbox
+                          checked={selected.has(f.id)}
+                          onChange={(e) => toggleOne(f.id, e.currentTarget.checked)}
+                          aria-label="Sélectionner"
+                        />
+                      )}
                     </Table.Td>
-                    <Table.Td fw={600}>{formatDate(f.day)}</Table.Td>
+                    <Table.Td fw={500}>{formatDate(f.day)}</Table.Td>
                     <Table.Td>{f.clientName ?? "-"}</Table.Td>
                     <Table.Td>{f.cameraName ?? "-"}</Table.Td>
                     <Table.Td>{f.imageCount.toLocaleString("fr-FR")}</Table.Td>
                     <Table.Td>{formatBytes(f.totalBytes)}</Table.Td>
                     <Table.Td>
-                      <Text
-                        component="span"
-                        size="sm"
-                        fw={600}
-                        c={f.visibility === "VISIBLE" ? "teal" : "gray"}
-                      >
-                        ● {VISIBILITY_LABELS[f.visibility]}
-                      </Text>
+                      <StatusPill tone={visibility.tone}>{visibility.label}</StatusPill>
                     </Table.Td>
                     <Table.Td>
-                      <Badge variant="light" color={pill.color} radius="xl" tt="none" fw={600}>
-                        {pill.label}
-                      </Badge>
+                      <StatusPill tone={conservation.tone}>{conservation.label}</StatusPill>
                     </Table.Td>
                     <Table.Td>
                       {canManage && (
                         <Menu position="bottom-end">
                           <Menu.Target>
-                            <ActionIcon variant="subtle" color="gray" aria-label="Actions">
+                            <ActionIcon
+                              variant="subtle"
+                              color="gray"
+                              aria-label="Actions"
+                              styles={{ root: { "&:hover": { backgroundColor: "#F1F5F9" } } }}
+                            >
                               <IconDots size={18} />
                             </ActionIcon>
                           </Menu.Target>
@@ -337,7 +403,7 @@ export function ArchivePage() {
               {!isLoading && data && data.items.length === 0 && (
                 <Table.Tr>
                   <Table.Td colSpan={9}>
-                    <Text size="sm" c="dimmed" ta="center" py="lg">
+                    <Text size="sm" c="#94A3B8" ta="center" py="lg">
                       Aucun dossier pour ces critères.
                     </Text>
                   </Table.Td>
@@ -347,9 +413,15 @@ export function ArchivePage() {
           </Table>
         </Table.ScrollContainer>
         {data && data.total > 15 && (
-          <Group justify="space-between" px="md" py="sm" style={{ borderTop: "1px solid var(--mantine-color-gray-2)" }}>
-            <Text size="xs" c="dimmed">
-              {(data.page - 1) * data.limit + 1} – {Math.min(data.page * data.limit, data.total)} sur {data.total}
+          <Group
+            justify="space-between"
+            px="md"
+            py="sm"
+            style={{ borderTop: "1px solid #F1F5F9" }}
+          >
+            <Text size="xs" c="#94A3B8">
+              {(data.page - 1) * data.limit + 1} – {Math.min(data.page * data.limit, data.total)} sur{" "}
+              {data.total}
             </Text>
             <Pagination total={data.totalPages} value={page} onChange={setPage} size="sm" />
           </Group>
@@ -358,7 +430,7 @@ export function ArchivePage() {
 
       <Paper
         withBorder
-        radius="lg"
+        radius={10}
         p="md"
         style={{ background: "#FEF2F2", borderColor: "#FECACA", display: "flex", gap: 12, alignItems: "flex-start" }}
       >
