@@ -5,7 +5,10 @@ import type {
   ArchiveVisibilityActionInput,
   CameraItem,
   CameraListPage,
+  CameraManagedStatus,
   CameraTransferCredentials,
+  CreateCameraInput,
+  CreateCameraResult,
   DashboardResponse,
   DemandeKind,
   DemandePage,
@@ -41,6 +44,10 @@ export const consoleApi = {
       },
     }),
 
+  createCamera: (body: CreateCameraInput) =>
+    api<CreateCameraResult>("/admin/cameras", { method: "POST", body }),
+  setCameraStatus: (id: string, status: CameraManagedStatus) =>
+    api<CameraItem>(`/admin/cameras/${id}/status`, { method: "PATCH", body: { status } }),
   resetTransferPassword: (id: string) =>
     api<CameraTransferCredentials>(`/admin/cameras/${id}/transfer-account/reset-password`, {
       method: "POST",

@@ -5,8 +5,10 @@ import {
   Group,
   Menu,
   Modal,
+  NumberInput,
   Pagination,
   Paper,
+  Select,
   SimpleGrid,
   Stack,
   Table,
@@ -18,34 +20,34 @@ import { notifications } from "@mantine/notifications";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  CAMERA_MANAGED_STATUSES,
+  CAMERA_MANUFACTURERS,
+  CAMERA_PROTOCOLS,
+  type CameraItem,
+  type CameraManufacturer,
+  type CameraProtocol,
+  type CameraTransferCredentials,
+  type CreateCameraInput,
+} from "@camera-ftp/shared";
 import { IconCheck, IconCopy, IconDots, IconPlus, IconSearch } from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
 import { clientsApi } from "../../../lib/api/identity";
 import { formatElapsed, formatFrequencyLabel, formatNumber } from "../../../lib/format";
 import { can, useSession } from "../../../lib/session";
-import type { CameraItem, CameraTransferCredentials } from "@camera-ftp/shared";
 
 const PAGE_SIZE = 10;
+const STATS_LIMIT = 100;
 const OFFLINE_THRESHOLD_MS = 30 * 60 * 1000;
 
 type Filter = "ALL" | "ACTIVE" | "OFFLINE" | "PENDING";
 
 const FILTERS: { value: Filter; label: string }[] = [
-  { value: "ALL", label: "Tous" },
   { value: "ACTIVE", label: "Actives" },
   { value: "OFFLINE", label: "Hors ligne" },
+  { value: "ALL", label: "Tous" },
   { value: "PENDING", label: "En attente" },
 ];
-
-/** Statut effectif façon maquette : ACTIVE sans image depuis 30 min = hors ligne. */
-function effectiveStatus(camera: CameraItem, now: number): Filter {
-  if (camera.status === "PENDING") return "PENDING";
-  if (camera.status === "OFFLINE" || camera.status === "SUSPENDED") return "OFFLINE";
-  if (!camera.lastReceivedAt) return "PENDING";
-  return now - new Date(camera.lastReceivedAt).getTime() > OFFLINE_THRESHOLD_MS
-    ? "OFFLINE"
-    : "ACTIVE";
-}
 
 const STATUS_LABELS: Record<Filter, string> = {
   ALL: "Tous",
@@ -54,7 +56,38 @@ const STATUS_LABELS: Record<Filter, string> = {
   PENDING: "En attente",
 };
 
-/** Page Caméras (maquette « Caméras ») : KPI, filtres, tableau par client. */
+const MANAGED_STATUS_LABELS: Record<string, string> = {
+  ACTIVE: "Active",
+  OFFLINE: "Hors ligne",
+  SUSPENDED: "Suspendue",
+};
+
+/** Statut effectif façon maquette : ACTIVE sans image depuis 30 min = hors ligne. */
+function effectiveStatus(camera: CameraItem, now: number): Filter {
+  if (camera.status === "PENDING" || camera.status === "DETACHED") {
+    return camera.lastReceivedAt ? "OFFLINE" : "PENDING";
+  }
+  if (camera.status === "OFFLINE" || camera.status === "SUSPENDED") return "OFFLINE";
+  if (!camera.lastReceivedAt) return "PENDING";
+  return now - new Date(camera.lastReceivedAt).getTime() > OFFLINE_THRESHOLD_MS
+    ? "OFFLINE"
+    : "ACTIVE";
+}
+
+const EMPTY_FORM = {
+  clientId: "",
+  name: "",
+  serialNumber: "",
+  manufacturer: "HIKVISION" as CameraManufacturer,
+  model: "",
+  location: "",
+  resolutionWidth: 1920,
+  resolutionHeight: 1080,
+  transferProtocol: "SFTP" as CameraProtocol,
+  captureIntervalSeconds: 3,
+};
+
+/** Page Caméras (maquette « Caméras ») : KPI, filtres, tableau, création et actions. */
 export function CamerasPage() {
   const { data: user } = useSession();
   const queryClient = useQueryClient();
@@ -64,15 +97,8 @@ export function CamerasPage() {
   const [filter, setFilter] = useState<Filter>("ALL");
   const [page, setPage] = useState(1);
   const [credentials, setCredentials] = useState<CameraTransferCredentials | null>(null);
-
-  const resetMutation = useMutation({
-    mutationFn: (cameraId: string) => consoleApi.resetTransferPassword(cameraId),
-    onSuccess: (result) => {
-      setCredentials(result);
-      void queryClient.invalidateQueries({ queryKey: ["admin", "cameras"] });
-    },
-    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
-  });
+  const [createOpen, setCreateOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -95,10 +121,55 @@ export function CamerasPage() {
     refetchInterval: 30_000,
   });
 
+  // KPI globaux : la liste paginée ne suffit pas, on charge un échantillon large.
+  const statsQuery = useQuery({
+    queryKey: ["admin", "cameras", "stats"],
+    queryFn: () => consoleApi.cameras({ page: 1, limit: STATS_LIMIT }),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+
   const clients = useQuery({
     queryKey: ["clients", "filter"],
     queryFn: () => clientsApi.list({ page: 1, limit: 100 }),
     staleTime: 300_000,
+  });
+
+  const invalidate = () =>
+    void queryClient.invalidateQueries({ queryKey: ["admin", "cameras"] });
+
+  const resetMutation = useMutation({
+    mutationFn: (cameraId: string) => consoleApi.resetTransferPassword(cameraId),
+    onSuccess: (result) => {
+      setCredentials(result);
+      invalidate();
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: "ACTIVE" | "SUSPENDED" }) =>
+      consoleApi.setCameraStatus(id, status),
+    onSuccess: () => {
+      notifications.show({ color: "teal", message: "Statut de la caméra mis à jour." });
+      invalidate();
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (body: CreateCameraInput) => consoleApi.createCamera(body),
+    onSuccess: (result) => {
+      notifications.show({
+        color: "teal",
+        message: `Caméra « ${result.camera.name} » créée (en attente de première image).`,
+      });
+      setCreateOpen(false);
+      setForm(EMPTY_FORM);
+      setCredentials(result.transferAccount);
+      invalidate();
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
   });
 
   const now = Date.now();
@@ -107,18 +178,46 @@ export function CamerasPage() {
     () => (filter === "ALL" ? items : items.filter((c) => effectiveStatus(c, now) === filter)),
     [items, filter, now],
   );
+
   const stats = useMemo(() => {
-    const all = items;
+    const all = statsQuery.data?.items ?? [];
     return {
-      total: cameras.data?.total ?? 0,
+      total: statsQuery.data?.total ?? cameras.data?.total ?? 0,
       active: all.filter((c) => effectiveStatus(c, now) === "ACTIVE").length,
       offline: all.filter((c) => effectiveStatus(c, now) === "OFFLINE").length,
       pending: all.filter((c) => effectiveStatus(c, now) === "PENDING").length,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, now, cameras.data?.total]);
+  }, [statsQuery.data, cameras.data?.total, now]);
 
-  const clientCount = new Set(items.map((c) => c.clientId).filter(Boolean)).size;
+  const clientCount = new Set(
+    (statsQuery.data?.items ?? items).map((c) => c.clientId).filter(Boolean),
+  ).size;
+
+  const canManage = can(user, "cameras.manage");
+
+  const submitCreate = () => {
+    createMutation.mutate({
+      clientId: form.clientId,
+      name: form.name.trim(),
+      serialNumber: form.serialNumber.trim(),
+      manufacturer: form.manufacturer,
+      model: form.model.trim() || null,
+      location: form.location.trim(),
+      resolutionWidth: form.resolutionWidth,
+      resolutionHeight: form.resolutionHeight,
+      transferProtocol: form.transferProtocol,
+      captureIntervalSeconds: form.captureIntervalSeconds,
+    });
+  };
+
+  const createValid =
+    !!form.clientId &&
+    form.name.trim().length > 0 &&
+    form.serialNumber.trim().length > 0 &&
+    form.location.trim().length > 0 &&
+    form.resolutionWidth > 0 &&
+    form.resolutionHeight > 0;
 
   return (
     <Stack gap="lg">
@@ -131,12 +230,8 @@ export function CamerasPage() {
             {stats.total} caméras réparties chez {clientCount} clients
           </Text>
         </div>
-        {can(user, "cameras.manage") && (
-          <Button
-            component={Link}
-            to="/admin/clients"
-            leftSection={<IconPlus size={16} />}
-          >
+        {canManage && (
+          <Button leftSection={<IconPlus size={16} />} onClick={() => setCreateOpen(true)}>
             Nouvelle caméra
           </Button>
         )}
@@ -173,13 +268,20 @@ export function CamerasPage() {
           ml="auto"
           aria-label="Rechercher une caméra"
         />
-        <SelectClient
-          clients={clients.data?.items ?? []}
-          value={clientId}
+        <Select
+          placeholder="Tous les clients"
+          data={(clients.data?.items ?? []).map((c) => ({
+            value: c.id,
+            label: c.companyName,
+          }))}
+          value={clientId || null}
           onChange={(v) => {
-            setClientId(v);
+            setClientId(v ?? "");
             setPage(1);
           }}
+          clearable
+          searchable
+          w={220}
         />
       </Group>
 
@@ -191,10 +293,10 @@ export function CamerasPage() {
                 <Table.Th>Caméra</Table.Th>
                 <Table.Th>Client</Table.Th>
                 <Table.Th>Modèle</Table.Th>
-                <Table.Th>Protocole</Table.Th>
                 <Table.Th>Fréquence</Table.Th>
                 <Table.Th>Dernière image</Table.Th>
                 <Table.Th>État</Table.Th>
+                <Table.Th>Protocole</Table.Th>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
@@ -212,8 +314,7 @@ export function CamerasPage() {
                       </Text>
                     </Table.Td>
                     <Table.Td>{camera.clientName ?? "-"}</Table.Td>
-                    <Table.Td>{camera.model ?? "-"}</Table.Td>
-                    <Table.Td>{camera.transferProtocol}</Table.Td>
+                    <Table.Td>{camera.model ?? camera.manufacturer}</Table.Td>
                     <Table.Td>{formatFrequencyLabel(camera.captureIntervalSeconds)}</Table.Td>
                     <Table.Td>
                       {camera.lastReceivedAt
@@ -230,8 +331,9 @@ export function CamerasPage() {
                         ● {STATUS_LABELS[status]}
                       </Text>
                     </Table.Td>
+                    <Table.Td>{camera.transferProtocol}</Table.Td>
                     <Table.Td ta="right">
-                      {can(user, "cameras.manage") && (
+                      {canManage && (
                         <Menu position="bottom-end">
                           <Menu.Target>
                             <Button variant="subtle" size="compact-xs" px={6} aria-label="Actions">
@@ -239,18 +341,40 @@ export function CamerasPage() {
                             </Button>
                           </Menu.Target>
                           <Menu.Dropdown>
-                            <Menu.Item
-                              component={Link}
-                              to={camera.clientId ? `/admin/clients/${camera.clientId}` : "#"}
-                            >
-                              Voir le client
-                            </Menu.Item>
+                            {camera.clientId && (
+                              <Menu.Item
+                                component={Link}
+                                to={`/admin/clients/${camera.clientId}`}
+                              >
+                                Voir le client
+                              </Menu.Item>
+                            )}
                             {camera.transferAccount && (
                               <Menu.Item
                                 disabled={resetMutation.isPending}
                                 onClick={() => resetMutation.mutate(camera.id)}
                               >
                                 Régénérer le mot de passe FTP
+                              </Menu.Item>
+                            )}
+                            {camera.status !== "SUSPENDED" && camera.status !== "DETACHED" && (
+                              <Menu.Item
+                                disabled={statusMutation.isPending}
+                                onClick={() =>
+                                  statusMutation.mutate({ id: camera.id, status: "SUSPENDED" })
+                                }
+                              >
+                                Suspendre la caméra
+                              </Menu.Item>
+                            )}
+                            {camera.status === "SUSPENDED" && (
+                              <Menu.Item
+                                disabled={statusMutation.isPending}
+                                onClick={() =>
+                                  statusMutation.mutate({ id: camera.id, status: "ACTIVE" })
+                                }
+                              >
+                                Remettre en service
                               </Menu.Item>
                             )}
                           </Menu.Dropdown>
@@ -272,68 +396,193 @@ export function CamerasPage() {
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
-        <Group justify="space-between" px="md" py="sm" style={{ borderTop: "1px solid var(--mantine-color-gray-2)" }}>
+        <Group
+          justify="space-between"
+          px="md"
+          py="sm"
+          style={{ borderTop: "1px solid var(--mantine-color-gray-2)" }}
+        >
           <Text size="xs" c="dimmed">
-            {cameras.data ? `${(cameras.data.page - 1) * PAGE_SIZE + 1} – ${Math.min(cameras.data.page * PAGE_SIZE, cameras.data.total)} sur ${cameras.data.total}` : ""}
+            {cameras.data
+              ? `${(cameras.data.page - 1) * PAGE_SIZE + 1} – ${Math.min(cameras.data.page * PAGE_SIZE, cameras.data.total)} sur ${cameras.data.total}`
+              : ""}
           </Text>
           {cameras.data && cameras.data.total > PAGE_SIZE && (
-            <Pagination total={Math.ceil(cameras.data.total / PAGE_SIZE)} value={page} onChange={setPage} size="sm" />
+            <Pagination
+              total={Math.ceil(cameras.data.total / PAGE_SIZE)}
+              value={page}
+              onChange={setPage}
+              size="sm"
+            />
           )}
         </Group>
       </Paper>
 
       <Modal
-        opened={!!credentials}
-        onClose={() => setCredentials(null)}
-        title="Identifiants de transfert régénérés"
+        opened={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Nouvelle caméra"
         size="lg"
       >
         <Stack>
-          <Text size="sm" c="orange" fw={600}>
-            Notez le mot de passe maintenant : il ne sera plus affiché et pourra seulement être
-            régénéré à nouveau.
+          <SimpleGrid cols={2}>
+            <Select
+              label="Client *"
+              placeholder="Choisir un client"
+              data={(clients.data?.items ?? []).map((c) => ({
+                value: c.id,
+                label: c.companyName,
+              }))}
+              value={form.clientId || null}
+              onChange={(v) => setForm((f) => ({ ...f, clientId: v ?? "" }))}
+              searchable
+            />
+            <TextInput
+              label="Nom de la caméra *"
+              placeholder="Ex. Caméra entrée"
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.currentTarget.value }))}
+            />
+            <TextInput
+              label="Numéro de série *"
+              placeholder="Ex. DS-2CD2143G2-I…"
+              value={form.serialNumber}
+              onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.currentTarget.value }))}
+            />
+            <Select
+              label="Fabricant *"
+              data={CAMERA_MANUFACTURERS.map((m) => ({ value: m, label: m }))}
+              value={form.manufacturer}
+              onChange={(v) =>
+                setForm((f) => ({ ...f, manufacturer: (v ?? "HIKVISION") as CameraManufacturer }))
+              }
+              allowDeselect={false}
+            />
+            <TextInput
+              label="Modèle"
+              placeholder="Ex. DS-2CD2143G2-I"
+              value={form.model}
+              onChange={(e) => setForm((f) => ({ ...f, model: e.currentTarget.value }))}
+            />
+            <TextInput
+              label="Emplacement *"
+              placeholder="Ex. Entrée principale"
+              value={form.location}
+              onChange={(e) => setForm((f) => ({ ...f, location: e.currentTarget.value }))}
+            />
+            <NumberInput
+              label="Largeur (px)"
+              value={form.resolutionWidth}
+              onChange={(v) => setForm((f) => ({ ...f, resolutionWidth: Number(v) || 0 }))}
+              min={1}
+              max={10000}
+            />
+            <NumberInput
+              label="Hauteur (px)"
+              value={form.resolutionHeight}
+              onChange={(v) => setForm((f) => ({ ...f, resolutionHeight: Number(v) || 0 }))}
+              min={1}
+              max={10000}
+            />
+            <Select
+              label="Protocole de transfert"
+              data={CAMERA_PROTOCOLS.map((p) => ({ value: p, label: p }))}
+              value={form.transferProtocol}
+              onChange={(v) =>
+                setForm((f) => ({ ...f, transferProtocol: (v ?? "SFTP") as CameraProtocol }))
+              }
+              allowDeselect={false}
+            />
+            <NumberInput
+              label="Intervalle de capture (s)"
+              description="Secondes entre deux images"
+              value={form.captureIntervalSeconds}
+              onChange={(v) =>
+                setForm((f) => ({ ...f, captureIntervalSeconds: Number(v) || 1 }))
+              }
+              min={1}
+              max={3600}
+            />
+          </SimpleGrid>
+          <Text size="xs" c="dimmed">
+            Un compte de transfert FTP est créé automatiquement ; ses identifiants seront affichés
+            une seule fois après la création.
           </Text>
-          {credentials && (
-            <Stack gap="xs">
-              {(
-                [
-                  ["Utilisateur", credentials.username],
-                  ["Mot de passe", credentials.password],
-                  ["Dossier distant", credentials.homeDir],
-                ] as [string, string][]
-              ).map(([label, value]) => (
-                <Group key={label} justify="space-between" wrap="nowrap">
-                  <Text size="sm" c="dimmed" w={140}>
-                    {label}
-                  </Text>
-                  <Group gap={4} wrap="nowrap">
-                    <Text size="sm" ff="monospace" fw={600}>
-                      {value}
-                    </Text>
-                    <CopyButton value={value} timeout={2000}>
-                      {({ copied, copy }) => (
-                        <Button
-                          size="compact-xs"
-                          variant="subtle"
-                          color={copied ? "teal" : "gray"}
-                          leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-                          onClick={copy}
-                        >
-                          {copied ? "Copié" : "Copier"}
-                        </Button>
-                      )}
-                    </CopyButton>
-                  </Group>
-                </Group>
-              ))}
-            </Stack>
-          )}
           <Group justify="flex-end">
-            <Button onClick={() => setCredentials(null)}>Fermer</Button>
+            <Button variant="default" onClick={() => setCreateOpen(false)}>
+              Annuler
+            </Button>
+            <Button onClick={submitCreate} loading={createMutation.isPending} disabled={!createValid}>
+              Créer la caméra
+            </Button>
           </Group>
         </Stack>
       </Modal>
+
+      <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />
     </Stack>
+  );
+}
+
+function CredentialsModal({
+  credentials,
+  onClose,
+}: {
+  credentials: CameraTransferCredentials | null;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      opened={!!credentials}
+      onClose={onClose}
+      title="Identifiants de transfert"
+      size="lg"
+    >
+      <Stack>
+        <Text size="sm" c="orange" fw={600}>
+          Notez le mot de passe maintenant : il ne sera plus affiché et pourra seulement être
+          régénéré à nouveau.
+        </Text>
+        {credentials && (
+          <Stack gap="xs">
+            {(
+              [
+                ["Utilisateur", credentials.username],
+                ["Mot de passe", credentials.password],
+                ["Dossier distant", credentials.homeDir],
+              ] as [string, string][]
+            ).map(([label, value]) => (
+              <Group key={label} justify="space-between" wrap="nowrap">
+                <Text size="sm" c="dimmed" w={140}>
+                  {label}
+                </Text>
+                <Group gap={4} wrap="nowrap">
+                  <Text size="sm" ff="monospace" fw={600}>
+                    {value}
+                  </Text>
+                  <CopyButton value={value} timeout={2000}>
+                    {({ copied, copy }) => (
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        color={copied ? "teal" : "gray"}
+                        leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                        onClick={copy}
+                      >
+                        {copied ? "Copié" : "Copier"}
+                      </Button>
+                    )}
+                  </CopyButton>
+                </Group>
+              </Group>
+            ))}
+          </Stack>
+        )}
+        <Group justify="flex-end">
+          <Button onClick={onClose}>Fermer</Button>
+        </Group>
+      </Stack>
+    </Modal>
   );
 }
 
@@ -352,39 +601,5 @@ function Kpi({ label, value, hint }: { label: string; value: number; hint: strin
         </Text>
       </Stack>
     </Card>
-  );
-}
-
-function SelectClient({
-  clients,
-  value,
-  onChange,
-}: {
-  clients: { id: string; name?: string; companyName?: string }[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.currentTarget.value)}
-      aria-label="Filtrer par client"
-      style={{
-        height: 36,
-        borderRadius: 8,
-        border: "1px solid #E2E8F0",
-        padding: "0 12px",
-        fontSize: 14,
-        background: "#fff",
-        maxWidth: 220,
-      }}
-    >
-      <option value="">Tous les clients</option>
-      {clients.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.companyName ?? c.name ?? c.id.slice(0, 8)}
-        </option>
-      ))}
-    </select>
   );
 }
