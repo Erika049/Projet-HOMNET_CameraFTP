@@ -51,14 +51,16 @@ services:
       retries: 5
 
   sftpgo:
-    image: drakkan/sftpgo:latest
+    image: drakkan/sftpgo:v2.8.0
     container_name: camera-ftp-sftpgo
     environment:
       SFTPGO_DEFAULT_ADMIN_USERNAME: admin
       SFTPGO_DEFAULT_ADMIN_PASSWORD: admin
+      SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN: "true"
       SFTPGO_HTTPD__BINDINGS__0__PORT: "8080"
       SFTPGO_FTPD__BINDINGS__0__PORT: "2121"
-      SFTPGO_FTPD__BINDINGS__0__PASSIVE_PORTS: "50000-50009"
+      SFTPGO_FTPD__PASSIVE_PORT_RANGE__START: "50000"
+      SFTPGO_FTPD__PASSIVE_PORT_RANGE__END: "50009"
       SFTPGO_SFTPD__BINDINGS__0__PORT: "2022"
     ports:
       - "${SFTPGO_HTTP_PORT:-8080}:8080"
@@ -68,13 +70,23 @@ services:
     volumes:
       - sftpgo-data:/var/lib/sftpgo
       - sftpgo-home:/srv/sftpgo
+    healthcheck:
+      test: ["CMD", "sftpgo", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35.0
     container_name: camera-ftp-mailpit
     ports:
-      - "${SMTP_PORT:-1025}:1025"
+      - "${SMTP_PORT:-11025}:1025"
       - "${MAILPIT_HTTP_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8025/livez"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   postgres-data:

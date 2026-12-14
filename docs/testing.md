@@ -28,8 +28,10 @@ npm run build
 ```
 
 La CI exécute le lint, les tests et le build. Les tests d’intégration base réelle nécessitent
-PostgreSQL, Redis et MinIO démarrés via `npm run services:up`. Les commandes Playwright seront
-activées lorsque les parcours seront implémentés.
+PostgreSQL, Redis, MinIO et SFTPGo démarrés via `npm run services:up`. Le test
+`sftpgo-transfer.integration.e2e-spec.ts` crée, suspend, réactive, réinitialise puis supprime des
+comptes réels avec SFTPGo 2.8.0. Les commandes Playwright seront activées lorsque les parcours
+seront implémentés.
 
 ## 4. Données de test
 
