@@ -7,6 +7,7 @@ import { AppConfigModule } from "./config/config.module";
 import { DatabaseModule } from "./database/database.module";
 import { HealthController } from "./health.controller";
 import { AuditModule } from "./modules/audit/audit.module";
+import { CamerasModule } from "./modules/cameras/cameras.module";
 import { ClientsModule } from "./modules/clients/clients.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
@@ -21,6 +22,7 @@ import { VideoModule } from "./modules/video/video.module";
     NotificationsModule,
     IdentityModule,
     ClientsModule,
+    CamerasModule,
     VideoModule,
   ],
   controllers: [HealthController],

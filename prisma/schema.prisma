@@ -290,6 +290,14 @@ enum CameraStatus {
   @@map("camera_status")
 }
 
+enum CameraProtocol {
+  ftp
+  ftps
+  sftp
+
+  @@map("camera_protocol")
+}
+
 enum ImageStatus {
   disponible
   rejetee
@@ -355,6 +363,11 @@ model Camera {
   clientId               String         @map("client_id") @db.Uuid
   name                   String
   serialNumber           String         @unique @map("serial_number")
+  manufacturer           String?
+  model                  String?
+  location               String?
+  resolution             String?
+  transferProtocol       CameraProtocol @default(ftp) @map("transfer_protocol")
   status                 CameraStatus   @default(en_attente)
   captureIntervalSeconds Int            @default(3) @map("capture_interval_seconds")
   lastReceivedAt         DateTime?      @map("last_received_at")
