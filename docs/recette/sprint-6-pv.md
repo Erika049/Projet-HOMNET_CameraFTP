@@ -95,7 +95,16 @@ La recette technique du périmètre vidéo et de l’alignement du portail est f
 réserves. La recette finale REC-001 à REC-026 n’est pas prononcée et la livraison `v1.0` reste
 conditionnée à la levée des écarts bloquants et majeurs.
 
-## 7. Signatures
+## 7. Note de suivi au 14 décembre 2026
+
+Depuis cette recette, les PR #5, #7, #8, #6 et #1 ont été fusionnées : identité et notifications,
+gestion des clients et caméras, comptes de transfert SFTPGo, Compose SFTPGo/Mailpit et guide
+d’installation Docker. Le test d’intégration SFTPGo réel a été ajouté.
+
+La recette finale REC-001 à REC-026 n’est toujours pas prononcée. Les écarts restants et leur état
+sont suivis dans [`sprint-6-ecarts.md`](sprint-6-ecarts.md), section 7.
+
+## 8. Signatures
 
 | Rôle                    | Nom | Date | Visa |
 | ----------------------- | --- | ---- | ---- |
