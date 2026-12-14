@@ -13,6 +13,7 @@ import type {
 } from "@camera-ftp/shared";
 import { Prisma } from "@prisma/client";
 import { notFound, unprocessable } from "../../common/errors";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import type { RequestMeta } from "../../common/request-meta";
 import { PrismaService } from "../../database/prisma.service";
 import { AuditService } from "../audit/audit.service";
@@ -45,6 +46,7 @@ export class AdminConsoleService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly settings: PlatformSettingsService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -560,6 +562,7 @@ export class AdminConsoleService {
       where: { key },
       data: { value: value as Prisma.InputJsonValue, updatedById: actor.id },
     });
+    this.settings.setCached(key, value);
     await this.audit.record({
       action: "setting.updated",
       actor: actorOf(actor),

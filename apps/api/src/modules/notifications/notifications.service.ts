@@ -18,6 +18,7 @@ import { Redis } from "ioredis";
 import { APP_CONFIG, type AppConfig } from "../../config/app-config";
 import { PrismaService } from "../../database/prisma.service";
 import { RedisService } from "../../common/redis/redis.service";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import { EmailProvider } from "./providers/email.provider";
 import {
   MessagingError,
@@ -71,6 +72,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     private readonly email: EmailProvider,
     @Inject(WHATSAPP_PROVIDER) private readonly whatsapp: MessagingProvider,
     @Inject(SMS_PROVIDER) private readonly sms: MessagingProvider,
+    private readonly settings: PlatformSettingsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -255,8 +257,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     clientId?: string | null;
   }): Promise<OtpDeliveryResult> {
     const what = input.purpose === "login" ? "de connexion" : "de réinitialisation";
-    const text = `Camera FTP : votre code ${what} est ${input.code}. Il est valable ${input.ttlMinutes} minutes. Ne le communiquez à personne, HOMNET ne vous le demandera jamais.`;
-    const masked = `Camera FTP : code ${what} [masqué], valable ${input.ttlMinutes} minutes.`;
+    const brand = await this.settings.getString("platform.name", "Camera FTP");
+    const [waEnabled, smsFallbackEnabled] = await Promise.all([
+      this.settings.getBoolean("notifications.otp_whatsapp_enabled", true),
+      this.settings.getBoolean("notifications.otp_sms_fallback_enabled", true),
+    ]);
+    const text = `${brand} : votre code ${what} est ${input.code}. Il est valable ${input.ttlMinutes} minutes. Ne le communiquez à personne, HOMNET ne vous le demandera jamais.`;
+    const masked = `${brand} : code ${what} [masqué], valable ${input.ttlMinutes} minutes.`;
     const subject = input.purpose === "login" ? "Code de vérification" : "Code de réinitialisation";
     const event = input.purpose === "login" ? "otp.login" : "otp.password_reset";
     const base = {
@@ -268,16 +275,23 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       body: masked,
     };
 
-    if (input.preferred === "WHATSAPP") {
+    // Réglages console : WhatsApp peut être coupé, le repli SMS est un réglage à part.
+    // Un SMS explicitement demandé (renvoi « par SMS ») reste possible même repli coupé.
+    if (input.preferred === "WHATSAPP" && waEnabled) {
       const row = await this.prisma.notification.create({ data: { ...base, channel: "WHATSAPP" } });
       if (await this.sendNow(row, subject, text))
         return { channel: "WHATSAPP", fellBackToSms: false };
     }
-    const smsRow = await this.prisma.notification.create({ data: { ...base, channel: "SMS" } });
-    if (await this.sendNow(smsRow, subject, text)) {
-      return { channel: "SMS", fellBackToSms: input.preferred === "WHATSAPP" };
+    if (input.preferred === "SMS" || smsFallbackEnabled) {
+      const smsRow = await this.prisma.notification.create({ data: { ...base, channel: "SMS" } });
+      if (await this.sendNow(smsRow, subject, text)) {
+        return { channel: "SMS", fellBackToSms: input.preferred === "WHATSAPP" };
+      }
     }
-    throw new MessagingError("otp", "Neither WhatsApp nor SMS could deliver the code");
+    throw new MessagingError(
+      "otp",
+      "Aucun canal OTP disponible : WhatsApp désactivé ou en échec et repli SMS désactivé.",
+    );
   }
 
   // -------------------------------------------------------------------------

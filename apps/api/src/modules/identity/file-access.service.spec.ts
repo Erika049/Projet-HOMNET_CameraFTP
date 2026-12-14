@@ -1,5 +1,6 @@
 import type { AppConfig } from "../../config/app-config";
 import type { RedisService } from "../../common/redis/redis.service";
+import type { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import type { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "./auth.decorators";
 import { FileAccessService, isUnderPrefix, sanitizeFilename } from "./file-access.service";
@@ -34,6 +35,13 @@ function fakeRedis(): RedisService {
 }
 
 const audit = { recordSafely: jest.fn(async () => undefined) } as unknown as AuditService;
+const settings = {
+  get: async (_key: string, fallback: unknown) => fallback,
+  getNumber: async (_key: string, fallback: number) => fallback,
+  getBoolean: async (_key: string, fallback: boolean) => fallback,
+  getString: async (_key: string, fallback: string) => fallback,
+  setCached: () => undefined,
+} as unknown as PlatformSettingsService;
 const config = { DOWNLOAD_LINK_TTL_SECONDS: 300 } as AppConfig;
 const meta = { ip: "127.0.0.1", userAgent: "jest", requestId: "r1" };
 
@@ -75,7 +83,7 @@ describe("FileAccessService (IAM-08)", () => {
   let service: FileAccessService;
 
   beforeEach(() => {
-    service = new FileAccessService(fakeRedis(), audit, config);
+    service = new FileAccessService(fakeRedis(), audit, settings, config);
   });
 
   it("filtre les requêtes d'un client sur son propre identifiant", () => {

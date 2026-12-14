@@ -2,6 +2,7 @@ import { type MiddlewareConsumer, Module, type NestModule } from "@nestjs/common
 import { APP_FILTER } from "@nestjs/core";
 import { HttpErrorFilter } from "./common/errors";
 import { RedisModule } from "./common/redis/redis.service";
+import { PlatformSettingsModule } from "./common/settings/platform-settings.module";
 import { requestIdMiddleware } from "./common/request-meta";
 import { AppConfigModule } from "./config/config.module";
 import { DatabaseModule } from "./database/database.module";
@@ -21,6 +22,7 @@ import { VideoModule } from "./modules/video/video.module";
     AppConfigModule,
     DatabaseModule,
     RedisModule,
+    PlatformSettingsModule,
     AuditModule,
     NotificationsModule,
     IdentityModule,

@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import type { Readable } from "node:stream";
 import { notFound } from "../../common/errors";
 import { RedisService } from "../../common/redis/redis.service";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import type { RequestMeta } from "../../common/request-meta";
 import { APP_CONFIG, type AppConfig } from "../../config/app-config";
 import { AuditService } from "../audit/audit.service";
@@ -63,6 +64,7 @@ export class FileAccessService implements OnModuleInit {
   constructor(
     private readonly redis: RedisService,
     private readonly audit: AuditService,
+    private readonly settings: PlatformSettingsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -118,7 +120,10 @@ export class FileAccessService implements OnModuleInit {
       throw notFound("RESOURCE_NOT_FOUND", "Fichier introuvable.");
     }
     const token = randomBytes(24).toString("base64url");
-    const ttl = this.config.DOWNLOAD_LINK_TTL_SECONDS;
+    const ttl = await this.settings.getNumber(
+      "security.download_link_ttl_seconds",
+      this.config.DOWNLOAD_LINK_TTL_SECONDS,
+    );
     const link: StoredLink = {
       clientId: input.clientId,
       objectKey: input.objectKey,

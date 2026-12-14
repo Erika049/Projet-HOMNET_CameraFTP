@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { OtpChallengeResponse, OtpChannel } from "@camera-ftp/shared";
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { RedisService } from "../../common/redis/redis.service";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import { APP_CONFIG, type AppConfig } from "../../config/app-config";
 import { maskPhone, NotificationsService } from "../notifications/notifications.service";
 
@@ -54,13 +55,18 @@ export class OtpService {
   constructor(
     private readonly redis: RedisService,
     private readonly notifications: NotificationsService,
+    private readonly settings: PlatformSettingsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  ttlSeconds(purpose: OtpPurpose): number {
-    return purpose === "login"
-      ? this.config.OTP_TTL_SECONDS
-      : this.config.PASSWORD_RESET_CODE_TTL_SECONDS;
+  /** Validité du code : réglable en console pour la connexion, fixe pour le mot de passe oublié. */
+  async ttlSeconds(purpose: OtpPurpose): Promise<number> {
+    if (purpose !== "login") return this.config.PASSWORD_RESET_CODE_TTL_SECONDS;
+    return this.settings.getNumber("security.otp_ttl_seconds", this.config.OTP_TTL_SECONDS);
+  }
+
+  private async maxAttempts(): Promise<number> {
+    return this.settings.getNumber("security.otp_max_attempts", this.config.OTP_MAX_ATTEMPTS);
   }
 
   async create(input: {
@@ -89,8 +95,8 @@ export class OtpService {
       clientId: input.clientId,
       phone: input.phone,
       codeHash: this.hash(id, code),
-      attemptsLeft: this.config.OTP_MAX_ATTEMPTS,
-      expiresAt: now + this.ttlSeconds(input.purpose) * 1000,
+      attemptsLeft: await this.maxAttempts(),
+      expiresAt: now + (await this.ttlSeconds(input.purpose)) * 1000,
       resendAvailableAt: now + this.config.OTP_RESEND_DELAY_SECONDS * 1000,
       resends: 0,
       channel: delivery.channel,
@@ -154,8 +160,8 @@ export class OtpService {
     const now = Date.now();
     // Un nouveau code annule le précédent et redonne le nombre de tentatives prévu.
     challenge.codeHash = this.hash(challenge.id, code);
-    challenge.attemptsLeft = this.config.OTP_MAX_ATTEMPTS;
-    challenge.expiresAt = now + this.ttlSeconds(purpose) * 1000;
+    challenge.attemptsLeft = await this.maxAttempts();
+    challenge.expiresAt = now + (await this.ttlSeconds(purpose)) * 1000;
     challenge.resendAvailableAt = now + this.config.OTP_RESEND_DELAY_SECONDS * 1000;
     challenge.resends += 1;
     challenge.channel = delivery.channel;
@@ -182,7 +188,7 @@ export class OtpService {
       code,
       preferred,
       purpose,
-      ttlMinutes: Math.round(this.ttlSeconds(purpose) / 60),
+      ttlMinutes: Math.round((await this.ttlSeconds(purpose)) / 60),
       userId,
       clientId,
     });

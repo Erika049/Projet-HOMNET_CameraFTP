@@ -69,7 +69,86 @@ async function main(): Promise<void> {
     });
   }
   await upsertPlans();
-  console.log("Seed identité : admin, support, client-demo et offres prêts.");
+  await upsertSettings();
+  console.log("Seed identité : admin, support, client-demo, offres et paramètres prêts.");
+}
+
+/** Paramètres globaux affichés et modifiables dans /admin/parametres. */
+async function upsertSettings(): Promise<void> {
+  const settings: { key: string; value: unknown; description: string }[] = [
+    { key: "platform.name", value: "Camera FTP", description: "Nom de la plateforme" },
+    { key: "platform.ftp_host", value: "ftp.homnet.cm", description: "Adresse du serveur FTP" },
+    { key: "platform.timezone", value: "Africa/Douala", description: "Fuseau horaire" },
+    { key: "platform.language", value: "fr", description: "Langue de l'interface" },
+    { key: "platform.support_email", value: "support@homnet.cm", description: "E-mail du support" },
+    {
+      key: "platform.support_phone",
+      value: "+237 6 90 00 00 00",
+      description: "Téléphone du support",
+    },
+    {
+      key: "security.otp_ttl_seconds",
+      value: 300,
+      description: "Validité du code OTP de connexion (secondes)",
+    },
+    {
+      key: "security.otp_max_attempts",
+      value: 5,
+      description: "Tentatives de code OTP avant blocage",
+    },
+    {
+      key: "security.session_ttl_hours",
+      value: 8,
+      description: "Durée de session sans « Rester connecté » (heures)",
+    },
+    {
+      key: "security.download_link_ttl_seconds",
+      value: 300,
+      description: "Validité des liens de téléchargement (secondes)",
+    },
+    {
+      key: "notifications.otp_whatsapp_enabled",
+      value: true,
+      description: "Code OTP par WhatsApp",
+    },
+    {
+      key: "notifications.otp_sms_fallback_enabled",
+      value: true,
+      description: "Repli par SMS si WhatsApp n'est pas reçu",
+    },
+    {
+      key: "notifications.camera_offline_alert_enabled",
+      value: true,
+      description: "Alerte caméra hors ligne",
+    },
+    {
+      key: "notifications.daily_summary_enabled",
+      value: false,
+      description: "Résumé quotidien par e-mail",
+    },
+    {
+      key: "retention.grace_period_days",
+      value: 7,
+      description: "Délai de grâce avant suppression (jours)",
+    },
+    {
+      key: "retention.auto_archive",
+      value: "end_of_retention",
+      description: "Archivage automatique des dossiers",
+    },
+    {
+      key: "retention.check_pending_requests",
+      value: true,
+      description: "Vérifier les exports et preuves avant suppression",
+    },
+  ];
+  for (const s of settings) {
+    await prisma.setting.upsert({
+      where: { key: s.key },
+      update: {},
+      create: { key: s.key, value: s.value as never, description: s.description },
+    });
+  }
 }
 
 const GO = 1024 ** 3;

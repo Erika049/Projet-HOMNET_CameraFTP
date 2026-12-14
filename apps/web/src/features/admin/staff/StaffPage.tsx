@@ -9,8 +9,6 @@ import {
   Table,
   Text,
   TextInput,
-  Title,
-  UnstyledButton,
 } from "@mantine/core";
 import {
   ROLE_LABELS,
@@ -30,16 +28,8 @@ import { useSession } from "../../../lib/session";
 
 const ROLE_OPTIONS = STAFF_ROLE_VALUES.map((value) => ({ value, label: ROLE_LABELS[value] }));
 
-const SETTINGS_TABS = [
-  { value: "general", label: "Général" },
-  { value: "notifications", label: "Notifications" },
-  { value: "security", label: "Sécurité" },
-  { value: "retention", label: "Conservation" },
-  { value: "team", label: "Équipe HOMNET" },
-];
-
 /** Paramètres › Équipe HOMNET (IAM-01) : comptes et profils de l'équipe, super-administrateur seulement. */
-export function StaffPage() {
+export function StaffTeamPanel() {
   const { data: me } = useSession();
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
@@ -58,41 +48,6 @@ export function StaffPage() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={1} fz={24} fw={700}>
-          Paramètres
-        </Title>
-        <Text size="sm" c="#94A3B8">
-          Réglages généraux de la plateforme Camera FTP
-        </Text>
-      </div>
-
-      <div style={{ display: "flex", gap: 24, borderBottom: "1px solid #E2E8F0" }}>
-        {SETTINGS_TABS.map((t) => {
-          const active = t.value === "team";
-          const disabled = !active;
-          return (
-            <UnstyledButton
-              key={t.value}
-              disabled={disabled}
-              title={disabled ? "Bientôt disponible" : undefined}
-              style={{
-                padding: "12px 4px",
-                fontSize: 13,
-                fontWeight: active ? 600 : 500,
-                color: active ? "#2563EB" : "#94A3B8",
-                borderBottom: active ? "2px solid #2563EB" : "2px solid transparent",
-                marginBottom: -1,
-                cursor: disabled ? "not-allowed" : "pointer",
-                opacity: disabled ? 0.6 : 1,
-              }}
-            >
-              {t.label}
-            </UnstyledButton>
-          );
-        })}
-      </div>
-
       <Group justify="space-between" align="flex-end">
         <Text size="sm" c="#94A3B8">
           Chaque membre reçoit un lien d'activation par e-mail et se connecte avec un code OTP.

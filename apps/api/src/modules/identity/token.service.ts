@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { RequestMeta } from "../../common/request-meta";
 import { APP_CONFIG, type AppConfig } from "../../config/app-config";
 import { PrismaService } from "../../database/prisma.service";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 
 export interface AccessClaims {
   sub: string;
@@ -42,6 +43,7 @@ export class TokenService {
   constructor(
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
+    private readonly settings: PlatformSettingsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -160,9 +162,13 @@ export class TokenService {
   ): Promise<{ token: string; expiresAt: Date }> {
     const db = tx ?? this.prisma;
     const token = randomBytes(48).toString("base64url");
-    const ttlMs = rememberMe
-      ? this.config.SESSION_REMEMBER_DAYS * 86_400_000
-      : this.config.SESSION_TTL_HOURS * 3_600_000;
+    const sessionHours = rememberMe
+      ? this.config.SESSION_REMEMBER_DAYS * 24
+      : await this.settings.getNumber(
+          "security.session_ttl_hours",
+          this.config.SESSION_TTL_HOURS,
+        );
+    const ttlMs = sessionHours * 3_600_000;
     const expiry = expiresAt ?? new Date(Date.now() + ttlMs);
     await db.session.create({
       data: {

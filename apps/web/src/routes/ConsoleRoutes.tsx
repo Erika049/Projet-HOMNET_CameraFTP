@@ -22,7 +22,7 @@ import { ClientsListPage } from "../features/admin/clients/ClientsListPage";
 import { DashboardPage } from "../features/admin/dashboard/DashboardPage";
 import { OffersPage } from "../features/admin/offers/OffersPage";
 import { RequestsPage } from "../features/admin/requests/RequestsPage";
-import { StaffPage } from "../features/admin/staff/StaffPage";
+import { ParametresPage } from "../features/admin/settings/ParametresPage";
 import { SupervisionPage } from "../features/admin/supervision/SupervisionPage";
 import { ChangePasswordPage } from "../features/identity/ChangePasswordPage";
 import { ForgotPasswordPage } from "../features/identity/ForgotPasswordPage";
@@ -122,7 +122,7 @@ export function consoleRoutes() {
             path="/admin/parametres"
             element={
               <Guard permission="staff.manage">
-                <StaffPage />
+                <ParametresPage />
               </Guard>
             }
           />
