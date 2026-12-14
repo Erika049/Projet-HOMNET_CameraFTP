@@ -20,6 +20,8 @@ import {
   type CameraItem,
   type CameraListPage,
   type CameraStatus,
+  type CameraTransferCredentials,
+  type CreateCameraResult,
 } from "@camera-ftp/shared";
 import {
   ApiBody,
@@ -115,9 +117,12 @@ export class AdminCamerasController {
   @RequirePermissions("cameras.manage")
   @ApiOperation({ summary: "Associer une caméra à un client" })
   @ApiBody({ schema: createCameraBodySchema })
-  @ApiCreatedResponse({ description: "Caméra créée au statut en attente." })
+  @ApiCreatedResponse({
+    description:
+      "Caméra créée au statut en attente avec son compte de transfert ; le mot de passe n’est retourné qu’ici.",
+  })
   @ApiUnprocessableEntityResponse({ description: "Données caméra invalides." })
-  create(@Body() body: unknown): Promise<CameraItem> {
+  create(@Body() body: unknown): Promise<CreateCameraResult> {
     return this.service.create(parseBody(createCameraSchema, body));
   }
 
@@ -150,6 +155,16 @@ export class AdminCamerasController {
   @ApiUnprocessableEntityResponse({ description: "Statut caméra invalide." })
   changeStatus(@Param("id") id: string, @Body() body: unknown): Promise<CameraItem> {
     return this.service.changeStatus(parseId(id), parseBody(cameraStatusUpdateSchema, body));
+  }
+
+  @Post(":id/transfer-account/reset-password")
+  @RequirePermissions("cameras.manage")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Réinitialiser le mot de passe du compte de transfert" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiOkResponse({ description: "Nouveau mot de passe du compte de transfert." })
+  resetTransferPassword(@Param("id") id: string): Promise<CameraTransferCredentials> {
+    return this.service.resetTransferPassword(parseId(id));
   }
 }
 

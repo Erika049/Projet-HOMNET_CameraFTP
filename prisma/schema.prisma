@@ -298,6 +298,13 @@ enum CameraProtocol {
   @@map("camera_protocol")
 }
 
+enum CameraTransferAccountStatus {
+  actif
+  suspendu
+
+  @@map("camera_transfer_account_status")
+}
+
 enum ImageStatus {
   disponible
   rejetee
@@ -374,6 +381,7 @@ model Camera {
   createdAt              DateTime       @default(now()) @map("created_at")
   updatedAt              DateTime       @updatedAt @map("updated_at")
   client                 Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  transferAccount        CameraTransferAccount?
   images                 Image[]
   videoRequests          VideoRequest[]
   videos                 Video[]
@@ -381,6 +389,21 @@ model Camera {
   @@index([clientId])
   @@index([status])
   @@map("cameras")
+}
+
+model CameraTransferAccount {
+  id                  String                      @id @default(uuid()) @db.Uuid
+  cameraId            String                      @unique @map("camera_id") @db.Uuid
+  username            String                      @unique
+  homeDir             String                      @map("home_dir")
+  status              CameraTransferAccountStatus @default(actif)
+  lastPasswordResetAt DateTime?                   @map("last_password_reset_at")
+  createdAt           DateTime                    @default(now()) @map("created_at")
+  updatedAt           DateTime                    @updatedAt @map("updated_at")
+  camera              Camera                      @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("camera_transfer_accounts")
 }
 
 model Image {

@@ -1,7 +1,8 @@
-import { ConflictException, NotFoundException } from "@nestjs/common";
+﻿import { ConflictException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { CameraItem } from "@camera-ftp/shared";
 import type { CamerasPresenter } from "./cameras.presenter";
+import type { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
 import type { CamerasRepository } from "./cameras.repository";
 import { CamerasService } from "./cameras.service";
 import type { CameraRecord, PortalCameraRecord } from "./cameras.types";
@@ -12,8 +13,8 @@ const RECORD = { id: CAMERA_ID, clientId: CLIENT_ID } as unknown as CameraRecord
 const ITEM: CameraItem = {
   id: CAMERA_ID,
   clientId: CLIENT_ID,
-  clientName: "Client démo",
-  name: "Entrée",
+  clientName: "Client dÃ©mo",
+  name: "EntrÃ©e",
   serialNumber: "DEMO-CAM-03",
   manufacturer: "Hikvision",
   model: null,
@@ -24,6 +25,14 @@ const ITEM: CameraItem = {
   captureIntervalSeconds: 3,
   lastReceivedAt: null,
   imagesCount: 0,
+  transferAccount: {
+    username: "cam-0123456789abcdef01234567",
+    homeDir: `/srv/sftpgo/data/cameras/${CAMERA_ID}`,
+    status: "actif",
+    lastPasswordResetAt: null,
+    createdAt: "2026-12-14T08:00:00.000Z",
+    updatedAt: "2026-12-14T08:00:00.000Z",
+  },
   createdAt: "2026-12-14T08:00:00.000Z",
   updatedAt: "2026-12-14T08:00:00.000Z",
 };
@@ -41,7 +50,7 @@ describe("CamerasService", () => {
     list: jest.fn(),
     findDetail: jest.fn(),
     findPortalCameras: jest.fn(),
-    clientExists: jest.fn(),
+    findClient: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
     updateStatus: jest.fn(),
@@ -50,6 +59,16 @@ describe("CamerasService", () => {
     present: jest.fn(),
     presentPortal: jest.fn(),
   };
+  const transferAccounts = {
+    provision: jest.fn(),
+    synchronize: jest.fn(),
+    remove: jest.fn(),
+  };
+  const transferAccount = {
+    username: "cam-0123456789abcdef01234567",
+    password: "secret",
+    homeDir: `/srv/sftpgo/data/cameras/${CAMERA_ID}`,
+  };
   let service: CamerasService;
 
   beforeEach(() => {
@@ -57,17 +76,35 @@ describe("CamerasService", () => {
     service = new CamerasService(
       repository as unknown as CamerasRepository,
       presenter as unknown as CamerasPresenter,
+      transferAccounts as unknown as CameraTransferAccountsService,
     );
     presenter.present.mockReturnValue(ITEM);
+    repository.findClient.mockResolvedValue({
+      id: CLIENT_ID,
+      companyName: "Client dÃ©mo",
+      status: "ACTIVE",
+    });
+    transferAccounts.provision.mockResolvedValue({
+      record: {
+        username: transferAccount.username,
+        homeDir: transferAccount.homeDir,
+        status: "actif",
+      },
+      credentials: transferAccount,
+    });
   });
 
-  it("crée une caméra en normalisant le numéro de série et les valeurs par défaut", async () => {
-    repository.clientExists.mockResolvedValue(true);
+  it("crÃ©e une camÃ©ra en normalisant le numÃ©ro de sÃ©rie et les valeurs par dÃ©faut", async () => {
+    repository.findClient.mockResolvedValue({
+      id: CLIENT_ID,
+      companyName: "Client démo",
+      status: "ACTIVE",
+    });
     repository.create.mockResolvedValue(RECORD);
 
     const result = await service.create({
       clientId: CLIENT_ID,
-      name: "Entrée",
+      name: "EntrÃ©e",
       serialNumber: " demo-cam-03 ",
       manufacturer: "Hikvision",
       location: "Portail",
@@ -75,22 +112,24 @@ describe("CamerasService", () => {
     });
 
     expect(repository.create).toHaveBeenCalledWith(
+      expect.any(String),
       expect.objectContaining({
         serialNumber: "DEMO-CAM-03",
         transferProtocol: "ftp",
         captureIntervalSeconds: 3,
       }),
+      expect.objectContaining({ username: transferAccount.username }),
     );
-    expect(result).toBe(ITEM);
+    expect(result).toEqual({ camera: ITEM, transferAccount });
   });
 
-  it("refuse une caméra si le client est inconnu", async () => {
-    repository.clientExists.mockResolvedValue(false);
+  it("refuse une camÃ©ra si le client est inconnu", async () => {
+    repository.findClient.mockResolvedValue(null);
 
     await expect(
       service.create({
         clientId: CLIENT_ID,
-        name: "Entrée",
+        name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",
         manufacturer: "Hikvision",
         location: "Portail",
@@ -99,14 +138,18 @@ describe("CamerasService", () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it("signale un numéro de série déjà utilisé", async () => {
-    repository.clientExists.mockResolvedValue(true);
+  it("signale un numÃ©ro de sÃ©rie dÃ©jÃ  utilisÃ©", async () => {
+    repository.findClient.mockResolvedValue({
+      id: CLIENT_ID,
+      companyName: "Client démo",
+      status: "ACTIVE",
+    });
     repository.create.mockRejectedValue(duplicateSerial());
 
     await expect(
       service.create({
         clientId: CLIENT_ID,
-        name: "Entrée",
+        name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",
         manufacturer: "Hikvision",
         location: "Portail",
@@ -115,7 +158,7 @@ describe("CamerasService", () => {
     ).rejects.toMatchObject({ response: { code: "CAMERA_SERIAL_CONFLICT" } });
   });
 
-  it("refuse la modification d'une caméra absente", async () => {
+  it("refuse la modification d'une camÃ©ra absente", async () => {
     repository.findDetail.mockResolvedValue(null);
 
     await expect(service.update(CAMERA_ID, { name: "Nouveau" })).rejects.toBeInstanceOf(
@@ -123,12 +166,12 @@ describe("CamerasService", () => {
     );
   });
 
-  it("liste uniquement les caméras du client pour le portail", async () => {
+  it("liste uniquement les camÃ©ras du client pour le portail", async () => {
     const records = [{} as PortalCameraRecord];
     repository.findPortalCameras.mockResolvedValue(records);
     presenter.presentPortal.mockReturnValue({
       id: CAMERA_ID,
-      name: "Entrée",
+      name: "EntrÃ©e",
       location: "Portail",
       status: "pending",
       frequencySeconds: 3,
@@ -143,7 +186,11 @@ describe("CamerasService", () => {
   });
 
   it("traduit un conflit sans cible connue", async () => {
-    repository.clientExists.mockResolvedValue(true);
+    repository.findClient.mockResolvedValue({
+      id: CLIENT_ID,
+      companyName: "Client démo",
+      status: "ACTIVE",
+    });
     repository.create.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
         code: "P2002",
@@ -155,7 +202,7 @@ describe("CamerasService", () => {
     await expect(
       service.create({
         clientId: CLIENT_ID,
-        name: "Entrée",
+        name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",
         manufacturer: "Hikvision",
         location: "Portail",
