@@ -51,7 +51,8 @@ services:
       retries: 5
 
   sftpgo:
-    image: drakkan/sftpgo:latest
+    # Version figée : mettre à jour volontairement, après lecture des notes de version.
+    image: drakkan/sftpgo:v2.7.6
     container_name: camera-ftp-sftpgo
     environment:
       SFTPGO_DEFAULT_ADMIN_USERNAME: admin

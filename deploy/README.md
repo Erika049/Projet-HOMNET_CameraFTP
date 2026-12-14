@@ -11,13 +11,13 @@ deploy/
 
 ## Services de développement
 
-| Service    | Image                | Ports                                            | Rôle                                 |
-| ---------- | -------------------- | ------------------------------------------------ | ------------------------------------ |
-| PostgreSQL | `postgres:17-alpine` | `POSTGRES_PORT` (5432)                           | Base de données                      |
-| Redis      | `redis:7-alpine`     | `REDIS_PORT` (6379)                              | Files BullMQ et données éphémères    |
-| MinIO      | `minio/minio`        | `MINIO_PORT` (9000), `MINIO_CONSOLE_PORT` (9001) | Stockage objet privé                 |
-| SFTPGo     | `drakkan/sftpgo`     | 8080, 2121, 2022, 50000-50009                    | Réception FTP, FTPS et SFTP          |
-| Mailpit    | `axllent/mailpit`    | 1025, `MAILPIT_HTTP_PORT`                        | Capture des e-mails de développement |
+| Service    | Image                   | Ports                                            | Rôle                                 |
+| ---------- | ----------------------- | ------------------------------------------------ | ------------------------------------ |
+| PostgreSQL | `postgres:17-alpine`    | `POSTGRES_PORT` (5432)                           | Base de données                      |
+| Redis      | `redis:7-alpine`        | `REDIS_PORT` (6379)                              | Files BullMQ et données éphémères    |
+| MinIO      | `minio/minio`           | `MINIO_PORT` (9000), `MINIO_CONSOLE_PORT` (9001) | Stockage objet privé                 |
+| SFTPGo     | `drakkan/sftpgo:v2.7.6` | 8080, 2121, 2022, 50000-50009                    | Réception FTP, FTPS et SFTP          |
+| Mailpit    | `axllent/mailpit`       | 1025, `MAILPIT_HTTP_PORT`                        | Capture des e-mails de développement |
 
 ## Commandes
 

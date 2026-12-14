@@ -1,24 +1,34 @@
-*                               @GITHUB_ERIKA @GITHUB_WILFRIED @GITHUB_LIONEL @GITHUB_YVAN
+# Relecteurs demandés automatiquement par GitHub, par dossier (la dernière règle qui correspond l'emporte).
+# Yvan TCHAKAM : identifiant GitHub pas encore connu. Ses dossiers sont confiés à @Erika049
+# en attendant : remplacer @Erika049 par son identifiant dans la section « Yvan » ci-dessous
+# (et sur la ligne /packages/shared/).
 
-/apps/api/src/modules/cameras/       @GITHUB_ERIKA
-/apps/api/src/modules/clients/       @GITHUB_ERIKA
-/apps/api/src/modules/ingestion/     @GITHUB_ERIKA
-/apps/api/src/modules/images/        @GITHUB_ERIKA
-/deploy/                             @GITHUB_ERIKA
-/tools/fake-camera/                  @GITHUB_ERIKA
+*                                    @Erika049 @wilDjems @lionel-youassa
 
-/apps/api/src/modules/identity/      @GITHUB_WILFRIED
-/apps/api/src/modules/notifications/ @GITHUB_WILFRIED
+# Erika DZEMAZO – caméras, réception des images, infrastructure
+/apps/api/src/modules/cameras/       @Erika049
+/apps/api/src/modules/clients/       @Erika049
+/apps/api/src/modules/ingestion/     @Erika049
+/apps/api/src/modules/images/        @Erika049
+/deploy/                             @Erika049
+/tools/fake-camera/                  @Erika049
+/.github/                            @Erika049
 
-/apps/web/                           @GITHUB_LIONEL
-/apps/api/src/modules/portal/        @GITHUB_LIONEL
-/apps/api/src/modules/video/         @GITHUB_LIONEL
-/apps/worker/src/queues/timelapse/   @GITHUB_LIONEL
+# Wilfried DJEGUE-TANAWA – comptes, sécurité, notifications
+/apps/api/src/modules/identity/      @wilDjems
+/apps/api/src/modules/notifications/ @wilDjems
 
-/apps/api/src/modules/retention/     @GITHUB_YVAN
-/apps/api/src/modules/subscriptions/ @GITHUB_YVAN
-/apps/api/src/modules/admin/         @GITHUB_YVAN
-/apps/api/src/modules/audit/         @GITHUB_YVAN
-/prisma/                             @GITHUB_YVAN
+# Lionel YOUASSA – portail client, vidéos timelapse
+/apps/web/                           @lionel-youassa
+/apps/api/src/modules/portal/        @lionel-youassa
+/apps/api/src/modules/video/         @lionel-youassa
+/apps/worker/src/queues/timelapse/   @lionel-youassa
 
-/packages/shared/                    @GITHUB_LIONEL @GITHUB_YVAN
+# Yvan TCHAKAM – administration, conservation, abonnements, base de données
+/apps/api/src/modules/retention/     @Erika049
+/apps/api/src/modules/subscriptions/ @Erika049
+/apps/api/src/modules/admin/         @Erika049
+/apps/api/src/modules/audit/         @Erika049
+/prisma/                             @Erika049
+
+/packages/shared/                    @lionel-youassa @Erika049
