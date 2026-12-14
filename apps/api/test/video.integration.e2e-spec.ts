@@ -54,8 +54,24 @@ describe("Video intégration base réelle (e2e)", () => {
     });
     await prisma.client.createMany({
       data: [
-        { id: CLIENT_A, name: "Client A" },
-        { id: CLIENT_B, name: "Client B" },
+        {
+          id: CLIENT_A,
+          companyName: "Client A",
+          code: "CLI-9001",
+          login: "client-a",
+          email: "a@example.cm",
+          phone: "+237600000001",
+          storagePrefix: "clients/a/",
+        },
+        {
+          id: CLIENT_B,
+          companyName: "Client B",
+          code: "CLI-9002",
+          login: "client-b",
+          email: "b@example.cm",
+          phone: "+237600000002",
+          storagePrefix: "clients/b/",
+        },
       ],
     });
     await prisma.subscription.createMany({
@@ -139,7 +155,7 @@ describe("Video intégration base réelle (e2e)", () => {
 
     const guard = {
       canActivate: (context: ExecutionContext): boolean => {
-        context.switchToHttp().getRequest().user = { clientId: CLIENT_A, role: "client" };
+        context.switchToHttp().getRequest().user = { clientId: CLIENT_A, role: "CLIENT" };
         return true;
       },
     };
