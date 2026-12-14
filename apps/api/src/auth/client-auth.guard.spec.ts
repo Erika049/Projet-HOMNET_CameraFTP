@@ -13,12 +13,12 @@ describe("ClientAuthGuard", () => {
   const guard = new ClientAuthGuard();
 
   it("accepte un utilisateur client authentifié", () => {
-    expect(guard.canActivate(context({ clientId: "client-1", role: "CLIENT" }))).toBe(true);
+    expect(guard.canActivate(context({ clientId: "client-1", role: "client" }))).toBe(true);
   });
 
   it("refuse une requête sans identité client", () => {
     try {
-      guard.canActivate(context({ clientId: "client-1", role: "ADMIN" }));
+      guard.canActivate(context({ clientId: "client-1", role: "admin" }));
       throw new Error("Une erreur d'authentification était attendue.");
     } catch (error) {
       expect(error).toBeInstanceOf(HttpException);

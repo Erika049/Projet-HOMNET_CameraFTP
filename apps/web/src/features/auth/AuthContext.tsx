@@ -1,63 +1,78 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useMemo } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { SessionUser } from "@camera-ftp/shared";
-import { authApi } from "../../lib/api/identity";
-import { SESSION_KEY, useSession } from "../../lib/session";
-import { initials } from "../../lib/identity-format";
+import { mockClient } from "../portal/mock-data";
 import type { ClientProfile } from "../portal/types";
 
-/**
- * Session du portail client, adossée à la vraie session de l'API (`GET /auth/me`, module
- * identity). Garde l'interface utilisée par les écrans du portail (`session.profile`, `signOut`).
- */
+export type OtpChannel = "whatsapp" | "sms";
+
 export interface AuthSession {
   profile: ClientProfile;
   requiresPasswordChange: boolean;
-  user: SessionUser;
+  authenticatedAt: string;
+}
+
+export interface PendingLogin {
+  login: string;
+  destination: string;
+  channel: OtpChannel;
 }
 
 interface AuthContextValue {
   session: AuthSession | null;
-  isLoading: boolean;
-  signOut: () => Promise<void>;
+  pendingLogin: PendingLogin | null;
+  startLogin: (login: string) => void;
+  switchChannel: (channel: OtpChannel) => void;
+  signIn: () => void;
+  signOut: () => void;
+  completePasswordChange: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function toClientProfile(user: SessionUser): ClientProfile {
-  return {
-    id: user.id,
-    displayName: user.displayName,
-    clientName: user.clientName ?? "",
-    initials: initials(user.displayName),
-    accountType: user.clientName ? `Client · ${user.clientName}` : "Client",
-  };
-}
+const DEMO_DESTINATION = "+237 6 •• •• •• 42";
+const TEMPORARY_PASSWORD_LOGIN = "awa.kamga.temporaire";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient();
-  const { data, isLoading } = useSession();
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [pendingLogin, setPendingLogin] = useState<PendingLogin | null>(null);
 
-  const signOut = useCallback(async () => {
-    await authApi.logout().catch(() => undefined);
-    queryClient.setQueryData(SESSION_KEY, null);
-    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== SESSION_KEY[0] });
-  }, [queryClient]);
+  const startLogin = useCallback((login: string) => {
+    setPendingLogin({ login, destination: DEMO_DESTINATION, channel: "whatsapp" });
+  }, []);
 
-  const value = useMemo<AuthContextValue>(
+  const switchChannel = useCallback((channel: OtpChannel) => {
+    setPendingLogin((current) => (current ? { ...current, channel } : current));
+  }, []);
+
+  const signIn = useCallback(() => {
+    setSession({
+      profile: mockClient,
+      requiresPasswordChange: pendingLogin?.login === TEMPORARY_PASSWORD_LOGIN,
+      authenticatedAt: new Date().toISOString(),
+    });
+    setPendingLogin(null);
+  }, [pendingLogin]);
+
+  const signOut = useCallback(() => {
+    setSession(null);
+    setPendingLogin(null);
+  }, []);
+
+  const completePasswordChange = useCallback(() => {
+    setSession((current) => (current ? { ...current, requiresPasswordChange: false } : current));
+  }, []);
+
+  const value = useMemo(
     () => ({
-      session: data
-        ? {
-            profile: toClientProfile(data),
-            requiresPasswordChange: data.mustChangePassword,
-            user: data,
-          }
-        : null,
-      isLoading,
+      session,
+      pendingLogin,
+      startLogin,
+      switchChannel,
+      signIn,
       signOut,
+      completePasswordChange,
     }),
-    [data, isLoading, signOut],
+    [session, pendingLogin, startLogin, switchChannel, signIn, signOut, completePasswordChange],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

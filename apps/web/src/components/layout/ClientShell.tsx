@@ -24,7 +24,6 @@ import {
   IconHelp,
   IconLogout,
   IconPlus,
-  IconShield,
   IconStar,
   IconVideo,
 } from "../icons";
@@ -37,7 +36,6 @@ const NAV_ITEMS = [
   { to: "/videos", label: "Vidéos timelapse", icon: IconVideo },
   { to: "/exports", label: "Exports et preuves", icon: IconDownload },
   { to: "/offre", label: "Mon offre", icon: IconStar },
-  { to: "/compte", label: "Mon compte", icon: IconShield },
 ];
 
 export function ClientShell({ children }: { children: ReactNode }) {
@@ -48,8 +46,8 @@ export function ClientShell({ children }: { children: ReactNode }) {
 
   const isActive = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
 
-  const handleSignOut = async () => {
-    await signOut();
+  const handleSignOut = () => {
+    signOut();
     navigate("/login", { replace: true });
   };
 

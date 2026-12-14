@@ -57,7 +57,7 @@ describe("Video (e2e)", () => {
     const guard = {
       canActivate: (context: ExecutionContext): boolean => {
         const request = context.switchToHttp().getRequest();
-        request.user = { clientId: CLIENT_ID, role: "CLIENT" };
+        request.user = { clientId: CLIENT_ID, role: "client" };
         return true;
       },
     };

@@ -81,7 +81,7 @@ export function ForgotPasswordPage() {
     <AuthLayout>
       <Stack gap="lg">
         {step === 0 && (
-          <Anchor component={Link} to="/login" size="sm" fw={500}>
+          <Anchor component={Link} to="/admin/connexion" size="sm" fw={500}>
             <Group gap={4}>
               <IconChevronLeft size={16} /> Retour à la connexion
             </Group>
@@ -231,7 +231,7 @@ export function PasswordChangedCard({
           />
         </Stack>
       </Paper>
-      <Button component={Link} to="/login" size="md">
+      <Button component={Link} to="/admin/connexion" size="md">
         Se connecter
       </Button>
       <Alert color="gray" variant="light">

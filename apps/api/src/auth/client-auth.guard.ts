@@ -6,18 +6,13 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 
-/**
- * Accès réservé au portail client. La session est ouverte et vérifiée par le garde global
- * `JwtAuthGuard` (module identity, Dév. 2), qui place l'utilisateur sur `request.user` ;
- * ce garde vérifie seulement qu'il s'agit d'un client rattaché à un espace.
- */
 export type ClientPrincipal = {
   clientId: string;
-  role: "CLIENT";
+  role: "client";
 };
 
 export type ClientRequest = {
-  user?: { clientId?: string | null; role?: string };
+  user?: Partial<ClientPrincipal>;
 };
 
 @Injectable()
@@ -26,7 +21,7 @@ export class ClientAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<ClientRequest>();
 
     if (
-      request.user?.role !== "CLIENT" ||
+      request.user?.role !== "client" ||
       typeof request.user.clientId !== "string" ||
       request.user.clientId.length === 0
     ) {

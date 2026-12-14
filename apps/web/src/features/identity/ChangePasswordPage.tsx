@@ -19,7 +19,7 @@ export function ChangePasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  if (session.isSuccess && !session.data) return <Navigate to="/login" replace />;
+  if (session.isSuccess && !session.data) return <Navigate to="/admin/connexion" replace />;
   const temporary = session.data?.mustChangePassword !== false;
 
   async function submit(event: FormEvent) {

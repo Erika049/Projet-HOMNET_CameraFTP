@@ -66,7 +66,7 @@ export function ResetPasswordPage() {
               dépassée. Demandez un nouveau code ou contactez le support HOMNET.
             </Text>
           </Alert>
-          <Button component={Link} to="/mot-de-passe-oublie" size="md">
+          <Button component={Link} to="/admin/mot-de-passe-oublie" size="md">
             Mot de passe oublié
           </Button>
         </Stack>

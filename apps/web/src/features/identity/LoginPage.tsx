@@ -66,7 +66,7 @@ export function LoginPage() {
             setSession(user);
             const from = (location.state as { from?: string } | null)?.from;
             navigate(
-              user.mustChangePassword ? "/changement-mot-de-passe" : (from ?? homeFor(user)),
+              user.mustChangePassword ? "/admin/changer-mot-de-passe" : (from ?? homeFor(user)),
               {
                 replace: true,
               },
@@ -102,7 +102,7 @@ export function LoginPage() {
                 <Text component="label" htmlFor="password" size="sm" fw={500}>
                   Mot de passe
                 </Text>
-                <Anchor component={Link} to="/mot-de-passe-oublie" size="xs" fw={600}>
+                <Anchor component={Link} to="/admin/mot-de-passe-oublie" size="xs" fw={600}>
                   Mot de passe oublié ?
                 </Anchor>
               </Group>

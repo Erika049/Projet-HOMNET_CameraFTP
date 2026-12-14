@@ -38,7 +38,7 @@ export function AppShellLayout({ section, nav, children, searchPlaceholder }: Pr
   async function logout() {
     await authApi.logout().catch(() => undefined);
     setSession(null);
-    navigate("/login", { replace: true });
+    navigate("/admin/connexion", { replace: true });
   }
 
   const subtitle = user
@@ -122,7 +122,7 @@ export function AppShellLayout({ section, nav, children, searchPlaceholder }: Pr
                 <Menu.Label>{user?.login}</Menu.Label>
                 <Menu.Item
                   leftSection={<IconLock size={16} />}
-                  onClick={() => navigate("/changement-mot-de-passe")}
+                  onClick={() => navigate("/admin/changer-mot-de-passe")}
                 >
                   Changer mon mot de passe
                 </Menu.Item>

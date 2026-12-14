@@ -9,9 +9,7 @@ import { App } from "./App";
 import { AuthProvider } from "./features/auth/AuthContext";
 import { theme } from "./styles/theme";
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
-});
+const queryClient = new QueryClient();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
