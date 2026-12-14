@@ -1,12 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import type { Prisma, VideoRequestStatus } from "@prisma/client";
+import type { Prisma, VideoStatus } from "@prisma/client";
 import type { VideoCadence } from "@camera-ftp/shared";
 import { PrismaService } from "../../database/prisma.service";
 import type { ExistingVideo, VideoCamera, VideoImage, VideoPolicyContext } from "./video.types";
 
 const DEFAULT_RETENTION_DAYS = 7;
-const ACTIVE_STATUSES: VideoRequestStatus[] = ["en_attente", "en_cours"];
-const EXISTING_EXCLUDED_STATUSES: VideoRequestStatus[] = ["echec", "annulee"];
+const ACTIVE_STATUSES: VideoStatus[] = ["PENDING", "PROCESSING"];
+const EXISTING_EXCLUDED_STATUSES: VideoStatus[] = ["FAILED", "CANCELLED"];
 
 export type VideoPolicySnapshot = {
   camera: VideoCamera | null;
@@ -19,7 +19,8 @@ export type VideoPolicySnapshot = {
 export type CreateVideoRequestRecord = {
   clientId: string;
   cameraId: string;
-  name: string | null;
+  requestedById?: string | null;
+  name: string;
   from: Date;
   to: Date;
   cadence: VideoCadence;
@@ -30,8 +31,12 @@ export type ListVideoRequestsInput = {
   clientId: string;
   page: number;
   limit: number;
-  status?: VideoRequestStatus;
+  status?: VideoStatus;
 };
+
+export const videoInclude = {
+  camera: { select: { name: true } },
+} satisfies Prisma.TimelapseVideoInclude;
 
 @Injectable()
 export class VideoRepository {
@@ -53,13 +58,13 @@ export class VideoRepository {
           where: {
             clientId,
             cameraId,
-            status: "disponible",
+            status: "AVAILABLE",
             capturedAt: { gte: from, lte: to },
           },
           select: { id: true, capturedAt: true },
           orderBy: { capturedAt: "asc" },
         }),
-        this.prisma.videoRequest.findFirst({
+        this.prisma.timelapseVideo.findFirst({
           where: {
             clientId,
             cameraId,
@@ -73,53 +78,58 @@ export class VideoRepository {
             name: true,
             periodStart: true,
             periodEnd: true,
-            cadence: true,
+            fps: true,
             status: true,
           },
           orderBy: { createdAt: "desc" },
         }),
         this.prisma.subscription.findFirst({
-          where: { clientId, status: { in: ["actif", "grace"] } },
+          where: { clientId, status: { in: ["ACTIVE", "GRACE_PERIOD"] } },
           select: {
-            offer: {
+            plan: {
               select: {
-                maxConcurrentGenerations: true,
-                maxVideos: true,
+                maxConcurrentVideoJobs: true,
+                maxStoredVideos: true,
                 retentionDays: true,
               },
             },
           },
-          orderBy: { startedAt: "desc" },
+          orderBy: { startsAt: "desc" },
         }),
-        this.prisma.videoRequest.count({
+        this.prisma.timelapseVideo.count({
           where: { clientId, status: { in: ACTIVE_STATUSES } },
         }),
-        this.prisma.video.count({ where: { clientId, deletedAt: null } }),
+        // Vidéos réellement produites et conservées (une demande échouée ne compte pas).
+        this.prisma.timelapseVideo.count({
+          where: { clientId, deletedAt: null, objectKey: { not: null } },
+        }),
       ]);
 
     return {
-      camera: camera ? this.toCamera(camera) : null,
-      images: images.map((image) => this.toImage(image)),
+      // La caméra a été filtrée sur clientId : elle appartient forcément à ce client.
+      camera: camera ? this.toCamera({ ...camera, clientId }) : null,
+      images: images.flatMap((image) => this.toImage(image) ?? []),
       existingVideo: existingVideo ? this.toExistingVideo(existingVideo) : null,
       quota: {
-        maxConcurrentGenerations: subscription?.offer.maxConcurrentGenerations ?? null,
+        maxConcurrentGenerations: subscription?.plan.maxConcurrentVideoJobs ?? null,
         activeGenerations,
-        maxVideos: subscription?.offer.maxVideos ?? null,
+        maxVideos: subscription?.plan.maxStoredVideos ?? null,
         totalVideos,
       },
-      retentionDays: subscription?.offer.retentionDays ?? DEFAULT_RETENTION_DAYS,
+      retentionDays: subscription?.plan.retentionDays ?? DEFAULT_RETENTION_DAYS,
     };
   }
 
   async createRequest(input: CreateVideoRequestRecord): Promise<{ id: string }> {
-    return this.prisma.videoRequest.create({
+    return this.prisma.timelapseVideo.create({
       data: {
         clientId: input.clientId,
         cameraId: input.cameraId,
+        requestedById: input.requestedById ?? null,
         name: input.name,
         periodStart: input.from,
         periodEnd: input.to,
-        cadence: input.cadence,
+        fps: input.cadence,
         imageCount: input.imageCount,
       },
       select: { id: true },
@@ -127,55 +137,49 @@ export class VideoRepository {
   }
 
   async markQueueFailed(requestId: string, code: string, message: string): Promise<void> {
-    await this.prisma.videoRequest.updateMany({
-      where: { id: requestId, status: "en_attente" },
+    await this.prisma.timelapseVideo.updateMany({
+      where: { id: requestId, status: "PENDING" },
       data: {
-        status: "echec",
+        status: "FAILED",
         progressPercent: 0,
         errorCode: code,
-        errorMessage: message,
-        finishedAt: new Date(),
+        errorMessage: message.slice(0, 255),
+        completedAt: new Date(),
       },
     });
   }
 
   async listRequests(input: ListVideoRequestsInput) {
-    const where: Prisma.VideoRequestWhereInput = {
+    const where: Prisma.TimelapseVideoWhereInput = {
       clientId: input.clientId,
       deletedAt: null,
       ...(input.status ? { status: input.status } : {}),
     };
 
     const [items, total] = await Promise.all([
-      this.prisma.videoRequest.findMany({
+      this.prisma.timelapseVideo.findMany({
         where,
-        include: {
-          camera: { select: { name: true } },
-          video: true,
-        },
+        include: videoInclude,
         orderBy: { createdAt: "desc" },
         skip: (input.page - 1) * input.limit,
         take: input.limit,
       }),
-      this.prisma.videoRequest.count({ where }),
+      this.prisma.timelapseVideo.count({ where }),
     ]);
 
     return { items, total };
   }
 
   async findRequest(clientId: string, requestId: string) {
-    return this.prisma.videoRequest.findFirst({
+    return this.prisma.timelapseVideo.findFirst({
       where: { id: requestId, clientId, deletedAt: null },
-      include: {
-        camera: { select: { name: true } },
-        video: true,
-      },
+      include: videoInclude,
     });
   }
 
   async deleteRequest(clientId: string, requestId: string): Promise<boolean> {
     return this.prisma.$transaction(async (transaction) => {
-      const request = await transaction.videoRequest.findFirst({
+      const request = await transaction.timelapseVideo.findFirst({
         where: {
           id: requestId,
           clientId,
@@ -187,14 +191,10 @@ export class VideoRepository {
 
       if (!request) return false;
 
-      const deletedAt = new Date();
-      await transaction.video.updateMany({
-        where: { requestId, clientId, deletedAt: null },
-        data: { deletedAt },
-      });
-      await transaction.videoRequest.update({
+      // La ligne porte à la fois la demande et le fichier produit : une seule mise à jour suffit.
+      await transaction.timelapseVideo.update({
         where: { id: requestId },
-        data: { deletedAt, status: "annulee" },
+        data: { deletedAt: new Date(), status: "CANCELLED" },
       });
 
       return true;
@@ -210,24 +210,26 @@ export class VideoRepository {
     return camera;
   }
 
-  private toImage(image: { id: string; capturedAt: Date }): VideoImage {
-    return { id: image.id, capturedAt: image.capturedAt, available: true };
+  private toImage(image: { id: bigint; capturedAt: Date | null }): VideoImage | null {
+    // Le filtre sur la période exclut déjà les images sans date de capture.
+    if (!image.capturedAt) return null;
+    return { id: image.id.toString(), capturedAt: image.capturedAt, available: true };
   }
 
   private toExistingVideo(video: {
     id: string;
-    name: string | null;
+    name: string;
     periodStart: Date;
     periodEnd: Date;
-    cadence: number;
-    status: VideoRequestStatus;
+    fps: number;
+    status: VideoStatus;
   }): ExistingVideo {
     return {
       id: video.id,
-      name: video.name ?? "Vidéo sans nom",
+      name: video.name,
       from: video.periodStart,
       to: video.periodEnd,
-      cadence: video.cadence as VideoCadence,
+      cadence: video.fps as VideoCadence,
       status: video.status,
     };
   }

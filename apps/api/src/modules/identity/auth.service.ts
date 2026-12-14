@@ -69,7 +69,7 @@ export class AuthService {
       );
       await this.audit.recordSafely({
         action: "auth.login.failed",
-        actor: user ? { userId: user.id, role: user.role, label: user.displayName } : UNKNOWN_ACTOR,
+        actor: user ? { userId: user.id, role: user.role, label: user.fullName } : UNKNOWN_ACTOR,
         meta,
         result: "FAILURE",
         target: { type: "login", label: `Identifiant « ${login} »` },
@@ -89,7 +89,7 @@ export class AuthService {
     ) {
       await this.audit.recordSafely({
         action: "auth.login.failed",
-        actor: { userId: user.id, role: user.role, label: user.displayName },
+        actor: { userId: user.id, role: user.role, label: user.fullName },
         meta,
         result: "FAILURE",
         target: { type: "user", id: user.id, label: user.login },
@@ -120,7 +120,7 @@ export class AuthService {
       if (!(error instanceof MessagingError)) throw error;
       await this.audit.recordSafely({
         action: "auth.otp.send_failed",
-        actor: { userId: user.id, role: user.role, label: user.displayName },
+        actor: { userId: user.id, role: user.role, label: user.fullName },
         meta,
         result: "FAILURE",
         target: { type: "user", id: user.id, label: user.login },
@@ -136,7 +136,7 @@ export class AuthService {
 
     await this.audit.recordSafely({
       action: challenge.fellBackToSms ? "auth.otp.fallback_sms" : "auth.otp.sent",
-      actor: { userId: user.id, role: user.role, label: user.displayName },
+      actor: { userId: user.id, role: user.role, label: user.fullName },
       meta,
       target: { type: "user", id: user.id, label: user.login },
       clientId: user.clientId,
@@ -163,7 +163,7 @@ export class AuthService {
         ? await this.prisma.user.findUnique({ where: { id: result.userId } })
         : null;
       const actor = user
-        ? { userId: user.id, role: user.role, label: user.displayName }
+        ? { userId: user.id, role: user.role, label: user.fullName }
         : UNKNOWN_ACTOR;
       await this.audit.recordSafely({
         action: result.status === "invalid" ? "auth.otp.failed" : "auth.otp.exhausted",
@@ -211,17 +211,17 @@ export class AuthService {
     await this.redis.client.del(`auth:fail:${user.login}`);
     await this.audit.recordSafely({
       action: "auth.login.success",
-      actor: { userId: user.id, role: user.role, label: user.displayName },
+      actor: { userId: user.id, role: user.role, label: user.fullName },
       meta,
       target: {
         type: "user",
         id: user.id,
-        label: user.client ? `Espace client ${user.client.companyName}` : user.login,
+        label: user.client ? `Espace client ${user.client.name}` : user.login,
       },
       clientId: user.clientId,
       metadata: { channel: result.channel, otpLabel: `OTP ${CHANNEL_LABEL[result.channel]}` },
     });
-    return { session, user: this.toSessionUser(user, user.client?.companyName ?? null) };
+    return { session, user: this.toSessionUser(user, user.client?.name ?? null) };
   }
 
   async resendOtp(
@@ -323,7 +323,7 @@ export class AuthService {
     if (!user) return;
     await this.audit.recordSafely({
       action: "auth.logout",
-      actor: { userId: user.id, role: user.role, label: user.displayName },
+      actor: { userId: user.id, role: user.role, label: user.fullName },
       meta,
       clientId: user.clientId,
     });
@@ -334,7 +334,7 @@ export class AuthService {
       where: { id: user.id },
       include: { client: true },
     });
-    return this.toSessionUser(full, full.client?.companyName ?? null);
+    return this.toSessionUser(full, full.client?.name ?? null);
   }
 
   /** Changement volontaire, ou obligatoire après un mot de passe temporaire. */
@@ -387,7 +387,7 @@ export class AuthService {
     user: {
       id: string;
       login: string;
-      displayName: string;
+      fullName: string;
       role: SessionUser["role"];
       clientId: string | null;
       mustChangePassword: boolean;
@@ -397,7 +397,7 @@ export class AuthService {
     return {
       id: user.id,
       login: user.login,
-      displayName: user.displayName,
+      displayName: user.fullName,
       role: user.role,
       permissions: [...ROLE_PERMISSIONS[user.role]],
       clientId: user.clientId,

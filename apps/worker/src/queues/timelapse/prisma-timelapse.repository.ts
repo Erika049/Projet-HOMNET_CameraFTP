@@ -3,6 +3,7 @@ import type {
   LoadedTimelapseJob,
   TimelapseCompletion,
   TimelapseJobRepository,
+  TimelapseSourceImage,
 } from "./timelapse.processor";
 
 export class PrismaTimelapseRepository implements TimelapseJobRepository {
@@ -13,7 +14,7 @@ export class PrismaTimelapseRepository implements TimelapseJobRepository {
     clientId: string,
     cameraId: string,
   ): Promise<LoadedTimelapseJob | null> {
-    const request = await this.prisma.videoRequest.findFirst({
+    const request = await this.prisma.timelapseVideo.findFirst({
       where: { id: requestId, clientId, cameraId },
       select: {
         id: true,
@@ -21,7 +22,7 @@ export class PrismaTimelapseRepository implements TimelapseJobRepository {
         cameraId: true,
         periodStart: true,
         periodEnd: true,
-        cadence: true,
+        fps: true,
         status: true,
         camera: {
           select: {
@@ -37,7 +38,7 @@ export class PrismaTimelapseRepository implements TimelapseJobRepository {
       where: {
         clientId,
         cameraId,
-        status: "disponible",
+        status: "AVAILABLE",
         capturedAt: {
           gte: request.periodStart,
           lte: request.periodEnd,
@@ -46,7 +47,7 @@ export class PrismaTimelapseRepository implements TimelapseJobRepository {
       select: {
         id: true,
         capturedAt: true,
-        storageKey: true,
+        objectKey: true,
       },
       orderBy: {
         capturedAt: "asc",
@@ -60,29 +61,35 @@ export class PrismaTimelapseRepository implements TimelapseJobRepository {
         cameraId: request.cameraId,
         from: request.periodStart,
         to: request.periodEnd,
-        cadence: request.cadence,
+        cadence: request.fps,
         status: request.status,
         captureIntervalSeconds: request.camera.captureIntervalSeconds,
       },
-      images,
+      images: images.flatMap((image): TimelapseSourceImage[] =>
+        // Le filtre sur la période exclut déjà les images sans date de capture.
+        image.capturedAt
+          ? [{ id: image.id.toString(), capturedAt: image.capturedAt, storageKey: image.objectKey }]
+          : [],
+      ),
     };
   }
 
   async markRunning(requestId: string): Promise<boolean> {
-    const updated = await this.prisma.videoRequest.updateMany({
+    const updated = await this.prisma.timelapseVideo.updateMany({
       where: {
         id: requestId,
         status: {
-          in: ["en_attente", "en_cours", "echec"],
+          in: ["PENDING", "PROCESSING", "FAILED"],
         },
       },
       data: {
-        status: "en_cours",
+        status: "PROCESSING",
         progressPercent: 0,
+        attempts: { increment: 1 },
         errorCode: null,
         errorMessage: null,
         startedAt: new Date(),
-        finishedAt: null,
+        completedAt: null,
       },
     });
 
@@ -90,63 +97,46 @@ export class PrismaTimelapseRepository implements TimelapseJobRepository {
   }
 
   async markCompleted(requestId: string, completion: TimelapseCompletion): Promise<void> {
-    await this.prisma.$transaction(async (transaction) => {
-      const updated = await transaction.videoRequest.updateMany({
-        where: {
-          id: requestId,
-          status: "en_cours",
-        },
-        data: {
-          status: completion.status,
-          progressPercent: 100,
-          imageCount: completion.imageCount,
-          missingImageCount: completion.missingImageCount,
-          errorCode: null,
-          errorMessage: null,
-          finishedAt: new Date(),
-        },
-      });
-
-      if (updated.count === 0) {
-        throw new Error(`La demande vidéo ${requestId} n'est plus en cours.`);
-      }
-
-      await transaction.video.upsert({
-        where: {
-          requestId,
-        },
-        create: {
-          requestId,
-          clientId: completion.clientId,
-          cameraId: completion.cameraId,
-          storageKey: completion.storageKey,
-          durationSeconds: completion.durationSeconds,
-          sizeBytes: completion.sizeBytes,
-        },
-        update: {
-          storageKey: completion.storageKey,
-          durationSeconds: completion.durationSeconds,
-          sizeBytes: completion.sizeBytes,
-          deletedAt: null,
-        },
-      });
+    // La demande et la vidéo produite vivent sur la même ligne (timelapse_videos).
+    const updated = await this.prisma.timelapseVideo.updateMany({
+      where: {
+        id: requestId,
+        status: "PROCESSING",
+      },
+      data: {
+        status: completion.status,
+        progressPercent: 100,
+        imageCount: completion.imageCount,
+        missingImageCount: completion.missingImageCount,
+        errorCode: null,
+        errorMessage: null,
+        objectKey: completion.storageKey,
+        durationSeconds: completion.durationSeconds,
+        sizeBytes: BigInt(completion.sizeBytes),
+        deletedAt: null,
+        completedAt: new Date(),
+      },
     });
+
+    if (updated.count === 0) {
+      throw new Error(`La demande vidéo ${requestId} n'est plus en cours.`);
+    }
   }
 
   async markFailed(requestId: string, code: string, message: string): Promise<void> {
-    await this.prisma.videoRequest.updateMany({
+    await this.prisma.timelapseVideo.updateMany({
       where: {
         id: requestId,
         status: {
-          in: ["en_cours", "echec"],
+          in: ["PROCESSING", "FAILED"],
         },
       },
       data: {
-        status: "echec",
+        status: "FAILED",
         progressPercent: 0,
-        errorCode: code,
-        errorMessage: message,
-        finishedAt: new Date(),
+        errorCode: code.slice(0, 50),
+        errorMessage: message.slice(0, 255),
+        completedAt: new Date(),
       },
     });
   }

@@ -1,19 +1,21 @@
 import type {
-  CameraProtocol,
   CameraStatus,
-  CameraTransferAccountStatus,
   ClientStatus,
+  Manufacturer,
   Prisma,
+  TransferAccountStatus,
+  TransferProtocol,
 } from "@prisma/client";
 
 export const cameraListInclude = {
-  client: { select: { id: true, companyName: true, status: true } },
+  client: { select: { id: true, name: true, status: true } },
   transferAccount: {
     select: {
       username: true,
       homeDir: true,
       status: true,
-      lastPasswordResetAt: true,
+      passwordSetAt: true,
+      lastLoginAt: true,
       createdAt: true,
       updatedAt: true,
     },
@@ -29,7 +31,7 @@ export const portalCameraSelect = {
   location: true,
   status: true,
   captureIntervalSeconds: true,
-  lastReceivedAt: true,
+  lastImageAt: true,
   _count: { select: { images: true } },
 } satisfies Prisma.CameraSelect;
 
@@ -45,34 +47,36 @@ export type CameraListInput = {
 
 export type CameraClientRecord = {
   id: string;
-  companyName: string;
+  name: string;
   status: ClientStatus;
 };
 
 export type CreateTransferAccountRecord = {
   username: string;
   homeDir: string;
-  status: CameraTransferAccountStatus;
+  status: TransferAccountStatus;
 };
 
 export type CreateCameraRecord = {
   clientId: string;
   name: string;
   serialNumber: string;
-  manufacturer: string;
+  manufacturer: Manufacturer;
   model: string | null;
   location: string;
-  resolution: string;
-  transferProtocol: CameraProtocol;
+  resolutionWidth: number;
+  resolutionHeight: number;
+  protocol: TransferProtocol;
   captureIntervalSeconds: number;
 };
 
 export type UpdateCameraRecord = {
   name?: string;
-  manufacturer?: string;
+  manufacturer?: Manufacturer;
   model?: string | null;
   location?: string;
-  resolution?: string;
-  transferProtocol?: CameraProtocol;
+  resolutionWidth?: number;
+  resolutionHeight?: number;
+  protocol?: TransferProtocol;
   captureIntervalSeconds?: number;
 };

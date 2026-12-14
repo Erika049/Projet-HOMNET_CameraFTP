@@ -40,31 +40,38 @@ d'une story dédiée avec un client généré partagé entre l'API et le worker.
 - Relations avec `onDelete` explicite.
 - Aucune donnée binaire dans PostgreSQL.
 
-## 4. Entités prévues
+## 4. Entités (schéma fusionné PH-61)
 
-| Entité                         | Rôle                                                        |
-| ------------------------------ | ----------------------------------------------------------- |
-| `User`                         | Compte client ou administratif, rôle, statut                |
-| `Role`                         | Profil et permissions                                       |
-| `Session` ou `RefreshToken`    | Sessions révocables                                         |
-| `Client`                       | Organisation propriétaire, espace logique, statut           |
-| `Plan` ou `Offer`              | Offre commerciale paramétrable                              |
-| `Subscription`                 | Abonnement, dates, état, historique des changements         |
-| `Camera`                       | Caméra, numéro de série, fabricant, modèle, état, fréquence |
-| `CameraTransferAccount`        | Identifiant de transfert propre à une caméra                |
-| `Image`                        | Métadonnées d'image, statut, référence MinIO, dates         |
-| `ImageFolder` ou `DailyFolder` | Classement logique par client, caméra et jour               |
-| `VideoRequest`                 | Demande de génération, paramètres, statut, motif d'échec    |
-| `Video`                        | Vidéo générée, période, taille, durée, statut               |
-| `ExportRequest`                | Demande d'export d'archive, validation, remise              |
-| `EvidenceProtection`           | Protection des preuves liée à un incident                   |
-| `Notification`                 | Notification envoyée, canal, destinataire, état             |
-| `AuditLog`                     | Journal append-only des actions sensibles                   |
-| `RetentionRule`                | Paramètres de conservation par offre                        |
-| `Incident`                     | Anomalies de réception, rejets, échecs de génération        |
+Le schéma complet est dans `prisma/schema.prisma` ; il fusionne le dictionnaire de données et le
+socle déjà livré (migration `20261214150000_ph61_schema_fusion`).
 
-Le modèle détaillé sera construit story par story. Toute entité ajoutée doit être justifiée par
-une règle du cahier des charges ou une décision validée.
+| Entité                    | Table                        | Rôle                                                  |
+| ------------------------- | ---------------------------- | ----------------------------------------------------- |
+| `Client`                  | `clients`                    | Organisation propriétaire, espace logique, statut     |
+| `User`                    | `users`                      | Compte client ou HOMNET, rôle (`Role`), statut        |
+| `Session`                 | `sessions`                   | Jeton de rafraîchissement haché, rotation par famille |
+| `PasswordResetToken`      | `password_reset_tokens`      | Activation, mot de passe oublié, lien administrateur  |
+| `PasswordHistory`         | `password_history`           | 3 derniers mots de passe interdits                    |
+| `AuditLog`                | `audit_logs`                 | Journal append-only (trigger SQL), identifiant BIGINT |
+| `Notification`            | `notifications`              | Message envoyé, canal, destinataire, état             |
+| `Camera`                  | `cameras`                    | Caméra, fabricant, résolution, protocole, état        |
+| `TransferAccount`         | `transfer_accounts`          | Compte FTP/FTPS/SFTP propre à une caméra              |
+| `CameraStatusHistory`     | `camera_status_history`      | Historique des changements d'état et interruptions    |
+| `CameraOwnershipTransfer` | `camera_ownership_transfers` | Changement de propriétaire (PC-9)                     |
+| `DayFolder`               | `day_folders`                | Dossier caméra / jour : visibilité et conservation    |
+| `Image`                   | `images`                     | Métadonnées d'image, clé `(id, received_at)`          |
+| `ReceptionLog`            | `reception_logs`             | Chaque fichier déposé, accepté ou rejeté              |
+| `Plan`                    | `plans`                      | Offre commerciale paramétrable (quotas, conservation) |
+| `Subscription`            | `subscriptions`              | Abonnement d'un client à une offre                    |
+| `SubscriptionChange`      | `subscription_changes`       | Historique des changements d'offre                    |
+| `TimelapseVideo`          | `timelapse_videos`           | Demande de timelapse et vidéo produite (une ligne)    |
+| `ExportRequest`           | `export_requests`            | Demande d'export d'archive, validation, remise        |
+| `EvidenceProtection`      | `evidence_protections`       | Protection des preuves liée à un incident             |
+| `Setting`                 | `settings`                   | Paramètres modifiables sans redéploiement             |
+
+Les valeurs d'énumération sont en anglais majuscules (`PENDING`, `ACTIVE`…), identiques dans la
+base, l'API et `packages/shared`. Toute entité ajoutée doit être justifiée par une règle du cahier
+des charges ou une décision validée.
 
 ## 5. Champs de date à distinguer
 

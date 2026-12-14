@@ -80,14 +80,14 @@ export class TokenService {
   }
 
   async rotate(token: string, meta: RequestMeta): Promise<RefreshOutcome> {
-    const existing = await this.prisma.refreshToken.findUnique({
+    const existing = await this.prisma.session.findUnique({
       where: { tokenHash: sha256(token) },
     });
     if (!existing) return { kind: "invalid" };
     if (existing.revokedAt || existing.rotatedAt) {
       if (existing.rotatedAt && !existing.revokedAt) {
         // Jeton déjà utilisé : vol probable, toute la famille est révoquée.
-        await this.prisma.refreshToken.updateMany({
+        await this.prisma.session.updateMany({
           where: { familyId: existing.familyId, revokedAt: null },
           data: { revokedAt: new Date() },
         });
@@ -98,7 +98,7 @@ export class TokenService {
     if (existing.expiresAt <= new Date()) return { kind: "invalid" };
 
     return this.prisma.$transaction(async (tx) => {
-      const claimed = await tx.refreshToken.updateMany({
+      const claimed = await tx.session.updateMany({
         where: { id: existing.id, rotatedAt: null, revokedAt: null },
         data: { rotatedAt: new Date() },
       });
@@ -123,11 +123,11 @@ export class TokenService {
   }
 
   async revoke(token: string): Promise<string | null> {
-    const existing = await this.prisma.refreshToken.findUnique({
+    const existing = await this.prisma.session.findUnique({
       where: { tokenHash: sha256(token) },
     });
     if (!existing) return null;
-    await this.prisma.refreshToken.updateMany({
+    await this.prisma.session.updateMany({
       where: { familyId: existing.familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
@@ -138,12 +138,12 @@ export class TokenService {
   async revokeAllForUsers(userIds: string[], tx?: Prisma.TransactionClient): Promise<number> {
     const db = tx ?? this.prisma;
     const now = new Date();
-    const families = await db.refreshToken.findMany({
+    const families = await db.session.findMany({
       where: { userId: { in: userIds }, revokedAt: null, rotatedAt: null, expiresAt: { gt: now } },
       select: { familyId: true },
       distinct: ["familyId"],
     });
-    await db.refreshToken.updateMany({
+    await db.session.updateMany({
       where: { userId: { in: userIds }, revokedAt: null },
       data: { revokedAt: now },
     });
@@ -164,14 +164,14 @@ export class TokenService {
       ? this.config.SESSION_REMEMBER_DAYS * 86_400_000
       : this.config.SESSION_TTL_HOURS * 3_600_000;
     const expiry = expiresAt ?? new Date(Date.now() + ttlMs);
-    await db.refreshToken.create({
+    await db.session.create({
       data: {
         userId,
         familyId,
         tokenHash: sha256(token),
         rememberMe,
         expiresAt: expiry,
-        ip: meta.ip,
+        ipAddress: meta.ip,
         userAgent: meta.userAgent,
       },
     });

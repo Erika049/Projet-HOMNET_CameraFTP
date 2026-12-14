@@ -1,3 +1,15 @@
+// =============================================================================
+// Camera FTP – schéma de données (PH-61 : fusion du modèle cible et du socle existant)
+//
+// Conventions :
+//  - Modèles Prisma en PascalCase, tables et colonnes PostgreSQL en snake_case (@map / @@map)
+//  - Identifiants UUID, sauf les tables à très gros volume (images, journaux) en BIGINT
+//  - Toutes les dates sont des "timestamptz" (stockées en UTC, affichées dans le fuseau du client)
+//  - Rien n'est figé dans le code : offres, quotas et paramètres de réception sont en base
+//  - Le code OTP n'est PAS en base : il vit dans Redis (expiration 5 min) – voir dictionnaire
+//  - Le journal d'audit est append-only : un trigger SQL refuse UPDATE, DELETE et TRUNCATE
+// =============================================================================
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -7,18 +19,18 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ---------------------------------------------------------------------------
-// Identité, comptes et clients (Dév. 2 : IAM-01 à IAM-09, ABO-04)
-// ---------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// Énumérations
+// -----------------------------------------------------------------------------
 
-/// Profils du §3. Le profil « Installateur » est exclu de cette version (décision HOMNET).
-enum UserRole {
+/// Profils du §3. Le profil « Installateur » (Q-09) est exclu de cette version (décision HOMNET).
+enum Role {
   SUPER_ADMIN
   ADMIN
   SUPPORT
   CLIENT
 
-  @@map("user_role")
+  @@map("role")
 }
 
 enum UserStatus {
@@ -28,154 +40,176 @@ enum UserStatus {
   @@map("user_status")
 }
 
-/// Cycle de vie d'un client (§5.4, §13.2, PC-9).
 enum ClientStatus {
-  /// Compte actif.
-  ACTIVE      @map("actif")
-  /// Désactivé par un administrateur : portail et transferts bloqués, données conservées.
-  DISABLED    @map("suspendu")
-  /// Résiliation demandée : accès maintenu jusqu'à `accessEndsAt` (30 jours).
-  TERMINATING @map("en_resiliation")
-  /// Résilié : accès fermé, export possible jusqu'à `exportEndsAt`, puis suppression.
-  TERMINATED  @map("resilie")
+  ACTIVE
+  DEACTIVATED // désactivé par HOMNET : portail et caméras bloqués, données conservées
+  TERMINATING // résilié : accès maintenu 30 jours (PC-9)
+  TERMINATED // accès fermé, données en délai de grâce puis supprimées
 
   @@map("client_status")
 }
 
-enum OtpChannel {
+enum Manufacturer {
+  HIKVISION
+  DAHUA
+  UNIVIEW
+  OTHER
+
+  @@map("manufacturer")
+}
+
+enum TransferProtocol {
+  FTP
+  FTPS
+  SFTP
+
+  @@map("transfer_protocol")
+}
+
+enum CameraStatus {
+  PENDING // créée, aucune image reçue
+  ACTIVE
+  OFFLINE // aucune image dans le délai attendu
+  SUSPENDED
+  DETACHED // désassociée du client
+
+  @@map("camera_status")
+}
+
+enum TransferAccountStatus {
+  ACTIVE
+  BLOCKED
+
+  @@map("transfer_account_status")
+}
+
+enum ImageFormat {
+  JPEG
+  PNG
+  BMP
+  WEBP
+
+  @@map("image_format")
+}
+
+enum ImageStatus {
+  AVAILABLE
+  DELETED
+
+  @@map("image_status")
+}
+
+enum ReceptionOutcome {
+  ACCEPTED
+  REJECTED_FORMAT
+  REJECTED_SIZE
+  REJECTED_INVALID // fichier qui n'est pas une image exploitable
+  REJECTED_SENDER // émetteur non reconnu ou bloqué
+  REJECTED_PLAN_LIMIT // fréquence ou résolution hors offre (règle à confirmer : Q-02, Q-03)
+  DUPLICATE
+  INCOMPLETE
+
+  @@map("reception_outcome")
+}
+
+enum FolderVisibility {
+  VISIBLE
+  HIDDEN
+  ARCHIVED
+
+  @@map("folder_visibility")
+}
+
+enum RetentionStage {
+  CURRENT // J0 – J7 : accès courant
+  EXTENDED // J8 – J37 : prolongation Premium
+  END_OF_RETENTION // J38 – J97 : processus de fin de conservation (PC-1, à préciser : Q-01)
+  GRACE // délai de grâce 30 jours : invisible pour le client, exportable par HOMNET (PC-7)
+  DELETED
+
+  @@map("retention_stage")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  GRACE_PERIOD
+  EXPIRED
+  SUSPENDED
+  TERMINATED
+
+  @@map("subscription_status")
+}
+
+enum VideoStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  COMPLETED_WITH_WARNINGS // images manquantes sur la période
+  FAILED
+  CANCELLED
+
+  @@map("video_status")
+}
+
+enum ExportStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSING
+  READY
+  EXPIRED
+  FAILED
+
+  @@map("export_status")
+}
+
+enum ExportOrigin {
+  CLIENT_REQUEST
+  ADMIN
+  TERMINATION // 30 jours après résiliation (PC-9)
+  EXPIRATION // 90 jours après expiration (PC-9)
+  OWNERSHIP_TRANSFER // anciennes images d'une caméra transférée (PC-9)
+
+  @@map("export_origin")
+}
+
+enum EvidenceStatus {
+  REQUESTED
+  ACTIVE
+  REJECTED
+  EXPIRED
+  LIFTED
+
+  @@map("evidence_status")
+}
+
+enum NotificationChannel {
+  EMAIL
   WHATSAPP
   SMS
+  PORTAL // message affiché dans le portail client
+  CONSOLE // message affiché dans la console d'administration
 
-  @@map("otp_channel")
+  @@map("notification_channel")
 }
 
-model Client {
-  id                     String       @id @default(uuid()) @db.Uuid
-  /// Code lisible affiché dans la console (ex. CLI-0007).
-  code                   String       @unique
-  /// Identifiant de connexion du compte principal ; nomme aussi l'espace logique.
-  login                  String       @unique
-  /// Raison sociale (colonne `name` du socle vidéo).
-  companyName            String       @map("name")
-  contactName            String?      @map("contact_name")
-  email                  String
-  /// Numéro WhatsApp au format E.164 (+2376XXXXXXXX).
-  phone                  String
-  address                String?
-  status                 ClientStatus @default(ACTIVE)
-  /// Préfixe de l'espace isolé du client dans le stockage objet (clients/<login>/).
-  storagePrefix          String       @unique @map("storage_prefix")
-  adminComment           String?      @map("admin_comment")
-  disabledAt             DateTime?    @map("disabled_at")
-  disabledReason         String?      @map("disabled_reason")
-  terminationRequestedAt DateTime?    @map("termination_requested_at")
-  terminationReason      String?      @map("termination_reason")
-  /// Fin de l'accès au portail après une résiliation (J+30).
-  accessEndsAt           DateTime?    @map("access_ends_at")
-  /// Fin de la fenêtre d'export après la fermeture de l'accès (J+60). Au-delà : suppression.
-  exportEndsAt           DateTime?    @map("export_ends_at")
-  terminatedAt           DateTime?    @map("terminated_at")
-  createdAt              DateTime     @default(now()) @map("created_at")
-  updatedAt              DateTime     @updatedAt @map("updated_at")
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ // notification de portail ou de console lue par son destinataire
 
-  users         User[]
-  notifications Notification[]
-  cameras       Camera[]
-  images        Image[]
-  videoRequests VideoRequest[]
-  videos        Video[]
-  subscriptions Subscription[]
-
-  @@index([status])
-  @@index([accessEndsAt])
-  @@map("clients")
+  @@map("notification_status")
 }
 
-model User {
-  id                 String      @id @default(uuid()) @db.Uuid
-  login              String      @unique
-  passwordHash       String      @map("password_hash")
-  role               UserRole
-  status             UserStatus  @default(ACTIVE)
-  displayName        String      @map("display_name")
-  email              String?
-  /// Numéro utilisé pour l'OTP (WhatsApp, puis SMS), format E.164.
-  phone              String?
-  /// Renseigné pour le profil CLIENT uniquement.
-  clientId           String?     @map("client_id") @db.Uuid
-  /// Mot de passe temporaire : changement obligatoire à la prochaine connexion.
-  mustChangePassword Boolean     @default(false) @map("must_change_password")
-  passwordChangedAt  DateTime?   @map("password_changed_at")
-  lastLoginAt        DateTime?   @map("last_login_at")
-  lastOtpChannel     OtpChannel? @map("last_otp_channel")
-  /// Incrémenté à chaque désactivation ou réinitialisation : invalide les jetons d'accès en cours.
-  sessionVersion     Int         @default(0) @map("session_version")
-  createdAt          DateTime    @default(now()) @map("created_at")
-  updatedAt          DateTime    @updatedAt @map("updated_at")
+enum ResetMethod {
+  ACTIVATION // lien d'activation envoyé à la création du compte : le client choisit son mot de passe
+  SELF_SERVICE // « Mot de passe oublié » : code envoyé au client (C11 → C14)
+  ADMIN_LINK // lien envoyé par un administrateur HOMNET (A12)
+  ADMIN_TEMP_PASSWORD // mot de passe temporaire généré par un administrateur (A13)
 
-  client              Client?              @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  refreshTokens       RefreshToken[]
-  passwordResetTokens PasswordResetToken[]
-  notifications       Notification[]
-
-  @@index([clientId])
-  @@index([role, status])
-  @@map("users")
+  @@map("reset_method")
 }
-
-/// Session révocable : un jeton de rafraîchissement par appareil, avec rotation.
-model RefreshToken {
-  id         String    @id @default(uuid()) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  /// Famille de rotation : la réutilisation d'un jeton déjà tourné révoque toute la famille.
-  familyId   String    @map("family_id") @db.Uuid
-  tokenHash  String    @unique @map("token_hash")
-  rememberMe Boolean   @default(false) @map("remember_me")
-  userAgent  String?   @map("user_agent")
-  ip         String?
-  expiresAt  DateTime  @map("expires_at")
-  rotatedAt  DateTime? @map("rotated_at")
-  revokedAt  DateTime? @map("revoked_at")
-  createdAt  DateTime  @default(now()) @map("created_at")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, revokedAt])
-  @@index([familyId])
-  @@map("refresh_tokens")
-}
-
-enum PasswordResetKind {
-  /// Lien d'activation envoyé à la création du compte : le client choisit son mot de passe.
-  ACTIVATION
-  /// Lien envoyé par un administrateur ou le support (valable 30 minutes).
-  ADMIN_LINK
-  /// Jeton délivré après validation du code « mot de passe oublié » (valable 10 minutes).
-  SELF_SERVICE
-
-  @@map("password_reset_kind")
-}
-
-model PasswordResetToken {
-  id          String            @id @default(uuid()) @db.Uuid
-  userId      String            @map("user_id") @db.Uuid
-  kind        PasswordResetKind
-  tokenHash   String            @unique @map("token_hash")
-  expiresAt   DateTime          @map("expires_at")
-  usedAt      DateTime?         @map("used_at")
-  revokedAt   DateTime?         @map("revoked_at")
-  createdById String?           @map("created_by_id") @db.Uuid
-  createdAt   DateTime          @default(now()) @map("created_at")
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@map("password_reset_tokens")
-}
-
-// ---------------------------------------------------------------------------
-// Journal d'audit (IAM-07, §15.3) : append-only, protégé par un trigger SQL.
-// ---------------------------------------------------------------------------
 
 enum AuditCategory {
   SECURITY
@@ -185,90 +219,205 @@ enum AuditCategory {
   @@map("audit_category")
 }
 
-enum AuditResult {
-  SUCCESS
-  FAILURE
+// -----------------------------------------------------------------------------
+// Comptes, clients et sécurité
+// -----------------------------------------------------------------------------
 
-  @@map("audit_result")
+/// Organisation cliente de HOMNET (§5.1). Son espace logique est isolé (§5.2).
+model Client {
+  id                     String       @id @default(uuid()) @db.Uuid
+  code                   String       @unique @db.VarChar(30) // ex. CLI-0001
+  login                  String       @unique @db.VarChar(60) // identifiant du compte principal, nomme l'espace logique
+  name                   String       @db.VarChar(150) // raison sociale ou nom
+  contactName            String?      @map("contact_name") @db.VarChar(150)
+  email                  String       @db.VarChar(255)
+  phone                  String       @db.VarChar(20) // format E.164, utilisé pour WhatsApp / SMS
+  address                String?      @db.VarChar(255)
+  city                   String?      @db.VarChar(100)
+  country                String       @default("CM") @db.Char(2)
+  timezone               String       @default("Africa/Douala") @db.VarChar(50)
+  status                 ClientStatus @default(ACTIVE)
+  storagePrefix          String       @unique @map("storage_prefix") @db.VarChar(255) // clients/<login>/ dans MinIO
+  deactivatedAt          DateTime?    @map("deactivated_at") @db.Timestamptz(6)
+  deactivationReason     String?      @map("deactivation_reason") @db.VarChar(500)
+  terminationRequestedAt DateTime?    @map("termination_requested_at") @db.Timestamptz(6)
+  terminationReason      String?      @map("termination_reason") @db.VarChar(500)
+  accessEndsAt           DateTime?    @map("access_ends_at") @db.Timestamptz(6) // résiliation + 30 jours
+  exportEndsAt           DateTime?    @map("export_ends_at") @db.Timestamptz(6) // fin de la fenêtre d'export, puis suppression
+  terminatedAt           DateTime?    @map("terminated_at") @db.Timestamptz(6)
+  notes                  String? // commentaire interne HOMNET
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users               User[]
+  cameras             Camera[]
+  subscriptions       Subscription[]
+  folders             DayFolder[]
+  images              Image[]
+  videos              TimelapseVideo[]
+  exportRequests      ExportRequest[]
+  evidenceProtections EvidenceProtection[]
+  notifications       Notification[]
+  transfersFrom       CameraOwnershipTransfer[] @relation("TransferFrom")
+  transfersTo         CameraOwnershipTransfer[] @relation("TransferTo")
+
+  @@index([status])
+  @@index([accessEndsAt])
+  @@map("clients")
 }
 
+/// Personne qui se connecte : personnel HOMNET (clientId vide) ou utilisateur d'un client.
+model User {
+  id                 String               @id @default(uuid()) @db.Uuid
+  clientId           String?              @map("client_id") @db.Uuid
+  login              String               @unique @db.VarChar(60)
+  email              String?              @db.VarChar(255)
+  passwordHash       String               @map("password_hash") @db.VarChar(255) // argon2
+  fullName           String               @map("full_name") @db.VarChar(150)
+  phone              String?              @db.VarChar(20) // E.164, destinataire de l'OTP
+  role               Role
+  status             UserStatus           @default(ACTIVE)
+  failedLoginCount   Int                  @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?            @map("locked_until") @db.Timestamptz(6)
+  lastLoginAt        DateTime?            @map("last_login_at") @db.Timestamptz(6)
+  lastOtpChannel     NotificationChannel? @map("last_otp_channel") // WHATSAPP ou SMS
+  mustChangePassword Boolean              @default(false) @map("must_change_password") // vrai après un mot de passe temporaire
+  passwordChangedAt  DateTime?            @map("password_changed_at") @db.Timestamptz(6)
+  sessionVersion     Int                  @default(0) @map("session_version") // incrémenté pour invalider les jetons d'accès
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  client              Client?                   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  sessions            Session[]
+  resetTokens         PasswordResetToken[]      @relation("ResetTokenUser")
+  resetsInitiated     PasswordResetToken[]      @relation("ResetInitiatedBy")
+  passwordHistory     PasswordHistory[]
+  videos              TimelapseVideo[]
+  exportRequests      ExportRequest[]           @relation("ExportRequestedBy")
+  exportReviews       ExportRequest[]           @relation("ExportReviewedBy")
+  evidenceRequests    EvidenceProtection[]      @relation("EvidenceRequestedBy")
+  evidenceValidations EvidenceProtection[]      @relation("EvidenceValidatedBy")
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  cameraTransfers     CameraOwnershipTransfer[]
+  subscriptionChanges SubscriptionChange[]
+  settingsUpdated     Setting[]
+
+  @@index([clientId])
+  @@index([role, status])
+  @@index([email])
+  @@map("users")
+}
+
+/// Session de connexion : un jeton de rafraîchissement par appareil, stocké haché, avec rotation.
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  familyId   String    @map("family_id") @db.Uuid // la réutilisation d'un jeton déjà tourné révoque toute la famille
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(255)
+  rememberMe Boolean   @default(false) @map("remember_me")
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  ipAddress  String?   @map("ip_address") @db.VarChar(45)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  rotatedAt  DateTime? @map("rotated_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+/// Jeton de définition du mot de passe, à usage unique (§5.5) : activation, demande du client ou administrateur.
+model PasswordResetToken {
+  id            String               @id @default(uuid()) @db.Uuid
+  userId        String               @map("user_id") @db.Uuid
+  initiatedById String?              @map("initiated_by_id") @db.Uuid // administrateur, vide si demande du client
+  method        ResetMethod          @default(SELF_SERVICE)
+  channel       NotificationChannel? // WHATSAPP, SMS ou EMAIL
+  tokenHash     String               @unique @map("token_hash") @db.VarChar(255)
+  attempts      Int                  @default(0) // essais de code (blocage à 5)
+  reason        String?              @db.VarChar(255) // motif saisi par l'administrateur
+  expiresAt     DateTime             @map("expires_at") @db.Timestamptz(6)
+  usedAt        DateTime?            @map("used_at") @db.Timestamptz(6)
+  revokedAt     DateTime?            @map("revoked_at") @db.Timestamptz(6)
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user        User  @relation("ResetTokenUser", fields: [userId], references: [id], onDelete: Cascade)
+  initiatedBy User? @relation("ResetInitiatedBy", fields: [initiatedById], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("password_reset_tokens")
+}
+
+/// Anciens mots de passe (hachés) : interdit de réutiliser les 3 derniers.
+model PasswordHistory {
+  id           BigInt   @id @default(autoincrement())
+  userId       String   @map("user_id") @db.Uuid
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_history")
+}
+
+/// Journal d'audit des actions sensibles (§15.3). Jamais modifié ni supprimé (trigger SQL).
 model AuditLog {
-  id          String        @id @default(uuid()) @db.Uuid
-  /// Référence lisible communiquée aux utilisateurs (ex. AUD-2026-48211).
-  reference   String        @unique
-  occurredAt  DateTime      @default(now()) @map("occurred_at")
+  id          BigInt        @id @default(autoincrement())
+  reference   String        @unique @db.VarChar(30) // référence communiquée aux utilisateurs (ex. AUD-2026-48211)
+  occurredAt  DateTime      @default(now()) @map("occurred_at") @db.Timestamptz(6)
   actorUserId String?       @map("actor_user_id") @db.Uuid
-  actorRole   UserRole?     @map("actor_role")
-  /// Nom affiché de l'acteur, figé au moment de l'action (« Inconnu » si non authentifié).
-  actorLabel  String        @map("actor_label")
-  action      String
-  category    AuditCategory
-  result      AuditResult
-  targetType  String?       @map("target_type")
-  targetId    String?       @map("target_id")
-  targetLabel String?       @map("target_label")
+  actorRole   Role?         @map("actor_role")
+  actorLabel  String        @map("actor_label") @db.VarChar(150) // nom figé au moment de l'action (« Inconnu » si anonyme)
   clientId    String?       @map("client_id") @db.Uuid
+  action      String        @db.VarChar(80) // ex. auth.login.success, client.disabled
+  category    AuditCategory
+  entityType  String?       @map("entity_type") @db.VarChar(50)
+  entityId    String?       @map("entity_id") @db.VarChar(64)
+  entityLabel String?       @map("entity_label") @db.VarChar(255)
+  success     Boolean       @default(true)
   reason      String?
-  ip          String?
-  userAgent   String?       @map("user_agent")
-  requestId   String?       @map("request_id")
-  metadata    Json?
+  ipAddress   String?       @map("ip_address") @db.VarChar(45)
+  userAgent   String?       @map("user_agent") @db.VarChar(255)
+  requestId   String?       @map("request_id") @db.VarChar(64)
+  details     Json?
+
+  actor User? @relation(fields: [actorUserId], references: [id])
 
   @@index([occurredAt])
-  @@index([clientId, occurredAt])
   @@index([actorUserId, occurredAt])
+  @@index([clientId, occurredAt])
+  @@index([entityType, entityId])
   @@index([action])
   @@map("audit_logs")
 }
 
-// ---------------------------------------------------------------------------
-// Notifications (NOT-01, NOT-02, §14)
-// ---------------------------------------------------------------------------
-
-enum NotificationChannel {
-  EMAIL
-  WHATSAPP
-  SMS
-  /// Message affiché dans le portail client.
-  PORTAL
-  /// Message affiché dans la console d'administration.
-  CONSOLE
-
-  @@map("notification_channel")
-}
-
-enum NotificationStatus {
-  PENDING
-  SENT
-  FAILED
-  /// Notification de portail ou de console lue par son destinataire.
-  READ
-
-  @@map("notification_status")
-}
-
+/// Historique des messages envoyés (§14). L'événement suit le catalogue de packages/shared (ex. account.created).
 model Notification {
   id                String              @id @default(uuid()) @db.Uuid
-  event             String
-  channel           NotificationChannel
-  status            NotificationStatus  @default(PENDING)
-  /// Destinataire technique (e-mail, numéro) ; vide pour PORTAL et CONSOLE.
-  recipient         String?
-  /// Utilisateur destinataire (portail) ; vide pour une notification de console globale.
-  userId            String?             @map("user_id") @db.Uuid
   clientId          String?             @map("client_id") @db.Uuid
-  subject           String
+  userId            String?             @map("user_id") @db.Uuid
+  event             String              @db.VarChar(80)
+  channel           NotificationChannel
+  recipient         String?             @db.VarChar(255) // e-mail ou numéro ; vide pour PORTAL et CONSOLE
+  subject           String              @db.VarChar(255)
   body              String
-  provider          String?
-  providerMessageId String?             @map("provider_message_id")
-  error             String?
+  status            NotificationStatus  @default(PENDING)
+  provider          String?             @db.VarChar(50)
+  providerMessageId String?             @map("provider_message_id") @db.VarChar(255)
   attempts          Int                 @default(0)
-  createdAt         DateTime            @default(now()) @map("created_at")
-  sentAt            DateTime?           @map("sent_at")
-  readAt            DateTime?           @map("read_at")
+  error             String?
+  payload           Json?
+  sentAt            DateTime?           @map("sent_at") @db.Timestamptz(6)
+  readAt            DateTime?           @map("read_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId, channel, readAt])
   @@index([clientId, createdAt])
@@ -277,202 +426,384 @@ model Notification {
   @@map("notifications")
 }
 
-// ---------------------------------------------------------------------------
-// Offres, caméras, images et vidéos (socle vidéo, PR #4)
-// ---------------------------------------------------------------------------
-
-enum CameraStatus {
-  en_attente
-  active
-  hors_ligne
-  desactivee
-
-  @@map("camera_status")
-}
-
-enum CameraProtocol {
-  ftp
-  ftps
-  sftp
-
-  @@map("camera_protocol")
-}
-
-enum CameraTransferAccountStatus {
-  actif
-  suspendu
-
-  @@map("camera_transfer_account_status")
-}
-
-enum ImageStatus {
-  disponible
-  rejetee
-  supprimee
-
-  @@map("image_status")
-}
-
-enum SubscriptionStatus {
-  actif
-  grace
-  expire
-  suspendu
-  resilie
-
-  @@map("subscription_status")
-}
-
-enum VideoRequestStatus {
-  en_attente
-  en_cours
-  terminee
-  terminee_avec_avertissement
-  echec
-  annulee
-
-  @@map("video_request_status")
-}
-
-model Offer {
-  id                       String         @id @default(uuid()) @db.Uuid
-  code                     String         @unique
-  name                     String
-  maxConcurrentGenerations Int?           @map("max_concurrent_generations")
-  maxVideos                Int?           @map("max_videos")
-  retentionDays            Int            @map("retention_days")
-  createdAt                DateTime       @default(now()) @map("created_at")
-  updatedAt                DateTime       @updatedAt @map("updated_at")
-  subscriptions            Subscription[]
-
-  @@map("offers")
-}
-
-model Subscription {
-  id        String             @id @default(uuid()) @db.Uuid
-  clientId  String             @map("client_id") @db.Uuid
-  offerId   String             @map("offer_id") @db.Uuid
-  status    SubscriptionStatus @default(actif)
-  startedAt DateTime           @map("started_at")
-  endsAt    DateTime?          @map("ends_at")
-  createdAt DateTime           @default(now()) @map("created_at")
-  updatedAt DateTime           @updatedAt @map("updated_at")
-  client    Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  offer     Offer              @relation(fields: [offerId], references: [id], onDelete: Restrict)
-
-  @@index([clientId, status])
-  @@index([offerId])
-  @@map("subscriptions")
-}
+// -----------------------------------------------------------------------------
+// Caméras et réception des images
+// -----------------------------------------------------------------------------
 
 model Camera {
-  id                     String         @id @default(uuid()) @db.Uuid
-  clientId               String         @map("client_id") @db.Uuid
-  name                   String
-  serialNumber           String         @unique @map("serial_number")
-  manufacturer           String?
-  model                  String?
-  location               String?
-  resolution             String?
-  transferProtocol       CameraProtocol @default(ftp) @map("transfer_protocol")
-  status                 CameraStatus   @default(en_attente)
-  captureIntervalSeconds Int            @default(3) @map("capture_interval_seconds")
-  lastReceivedAt         DateTime?      @map("last_received_at")
-  createdAt              DateTime       @default(now()) @map("created_at")
-  updatedAt              DateTime       @updatedAt @map("updated_at")
-  client                 Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  transferAccount        CameraTransferAccount?
-  images                 Image[]
-  videoRequests          VideoRequest[]
-  videos                 Video[]
+  id                     String           @id @default(uuid()) @db.Uuid
+  clientId               String?          @map("client_id") @db.Uuid // vide si désassociée
+  serialNumber           String           @unique @map("serial_number") @db.VarChar(80)
+  name                   String           @db.VarChar(120)
+  location               String?          @db.VarChar(255)
+  manufacturer           Manufacturer
+  model                  String?          @db.VarChar(80)
+  resolutionWidth        Int?             @map("resolution_width")
+  resolutionHeight       Int?             @map("resolution_height")
+  protocol               TransferProtocol @default(SFTP)
+  captureIntervalSeconds Int              @default(3) @map("capture_interval_seconds") // fréquence configurée
+  inactivityThresholdSec Int?             @map("inactivity_threshold_sec") // vide = calculé depuis la fréquence
+  status                 CameraStatus     @default(PENDING)
+  lastImageAt            DateTime?        @map("last_image_at") @db.Timestamptz(6)
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@index([clientId])
-  @@index([status])
+  client              Client?                   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  transferAccount     TransferAccount?
+  statusHistory       CameraStatusHistory[]
+  ownershipTransfers  CameraOwnershipTransfer[]
+  folders             DayFolder[]
+  images              Image[]
+  receptionLogs       ReceptionLog[]
+  videos              TimelapseVideo[]
+  exportRequests      ExportRequest[]
+  evidenceProtections EvidenceProtection[]
+
+  @@index([clientId, status])
+  @@index([status, lastImageAt])
   @@map("cameras")
 }
 
-model CameraTransferAccount {
-  id                  String                      @id @default(uuid()) @db.Uuid
-  cameraId            String                      @unique @map("camera_id") @db.Uuid
-  username            String                      @unique
-  homeDir             String                      @map("home_dir")
-  status              CameraTransferAccountStatus @default(actif)
-  lastPasswordResetAt DateTime?                   @map("last_password_reset_at")
-  createdAt           DateTime                    @default(now()) @map("created_at")
-  updatedAt           DateTime                    @updatedAt @map("updated_at")
-  camera              Camera                      @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+/// Compte de dépôt FTP/FTPS/SFTP d'une caméra (§6.3). Le mot de passe est géré par SFTPGo, jamais stocké ici.
+model TransferAccount {
+  id            String                @id @default(uuid()) @db.Uuid
+  cameraId      String                @unique @map("camera_id") @db.Uuid
+  username      String                @unique @db.VarChar(60) // ex. cam-7f3a9c
+  sftpgoUserId  Int?                  @map("sftpgo_user_id")
+  homeDir       String                @map("home_dir") @db.VarChar(255)
+  status        TransferAccountStatus @default(ACTIVE)
+  passwordSetAt DateTime              @default(now()) @map("password_set_at") @db.Timestamptz(6)
+  lastLoginAt   DateTime?             @map("last_login_at") @db.Timestamptz(6)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  camera Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
 
   @@index([status])
-  @@map("camera_transfer_accounts")
+  @@map("transfer_accounts")
 }
 
-model Image {
-  id         String      @id @default(uuid()) @db.Uuid
-  clientId   String      @map("client_id") @db.Uuid
-  cameraId   String      @map("camera_id") @db.Uuid
-  storageKey String      @unique @map("storage_key")
-  capturedAt DateTime    @map("captured_at")
-  receivedAt DateTime    @map("received_at")
-  format     String
-  width      Int
-  height     Int
-  sizeBytes  Int         @map("size_bytes")
-  status     ImageStatus @default(disponible)
-  createdAt  DateTime    @default(now()) @map("created_at")
-  client     Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  camera     Camera      @relation(fields: [cameraId], references: [id], onDelete: Restrict)
+/// Historique des changements d'état d'une caméra : sert aussi à l'historique des interruptions (§11.4).
+model CameraStatusHistory {
+  id         BigInt        @id @default(autoincrement())
+  cameraId   String        @map("camera_id") @db.Uuid
+  fromStatus CameraStatus? @map("from_status")
+  toStatus   CameraStatus  @map("to_status")
+  reason     String?       @db.VarChar(255)
+  changedAt  DateTime      @default(now()) @map("changed_at") @db.Timestamptz(6)
 
+  camera Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+
+  @@index([cameraId, changedAt])
+  @@map("camera_status_history")
+}
+
+/// Changement de propriétaire d'une caméra (§6.4, PC-9).
+model CameraOwnershipTransfer {
+  id                String   @id @default(uuid()) @db.Uuid
+  cameraId          String   @map("camera_id") @db.Uuid
+  fromClientId      String?  @map("from_client_id") @db.Uuid
+  toClientId        String   @map("to_client_id") @db.Uuid
+  performedById     String   @map("performed_by_id") @db.Uuid
+  transferredAt     DateTime @default(now()) @map("transferred_at") @db.Timestamptz(6)
+  oldImagesDeleteAt DateTime @map("old_images_delete_at") @db.Timestamptz(6) // transfert + 30 jours
+  note              String?
+
+  camera      Camera  @relation(fields: [cameraId], references: [id])
+  fromClient  Client? @relation("TransferFrom", fields: [fromClientId], references: [id])
+  toClient    Client  @relation("TransferTo", fields: [toClientId], references: [id])
+  performedBy User    @relation(fields: [performedById], references: [id])
+
+  @@index([cameraId])
+  @@map("camera_ownership_transfers")
+}
+
+/// Dossier d'une caméra pour une journée de réception (§7.3). Porte la visibilité (§10.4)
+/// et l'étape de conservation (PC-1, PC-7) : la conservation est gérée par journée, pas image par image.
+model DayFolder {
+  id              String           @id @default(uuid()) @db.Uuid
+  clientId        String           @map("client_id") @db.Uuid
+  cameraId        String           @map("camera_id") @db.Uuid
+  day             DateTime         @db.Date // J0 = date de réception, dans le fuseau du client
+  imageCount      Int              @default(0) @map("image_count")
+  totalBytes      BigInt           @default(0) @map("total_bytes")
+  firstImageAt    DateTime?        @map("first_image_at") @db.Timestamptz(6)
+  lastImageAt     DateTime?        @map("last_image_at") @db.Timestamptz(6)
+  visibility      FolderVisibility @default(VISIBLE)
+  retentionStage  RetentionStage   @default(CURRENT) @map("retention_stage")
+  currentUntil    DateTime         @map("current_until") @db.Timestamptz(6) // J7
+  extendedUntil   DateTime?        @map("extended_until") @db.Timestamptz(6) // J37 si Premium
+  retentionEndsAt DateTime         @map("retention_ends_at") @db.Timestamptz(6) // fin de conservation (J97)
+  graceEndsAt     DateTime?        @map("grace_ends_at") @db.Timestamptz(6) // + 30 jours
+  compressedAt    DateTime?        @map("compressed_at") @db.Timestamptz(6)
+  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  client Client  @relation(fields: [clientId], references: [id])
+  camera Camera  @relation(fields: [cameraId], references: [id])
+  images Image[]
+
+  @@unique([cameraId, day])
+  @@index([clientId, day])
+  @@index([retentionStage, retentionEndsAt])
+  @@map("day_folders")
+}
+
+/// Image reçue et acceptée (§7.4). Table à très gros volume :
+/// clé primaire composite (id, received_at) pour permettre le partitionnement par date (migration dédiée à venir).
+model Image {
+  id               BigInt      @default(autoincrement())
+  receivedAt       DateTime    @map("received_at") @db.Timestamptz(6)
+  clientId         String      @map("client_id") @db.Uuid
+  cameraId         String      @map("camera_id") @db.Uuid
+  folderId         String      @map("folder_id") @db.Uuid
+  capturedAt       DateTime?   @map("captured_at") @db.Timestamptz(6) // EXIF si fiable
+  originalFilename String      @map("original_filename") @db.VarChar(255)
+  objectKey        String      @map("object_key") @db.VarChar(400) // chemin dans MinIO
+  thumbnailKey     String?     @map("thumbnail_key") @db.VarChar(400)
+  compressedKey    String?     @map("compressed_key") @db.VarChar(400)
+  format           ImageFormat
+  width            Int
+  height           Int
+  sizeBytes        Int         @map("size_bytes")
+  sha256           String      @db.Char(64) // détection des doublons
+  status           ImageStatus @default(AVAILABLE)
+
+  client Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  camera Camera    @relation(fields: [cameraId], references: [id], onDelete: Restrict)
+  folder DayFolder @relation(fields: [folderId], references: [id])
+
+  @@id([id, receivedAt])
   @@index([clientId, receivedAt])
   @@index([cameraId, receivedAt])
-  @@index([status])
+  @@index([cameraId, capturedAt])
+  @@index([folderId])
+  @@index([cameraId, sha256])
   @@map("images")
 }
 
-model VideoRequest {
-  id                String             @id @default(uuid()) @db.Uuid
-  clientId          String             @map("client_id") @db.Uuid
-  cameraId          String             @map("camera_id") @db.Uuid
-  name              String?
-  periodStart       DateTime           @map("period_start")
-  periodEnd         DateTime           @map("period_end")
-  cadence           Int
-  status            VideoRequestStatus @default(en_attente)
-  progressPercent   Int                @default(0) @map("progress_percent")
-  imageCount        Int                @default(0) @map("image_count")
-  missingImageCount Int                @default(0) @map("missing_image_count")
-  errorCode         String?            @map("error_code")
-  errorMessage      String?            @map("error_message")
-  startedAt         DateTime?          @map("started_at")
-  finishedAt        DateTime?          @map("finished_at")
-  deletedAt         DateTime?          @map("deleted_at")
-  createdAt         DateTime           @default(now()) @map("created_at")
-  updatedAt         DateTime           @updatedAt @map("updated_at")
-  client            Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  camera            Camera             @relation(fields: [cameraId], references: [id], onDelete: Restrict)
-  video             Video?
+/// Journal de réception : chaque fichier déposé, accepté ou rejeté (§7.2, PC-4).
+model ReceptionLog {
+  id               BigInt            @id @default(autoincrement())
+  receivedAt       DateTime          @default(now()) @map("received_at") @db.Timestamptz(6)
+  cameraId         String?           @map("camera_id") @db.Uuid
+  transferUsername String            @map("transfer_username") @db.VarChar(60)
+  filename         String            @db.VarChar(255)
+  sizeBytes        BigInt?           @map("size_bytes")
+  protocol         TransferProtocol?
+  outcome          ReceptionOutcome
+  reason           String?           @db.VarChar(255)
+  quarantineKey    String?           @map("quarantine_key") @db.VarChar(400)
+  imageId          BigInt?           @map("image_id")
+
+  camera Camera? @relation(fields: [cameraId], references: [id])
+
+  @@index([receivedAt])
+  @@index([cameraId, receivedAt])
+  @@index([outcome, receivedAt])
+  @@map("reception_logs")
+}
+
+// -----------------------------------------------------------------------------
+// Offres et abonnements
+// -----------------------------------------------------------------------------
+
+/// Offre commerciale paramétrable (§13.1, PC-2). Rien n'est figé dans le code.
+model Plan {
+  id                     String   @id @default(uuid()) @db.Uuid
+  code                   String   @unique @db.VarChar(30) // STANDARD, PREMIUM, ENTERPRISE…
+  name                   String   @db.VarChar(80)
+  description            String?
+  isActive               Boolean  @default(true) @map("is_active")
+  isCustom               Boolean  @default(false) @map("is_custom") // offre Entreprise sur devis
+  maxCameras             Int?     @map("max_cameras") // vide = illimité
+  minCaptureIntervalSec  Int      @default(3) @map("min_capture_interval_sec") // 3 = 1 image / 3 s ; 1 = 1 image / s
+  maxImageWidth          Int?     @map("max_image_width") // 640, 1280…
+  maxImageHeight         Int?     @map("max_image_height") // 480, 720…
+  retentionDays          Int      @default(7) @map("retention_days")
+  extendedRetentionDays  Int      @default(0) @map("extended_retention_days") // 30 en Premium
+  storageQuotaBytes      BigInt?  @map("storage_quota_bytes") // vide = illimité
+  maxConcurrentVideoJobs Int      @default(1) @map("max_concurrent_video_jobs")
+  maxVideoPeriodHours    Int      @default(24) @map("max_video_period_hours")
+  maxStoredVideos        Int?     @map("max_stored_videos") // vide = illimité
+  maxExportsPerMonth     Int?     @map("max_exports_per_month")
+  supportChannels        String[] @map("support_channels") // EMAIL, PHONE
+  validityDays           Int?     @map("validity_days")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subscriptions Subscription[]
+  changesFrom   SubscriptionChange[] @relation("ChangeFromPlan")
+  changesTo     SubscriptionChange[] @relation("ChangeToPlan")
+
+  @@map("plans")
+}
+
+/// Abonnement d'un client à une offre (§13.2). Un seul abonnement non terminé par client (règle applicative).
+model Subscription {
+  id           String             @id @default(uuid()) @db.Uuid
+  clientId     String             @map("client_id") @db.Uuid
+  planId       String             @map("plan_id") @db.Uuid
+  status       SubscriptionStatus @default(ACTIVE)
+  startsAt     DateTime           @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime?          @map("ends_at") @db.Timestamptz(6)
+  graceEndsAt  DateTime?          @map("grace_ends_at") @db.Timestamptz(6)
+  terminatedAt DateTime?          @map("terminated_at") @db.Timestamptz(6)
+  overrides    Json? // valeurs négociées pour une offre Entreprise
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  client  Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  plan    Plan                 @relation(fields: [planId], references: [id], onDelete: Restrict)
+  changes SubscriptionChange[]
+
+  @@index([clientId, status])
+  @@index([status, endsAt])
+  @@index([planId])
+  @@map("subscriptions")
+}
+
+/// Historique des changements d'offre (§13.3).
+model SubscriptionChange {
+  id             String   @id @default(uuid()) @db.Uuid
+  subscriptionId String   @map("subscription_id") @db.Uuid
+  fromPlanId     String?  @map("from_plan_id") @db.Uuid
+  toPlanId       String   @map("to_plan_id") @db.Uuid
+  changedById    String?  @map("changed_by_id") @db.Uuid
+  effectiveAt    DateTime @map("effective_at") @db.Timestamptz(6)
+  reason         String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  fromPlan     Plan?        @relation("ChangeFromPlan", fields: [fromPlanId], references: [id])
+  toPlan       Plan         @relation("ChangeToPlan", fields: [toPlanId], references: [id])
+  changedBy    User?        @relation(fields: [changedById], references: [id])
+
+  @@index([subscriptionId])
+  @@map("subscription_changes")
+}
+
+// -----------------------------------------------------------------------------
+// Vidéos timelapse
+// -----------------------------------------------------------------------------
+
+/// Demande de timelapse et vidéo produite (§9). Une ligne = une demande.
+model TimelapseVideo {
+  id                String      @id @default(uuid()) @db.Uuid
+  clientId          String      @map("client_id") @db.Uuid
+  cameraId          String      @map("camera_id") @db.Uuid
+  requestedById     String?     @map("requested_by_id") @db.Uuid // vide pour les demandes antérieures à PH-61
+  name              String      @db.VarChar(150)
+  periodStart       DateTime    @map("period_start") @db.Timestamptz(6)
+  periodEnd         DateTime    @map("period_end") @db.Timestamptz(6)
+  fps               Int         @default(15) // 5, 10, 15 ou 25 (PC-3)
+  status            VideoStatus @default(PENDING)
+  progressPercent   Int         @default(0) @map("progress_percent")
+  imageCount        Int?        @map("image_count")
+  missingImageCount Int         @default(0) @map("missing_image_count")
+  warning           String?     @db.VarChar(255) // ex. images manquantes entre 10 h et 11 h
+  errorCode         String?     @map("error_code") @db.VarChar(50)
+  errorMessage      String?     @map("error_message") @db.VarChar(255)
+  attempts          Int         @default(0)
+  objectKey         String?     @map("object_key") @db.VarChar(400)
+  durationSeconds   Int?        @map("duration_seconds")
+  sizeBytes         BigInt?     @map("size_bytes")
+  startedAt         DateTime?   @map("started_at") @db.Timestamptz(6)
+  completedAt       DateTime?   @map("completed_at") @db.Timestamptz(6)
+  deletedAt         DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  client      Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  camera      Camera @relation(fields: [cameraId], references: [id], onDelete: Restrict)
+  requestedBy User?  @relation(fields: [requestedById], references: [id])
 
   @@index([clientId, createdAt])
   @@index([cameraId, periodStart, periodEnd])
   @@index([status])
-  @@map("video_requests")
+  @@map("timelapse_videos")
 }
 
-model Video {
+// -----------------------------------------------------------------------------
+// Conservation, exports et Protection des preuves
+// -----------------------------------------------------------------------------
+
+/// Demande d'export d'archives (§10.6, PC-9).
+model ExportRequest {
   id              String       @id @default(uuid()) @db.Uuid
-  requestId       String       @unique @map("request_id") @db.Uuid
   clientId        String       @map("client_id") @db.Uuid
-  cameraId        String       @map("camera_id") @db.Uuid
-  storageKey      String       @unique @map("storage_key")
-  durationSeconds Int?         @map("duration_seconds")
-  sizeBytes       Int?         @map("size_bytes")
-  createdAt       DateTime     @default(now()) @map("created_at")
-  updatedAt       DateTime     @updatedAt @map("updated_at")
-  deletedAt       DateTime?    @map("deleted_at")
-  request         VideoRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  client          Client       @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  camera          Camera       @relation(fields: [cameraId], references: [id], onDelete: Restrict)
+  cameraId        String?      @map("camera_id") @db.Uuid // vide = toutes les caméras du client
+  requestedById   String?      @map("requested_by_id") @db.Uuid
+  reviewedById    String?      @map("reviewed_by_id") @db.Uuid
+  origin          ExportOrigin @default(CLIENT_REQUEST)
+  periodStart     DateTime     @map("period_start") @db.Timestamptz(6)
+  periodEnd       DateTime     @map("period_end") @db.Timestamptz(6)
+  reason          String?
+  status          ExportStatus @default(REQUESTED)
+  rejectionReason String?      @map("rejection_reason") @db.VarChar(255)
+  objectKey       String?      @map("object_key") @db.VarChar(400) // archive ZIP dans MinIO
+  sizeBytes       BigInt?      @map("size_bytes")
+  reviewedAt      DateTime?    @map("reviewed_at") @db.Timestamptz(6)
+  readyAt         DateTime?    @map("ready_at") @db.Timestamptz(6)
+  downloadUntil   DateTime?    @map("download_until") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  client      Client  @relation(fields: [clientId], references: [id])
+  camera      Camera? @relation(fields: [cameraId], references: [id])
+  requestedBy User?   @relation("ExportRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy  User?   @relation("ExportReviewedBy", fields: [reviewedById], references: [id])
 
   @@index([clientId, createdAt])
-  @@index([cameraId, createdAt])
-  @@map("videos")
+  @@index([status])
+  @@map("export_requests")
+}
+
+/// « Protection des preuves » : service payant qui suspend la suppression d'une période (§12.3, PC-8).
+model EvidenceProtection {
+  id                String         @id @default(uuid()) @db.Uuid
+  clientId          String         @map("client_id") @db.Uuid
+  cameraId          String         @map("camera_id") @db.Uuid
+  requestedById     String?        @map("requested_by_id") @db.Uuid
+  validatedById     String?        @map("validated_by_id") @db.Uuid
+  periodStart       DateTime       @map("period_start") @db.Timestamptz(6)
+  periodEnd         DateTime       @map("period_end") @db.Timestamptz(6)
+  incidentReference String?        @map("incident_reference") @db.VarChar(100)
+  reason            String
+  status            EvidenceStatus @default(REQUESTED)
+  isPaid            Boolean        @default(false) @map("is_paid") // marquage, sans paiement en ligne (Q-05)
+  protectedUntil    DateTime?      @map("protected_until") @db.Timestamptz(6)
+  renewalCount      Int            @default(0) @map("renewal_count")
+  validatedAt       DateTime?      @map("validated_at") @db.Timestamptz(6)
+  liftedAt          DateTime?      @map("lifted_at") @db.Timestamptz(6)
+  liftReason        String?        @map("lift_reason") @db.VarChar(255)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  client      Client @relation(fields: [clientId], references: [id])
+  camera      Camera @relation(fields: [cameraId], references: [id])
+  requestedBy User?  @relation("EvidenceRequestedBy", fields: [requestedById], references: [id])
+  validatedBy User?  @relation("EvidenceValidatedBy", fields: [validatedById], references: [id])
+
+  @@index([cameraId, status])
+  @@index([status, protectedUntil])
+  @@map("evidence_protections")
+}
+
+// -----------------------------------------------------------------------------
+// Paramètres globaux
+// -----------------------------------------------------------------------------
+
+/// Paramètres modifiables par HOMNET sans redéploiement (formats acceptés, taille max, seuils…).
+model Setting {
+  key         String   @id @db.VarChar(80) // ex. upload.allowed_formats
+  value       Json
+  description String?  @db.VarChar(255)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation(fields: [updatedById], references: [id])
+
+  @@map("settings")
 }

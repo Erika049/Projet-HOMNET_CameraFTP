@@ -62,7 +62,7 @@ export class ClientsService {
     if (query.status) where.status = query.status;
     if (query.search) {
       where.OR = [
-        { companyName: { contains: query.search, mode: "insensitive" } },
+        { name: { contains: query.search, mode: "insensitive" } },
         { code: { contains: query.search, mode: "insensitive" } },
         { login: { contains: query.search, mode: "insensitive" } },
         { contactName: { contains: query.search, mode: "insensitive" } },
@@ -100,7 +100,10 @@ export class ClientsService {
         userId: owner.id,
         login: owner.login,
         lastLoginAt: owner.lastLoginAt?.toISOString() ?? null,
-        otpChannel: owner.lastOtpChannel,
+        otpChannel:
+          owner.lastOtpChannel === "WHATSAPP" || owner.lastOtpChannel === "SMS"
+            ? owner.lastOtpChannel
+            : null,
         failedLogins24h,
         passwordChangedAt: owner.passwordChangedAt?.toISOString() ?? null,
         mustChangePassword: owner.mustChangePassword,
@@ -145,18 +148,18 @@ export class ClientsService {
           data: {
             code,
             login,
-            companyName: input.companyName,
+            name: input.companyName,
             contactName: input.contactName || null,
             email: input.email,
             phone: input.phone,
             address: input.address || null,
-            adminComment: input.adminComment || null,
+            notes: input.adminComment || null,
             // Espace logique isolé, nommé d'après le login (§5.2).
             storagePrefix: `clients/${login}/`,
             users: {
               create: {
                 login,
-                displayName: input.contactName || input.companyName,
+                fullName: input.contactName || input.companyName,
                 email: input.email,
                 phone: input.phone,
                 role: "CLIENT",
@@ -176,7 +179,7 @@ export class ClientsService {
             target: {
               type: "client",
               id: client.id,
-              label: `${client.code} · ${client.companyName}`,
+              label: `${client.code} · ${client.name}`,
             },
             clientId: client.id,
             metadata: { login, storagePrefix: client.storagePrefix },
@@ -196,7 +199,7 @@ export class ClientsService {
     const owner = client.users[0] as User;
     const validity = `${ACTIVATION_TTL_HOURS} heures`;
     const payload = {
-      companyName: client.companyName,
+      companyName: client.name,
       contactName: client.contactName,
       login,
       link,
@@ -251,12 +254,12 @@ export class ClientsService {
     if (client.status !== "ACTIVE")
       throw unprocessable("CLIENT_NOT_ACTIVE", "Ce client n'est pas actif.");
     await this.prisma.passwordResetToken.updateMany({
-      where: { userId: owner.id, kind: "ACTIVATION", usedAt: null, revokedAt: null },
+      where: { userId: owner.id, method: "ACTIVATION", usedAt: null, revokedAt: null },
       data: { revokedAt: new Date() },
     });
     const { link, expiresAt } = await this.resets.createActivationLink(owner);
     const payload = {
-      companyName: client.companyName,
+      companyName: client.name,
       contactName: client.contactName,
       login: client.login,
       link,
@@ -285,7 +288,7 @@ export class ClientsService {
       action: "client.updated",
       actor: actorOf(actor),
       meta,
-      target: { type: "client", id, label: client.companyName },
+      target: { type: "client", id, label: client.name },
       clientId: id,
       reason: "Renvoi du lien d'activation",
     });
@@ -305,18 +308,23 @@ export class ClientsService {
     const client = await this.find(id);
     const owner = this.owner(client);
     const changes: Record<string, { from: unknown; to: unknown }> = {};
-    for (const key of [
-      "companyName",
-      "contactName",
-      "email",
-      "phone",
-      "address",
-      "adminComment",
-    ] as const) {
+    // Champ du formulaire → colonne du client.
+    const fields = {
+      companyName: "name",
+      contactName: "contactName",
+      email: "email",
+      phone: "phone",
+      address: "address",
+      adminComment: "notes",
+    } as const;
+    for (const [key, column] of Object.entries(fields) as [
+      keyof typeof fields,
+      (typeof fields)[keyof typeof fields],
+    ][]) {
       const next = input[key];
-      if (next !== undefined && next !== client[key])
+      if (next !== undefined && next !== client[column])
         changes[key] = {
-          from: key === "adminComment" ? "…" : client[key],
+          from: key === "adminComment" ? "…" : client[column],
           to: key === "adminComment" ? "…" : next,
         };
     }
@@ -327,12 +335,12 @@ export class ClientsService {
       await tx.client.update({
         where: { id },
         data: {
-          companyName: input.companyName,
+          name: input.companyName,
           contactName: input.contactName,
           email: input.email,
           phone: input.phone,
           address: input.address,
-          adminComment: input.adminComment,
+          notes: input.adminComment,
         },
       });
       if (owner && (contactFields.length || "contactName" in changes)) {
@@ -341,7 +349,7 @@ export class ClientsService {
           data: {
             email: input.email,
             phone: input.phone,
-            displayName: input.contactName || undefined,
+            fullName: input.contactName || undefined,
           },
         });
       }
@@ -350,7 +358,7 @@ export class ClientsService {
           action: contactFields.length ? "client.contact_changed" : "client.updated",
           actor: actorOf(actor),
           meta,
-          target: { type: "client", id, label: `${client.code} · ${client.companyName}` },
+          target: { type: "client", id, label: `${client.code} · ${client.name}` },
           clientId: id,
           metadata: { fields: Object.keys(changes) },
         },
@@ -390,7 +398,7 @@ export class ClientsService {
     meta: RequestMeta,
   ): Promise<ClientDetail & { warnings: string[] }> {
     const client = await this.find(id);
-    if (client.status === "DISABLED")
+    if (client.status === "DEACTIVATED")
       throw unprocessable("ALREADY_DISABLED", "Ce client est déjà désactivé.");
     if (client.status === "TERMINATED")
       throw unprocessable("CLIENT_TERMINATED", "Ce client est résilié.");
@@ -399,7 +407,7 @@ export class ClientsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.client.update({
         where: { id },
-        data: { status: "DISABLED", disabledAt: new Date(), disabledReason: reason },
+        data: { status: "DEACTIVATED", deactivatedAt: new Date(), deactivationReason: reason },
       });
       await tx.user.updateMany({
         where: { id: { in: userIds } },
@@ -411,7 +419,7 @@ export class ClientsService {
           action: "client.disabled",
           actor: actorOf(actor),
           meta,
-          target: { type: "client", id, label: `${client.code} · ${client.companyName}` },
+          target: { type: "client", id, label: `${client.code} · ${client.name}` },
           clientId: id,
           reason,
           metadata: { sessionsClosed: closed, previousStatus: client.status },
@@ -426,7 +434,7 @@ export class ClientsService {
     await this.notifications.notify({
       event: "account.disabled",
       clientId: id,
-      payload: { companyName: client.companyName },
+      payload: { companyName: client.name },
     });
 
     const warnings = failed.length
@@ -441,20 +449,20 @@ export class ClientsService {
     meta: RequestMeta,
   ): Promise<ClientDetail & { warnings: string[] }> {
     const client = await this.find(id);
-    if (client.status !== "DISABLED")
+    if (client.status !== "DEACTIVATED")
       throw unprocessable("NOT_DISABLED", "Seul un client désactivé peut être réactivé.");
     await this.prisma.$transaction(async (tx) => {
       // L'abonnement n'est pas touché : un abonnement expiré reste expiré (§5.4).
       await tx.client.update({
         where: { id },
-        data: { status: "ACTIVE", disabledAt: null, disabledReason: null },
+        data: { status: "ACTIVE", deactivatedAt: null, deactivationReason: null },
       });
       await this.audit.record(
         {
           action: "client.reactivated",
           actor: actorOf(actor),
           meta,
-          target: { type: "client", id, label: `${client.code} · ${client.companyName}` },
+          target: { type: "client", id, label: `${client.code} · ${client.name}` },
           clientId: id,
         },
         tx,
@@ -465,7 +473,7 @@ export class ClientsService {
     await this.notifications.notify({
       event: "account.reactivated",
       clientId: id,
-      payload: { companyName: client.companyName },
+      payload: { companyName: client.name },
     });
     const warnings = failed.length
       ? [`Réactivation incomplète côté ${failed.join(", ")} : vérifiez les transferts des caméras.`]
@@ -484,7 +492,7 @@ export class ClientsService {
     meta: RequestMeta,
   ): Promise<AdminPasswordResetResult> {
     const client = await this.find(id);
-    if (client.status === "DISABLED" || client.status === "TERMINATED") {
+    if (client.status === "DEACTIVATED" || client.status === "TERMINATED") {
       throw unprocessable(
         "CLIENT_NOT_ACTIVE",
         "Ce client n'est pas actif : réactivez-le avant de réinitialiser son mot de passe.",
@@ -534,7 +542,7 @@ export class ClientsService {
           action: "client.termination_requested",
           actor,
           meta,
-          target: { type: "client", id, label: `${client.code} · ${client.companyName}` },
+          target: { type: "client", id, label: `${client.code} · ${client.name}` },
           clientId: id,
           reason,
           metadata: {
@@ -549,7 +557,7 @@ export class ClientsService {
     await this.notifications.notify({
       event: "termination.requested",
       clientId: id,
-      payload: { companyName: client.companyName, accessEndsOn: formatDate(accessEndsAt) },
+      payload: { companyName: client.name, accessEndsOn: formatDate(accessEndsAt) },
     });
     return this.detail(id);
   }
@@ -582,7 +590,7 @@ export class ClientsService {
           action: "client.termination_cancelled",
           actor,
           meta,
-          target: { type: "client", id, label: `${client.code} · ${client.companyName}` },
+          target: { type: "client", id, label: `${client.code} · ${client.name}` },
           clientId: id,
         },
         tx,
@@ -625,7 +633,7 @@ export class ClientsService {
             target: {
               type: "client",
               id: client.id,
-              label: `${client.code} · ${client.companyName}`,
+              label: `${client.code} · ${client.name}`,
             },
             clientId: client.id,
             metadata: { exportEndsAt: exportEndsAt.toISOString() },
@@ -641,12 +649,12 @@ export class ClientsService {
       await this.notifications.notify({
         event: "termination.access_closed",
         clientId: client.id,
-        payload: { companyName: client.companyName, exportEndsOn: formatDate(exportEndsAt) },
+        payload: { companyName: client.name, exportEndsOn: formatDate(exportEndsAt) },
       });
       await this.notifications.notify({
         event: "grace.started",
         clientId: client.id,
-        payload: { companyName: client.companyName, deletionOn: formatDate(exportEndsAt) },
+        payload: { companyName: client.name, deletionOn: formatDate(exportEndsAt) },
       });
     }
     return due.length;
@@ -655,7 +663,7 @@ export class ClientsService {
   async myAccount(user: AuthUser): Promise<MyAccount> {
     const client = await this.find(user.clientId ?? "");
     return {
-      companyName: client.companyName,
+      companyName: client.name,
       login: client.login,
       status: client.status,
       terminationRequestedAt: client.terminationRequestedAt?.toISOString() ?? null,
@@ -690,7 +698,7 @@ function toSummary(c: Client): ClientSummary {
     id: c.id,
     code: c.code,
     login: c.login,
-    companyName: c.companyName,
+    companyName: c.name,
     contactName: c.contactName,
     email: c.email,
     phone: c.phone,
@@ -703,9 +711,9 @@ function toSummary(c: Client): ClientSummary {
 function detailFields(c: Client) {
   return {
     address: c.address,
-    adminComment: c.adminComment,
-    disabledAt: c.disabledAt?.toISOString() ?? null,
-    disabledReason: c.disabledReason,
+    adminComment: c.notes,
+    disabledAt: c.deactivatedAt?.toISOString() ?? null,
+    disabledReason: c.deactivationReason,
     terminationRequestedAt: c.terminationRequestedAt?.toISOString() ?? null,
     terminationReason: c.terminationReason,
     exportEndsAt: c.exportEndsAt?.toISOString() ?? null,

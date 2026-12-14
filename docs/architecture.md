@@ -71,7 +71,7 @@ Règles associées :
 1. Le client choisit une caméra, une date, une heure de début, une heure de fin et une cadence.
 2. L'API vérifie la propriété de la caméra, les droits du client, la période demandée, les images
    disponibles et l'existence éventuelle d'une vidéo sur la même période.
-3. L'API crée une demande au statut `en_attente` puis place une tâche BullMQ avec l'identifiant
+3. L'API crée une demande au statut `PENDING` puis place une tâche BullMQ avec l'identifiant
    de la demande.
 4. Le worker passe la demande à `en_cours`, récupère les images de la période dans MinIO, les
    ordonne chronologiquement et lance FFmpeg à la cadence choisie.

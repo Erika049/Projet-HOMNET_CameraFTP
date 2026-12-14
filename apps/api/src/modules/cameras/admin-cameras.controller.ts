@@ -14,6 +14,8 @@ import {
   cameraStatusSchema,
   cameraStatusUpdateSchema,
   CAMERA_STATUSES,
+  CAMERA_MANAGED_STATUSES,
+  CAMERA_MANUFACTURERS,
   CAMERA_PROTOCOLS,
   createCameraSchema,
   updateCameraSchema,
@@ -52,16 +54,25 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 
 const createCameraBodySchema = {
   type: "object",
-  required: ["clientId", "name", "serialNumber", "manufacturer", "location", "resolution"],
+  required: [
+    "clientId",
+    "name",
+    "serialNumber",
+    "manufacturer",
+    "location",
+    "resolutionWidth",
+    "resolutionHeight",
+  ],
   properties: {
     clientId: { type: "string", format: "uuid" },
     name: { type: "string", maxLength: 120 },
-    serialNumber: { type: "string", maxLength: 120 },
-    manufacturer: { type: "string", maxLength: 80 },
+    serialNumber: { type: "string", maxLength: 80 },
+    manufacturer: { type: "string", enum: [...CAMERA_MANUFACTURERS] },
     model: { type: "string", maxLength: 80, nullable: true },
     location: { type: "string", maxLength: 160 },
-    resolution: { type: "string", maxLength: 40 },
-    transferProtocol: { type: "string", enum: [...CAMERA_PROTOCOLS], default: "ftp" },
+    resolutionWidth: { type: "integer", minimum: 1, maximum: 10000, example: 1920 },
+    resolutionHeight: { type: "integer", minimum: 1, maximum: 10000, example: 1080 },
+    transferProtocol: { type: "string", enum: [...CAMERA_PROTOCOLS], default: "SFTP" },
     captureIntervalSeconds: { type: "integer", minimum: 1, maximum: 3600, default: 3 },
   },
 };
@@ -70,10 +81,11 @@ const updateCameraBodySchema = {
   type: "object",
   properties: {
     name: { type: "string", maxLength: 120 },
-    manufacturer: { type: "string", maxLength: 80 },
+    manufacturer: { type: "string", enum: [...CAMERA_MANUFACTURERS] },
     model: { type: "string", maxLength: 80, nullable: true },
     location: { type: "string", maxLength: 160 },
-    resolution: { type: "string", maxLength: 40 },
+    resolutionWidth: { type: "integer", minimum: 1, maximum: 10000 },
+    resolutionHeight: { type: "integer", minimum: 1, maximum: 10000 },
     transferProtocol: { type: "string", enum: [...CAMERA_PROTOCOLS] },
     captureIntervalSeconds: { type: "integer", minimum: 1, maximum: 3600 },
   },
@@ -82,7 +94,7 @@ const updateCameraBodySchema = {
 const cameraStatusBodySchema = {
   type: "object",
   required: ["status"],
-  properties: { status: { type: "string", enum: ["active", "hors_ligne", "desactivee"] } },
+  properties: { status: { type: "string", enum: [...CAMERA_MANAGED_STATUSES] } },
 };
 
 @ApiTags("Administration des caméras")

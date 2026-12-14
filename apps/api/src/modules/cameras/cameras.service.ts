@@ -57,11 +57,7 @@ export class CamerasService {
     const cameraId = randomUUID();
     let transferAccount: Awaited<ReturnType<CameraTransferAccountsService["provision"]>>;
     try {
-      transferAccount = await this.transferAccounts.provision(
-        cameraId,
-        "en_attente",
-        client.status,
-      );
+      transferAccount = await this.transferAccounts.provision(cameraId, "PENDING", client.status);
     } catch {
       throw new ServiceUnavailableException({
         code: "CAMERA_TRANSFER_ACCOUNT_PROVISIONING_FAILED",
@@ -79,8 +75,9 @@ export class CamerasService {
           manufacturer: input.manufacturer,
           model: normalizeNullable(input.model),
           location: input.location,
-          resolution: input.resolution,
-          transferProtocol: input.transferProtocol ?? "ftp",
+          resolutionWidth: input.resolutionWidth,
+          resolutionHeight: input.resolutionHeight,
+          protocol: input.transferProtocol ?? "SFTP",
           captureIntervalSeconds: input.captureIntervalSeconds ?? 3,
         },
         transferAccount.record,
@@ -110,8 +107,9 @@ export class CamerasService {
     if (input.manufacturer !== undefined) data.manufacturer = input.manufacturer;
     if (input.model !== undefined) data.model = normalizeNullable(input.model);
     if (input.location !== undefined) data.location = input.location;
-    if (input.resolution !== undefined) data.resolution = input.resolution;
-    if (input.transferProtocol !== undefined) data.transferProtocol = input.transferProtocol;
+    if (input.resolutionWidth !== undefined) data.resolutionWidth = input.resolutionWidth;
+    if (input.resolutionHeight !== undefined) data.resolutionHeight = input.resolutionHeight;
+    if (input.transferProtocol !== undefined) data.protocol = input.transferProtocol;
     if (input.captureIntervalSeconds !== undefined) {
       data.captureIntervalSeconds = input.captureIntervalSeconds;
     }

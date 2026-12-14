@@ -10,34 +10,28 @@ function record(overrides: Partial<VideoRequestWithRelations> = {}): VideoReques
     id: "request-1",
     clientId: "client-1",
     cameraId: "camera-1",
+    requestedById: null,
     name: "Grue – hier",
     periodStart: FROM,
     periodEnd: TO,
-    cadence: 15,
-    status: "terminee",
+    fps: 15,
+    status: "COMPLETED",
     progressPercent: 100,
     imageCount: 13_120,
     missingImageCount: 0,
+    warning: null,
     errorCode: null,
     errorMessage: null,
+    attempts: 1,
+    objectKey: "clients/client-1/videos/request-1.mp4",
+    durationSeconds: 875,
+    sizeBytes: 190_000_000n,
     startedAt: CREATED_AT,
-    finishedAt: CREATED_AT,
+    completedAt: CREATED_AT,
     deletedAt: null,
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
     camera: { name: "Chantier Bonapriso – Grue" },
-    video: {
-      id: "video-1",
-      requestId: "request-1",
-      clientId: "client-1",
-      cameraId: "camera-1",
-      storageKey: "clients/client-1/videos/request-1.mp4",
-      durationSeconds: 875,
-      sizeBytes: 190_000_000,
-      createdAt: CREATED_AT,
-      updatedAt: CREATED_AT,
-      deletedAt: null,
-    },
     ...overrides,
   };
 }
@@ -72,7 +66,7 @@ describe("VideoPresenter", () => {
       from: FROM.toISOString(),
       to: TO.toISOString(),
       cadence: 15,
-      status: "terminee",
+      status: "COMPLETED",
       imageCount: 13_120,
       durationSeconds: 875,
       sizeBytes: 190_000_000,
@@ -86,10 +80,10 @@ describe("VideoPresenter", () => {
     const presenter = createPresenter(storageMock());
 
     const partial = await presenter.present(
-      record({ status: "terminee_avec_avertissement", missingImageCount: 12 }),
+      record({ status: "COMPLETED_WITH_WARNINGS", missingImageCount: 12 }),
     );
     const failed = await presenter.present(
-      record({ status: "echec", errorMessage: "Aucune image n'est disponible." }),
+      record({ status: "FAILED", errorMessage: "Aucune image n'est disponible." }),
     );
 
     expect(partial.warning).toBe("12 images manquantes sur la période.");
@@ -101,13 +95,13 @@ describe("VideoPresenter", () => {
     const presenter = createPresenter(storage);
 
     const item = await presenter.present(
-      record({ video: null, status: "en_cours", progressPercent: 40 }),
+      record({ objectKey: null, status: "PROCESSING", progressPercent: 40 }),
     );
 
     expect(item.videoUrl).toBeNull();
     expect(item.sizeBytes).toBeNull();
     expect(item.warning).toBeNull();
     expect(storage.playbackUrl).not.toHaveBeenCalled();
-    await expect(presenter.downloadLink(record({ video: null }))).resolves.toBeNull();
+    await expect(presenter.downloadLink(record({ objectKey: null }))).resolves.toBeNull();
   });
 });

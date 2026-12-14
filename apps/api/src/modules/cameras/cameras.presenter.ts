@@ -13,24 +13,26 @@ export class CamerasPresenter {
     return {
       id: record.id,
       clientId: record.clientId,
-      clientName: record.client.companyName,
+      clientName: record.client?.name ?? null,
       name: record.name,
       serialNumber: record.serialNumber,
       manufacturer: record.manufacturer,
       model: record.model,
       location: record.location,
-      resolution: record.resolution,
-      transferProtocol: record.transferProtocol,
+      resolutionWidth: record.resolutionWidth,
+      resolutionHeight: record.resolutionHeight,
+      transferProtocol: record.protocol,
       status: record.status,
       captureIntervalSeconds: record.captureIntervalSeconds,
-      lastReceivedAt: record.lastReceivedAt?.toISOString() ?? null,
+      lastReceivedAt: record.lastImageAt?.toISOString() ?? null,
       imagesCount: record._count.images,
       transferAccount: record.transferAccount
         ? {
             username: record.transferAccount.username,
             homeDir: record.transferAccount.homeDir,
             status: record.transferAccount.status,
-            lastPasswordResetAt: record.transferAccount.lastPasswordResetAt?.toISOString() ?? null,
+            passwordSetAt: record.transferAccount.passwordSetAt.toISOString(),
+            lastLoginAt: record.transferAccount.lastLoginAt?.toISOString() ?? null,
             createdAt: record.transferAccount.createdAt.toISOString(),
             updatedAt: record.transferAccount.updatedAt.toISOString(),
           }
@@ -47,7 +49,7 @@ export class CamerasPresenter {
       location: record.location ?? "",
       status: portalStatus(record.status),
       frequencySeconds: record.captureIntervalSeconds,
-      lastImageAt: record.lastReceivedAt?.toISOString() ?? null,
+      lastImageAt: record.lastImageAt?.toISOString() ?? null,
       hasImages: record._count.images > 0,
     };
   }
@@ -55,13 +57,14 @@ export class CamerasPresenter {
 
 function portalStatus(status: CameraStatus): PortalCameraStatus {
   switch (status) {
-    case "active":
+    case "ACTIVE":
       return "active";
-    case "en_attente":
+    case "PENDING":
       return "pending";
-    case "hors_ligne":
+    case "OFFLINE":
       return "offline";
-    case "desactivee":
+    case "SUSPENDED":
+    case "DETACHED":
       return "suspended";
   }
 }

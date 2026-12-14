@@ -22,7 +22,7 @@ const VIDEO: VideoItem = {
   cameraName: "Chantier Bonapriso – Grue",
   ...PERIOD,
   cadence: 15,
-  status: "en_attente",
+  status: "PENDING",
   createdAt: "2026-12-06T08:05:00.000Z",
   imageCount: 120,
   durationSeconds: 8,
@@ -74,7 +74,7 @@ describe("Video (e2e)", () => {
       .compile();
 
     service.preview.mockResolvedValue(PREVIEW);
-    service.create.mockResolvedValue({ id: VIDEO_ID, status: "en_attente" });
+    service.create.mockResolvedValue({ id: VIDEO_ID, status: "PENDING" });
     service.get.mockResolvedValue({ id: VIDEO_ID });
     service.list.mockResolvedValue({ items: [], total: 0 });
     service.remove.mockResolvedValue(undefined);
