@@ -30,3 +30,38 @@ Responsable : Wilfried DJEGUE-TANAWA
 ## Dépendances
 
 Fournisseurs WhatsApp et SMS, SMTP, module `audit`.
+
+## État : livré (NOT-01, NOT-02)
+
+- `NotificationsService.notify({ event, clientId, payload })` : rédige le message de l'événement
+  (`templates.ts`), choisit les canaux, historise chaque envoi et le livre par la file BullMQ
+  `notifications` (3 essais, WhatsApp → SMS en secours).
+- `sendSensitive(...)` : envoi immédiat d'un message contenant un lien secret ; le corps historisé
+  est masqué. `sendOtp(...)` : codes OTP, jamais écrits en base ni dans la file.
+- Contrôle de fréquence : `dedupeKey` + `dedupeWindowSeconds` (ex. une alerte « caméra hors ligne »
+  par caméra toutes les 30 min).
+- Routes : `GET /notifications` (cloche du portail ou de la console), `POST /notifications/:id/read`,
+  `GET /admin/notifications/history` (destinataires masqués).
+
+### Événements à déclencher par les autres modules
+
+| Événement                                       | Module               | Variables attendues                                        |
+| ----------------------------------------------- | -------------------- | ---------------------------------------------------------- |
+| `camera.offline`, `camera.back_online`          | cameras (Erika)      | `cameraName`, `since` ; `dedupeKey: camera:<id>`           |
+| `camera.rate_limited`                           | ingestion (Erika)    | `cameraName`, `limit`                                      |
+| `video.ready`, `video.failed`                   | video (Lionel)       | `videoName`, `cameraName`, `period`, `warning` ou `reason` |
+| `storage.threshold`                             | subscriptions (Yvan) | `companyName`, `used`, `quota`, `percent`                  |
+| `subscription.expiring`, `subscription.expired` | subscriptions (Yvan) | `offer`, `expiresOn` ou `expiredOn`                        |
+| `export.ready`, `evidence.requested`            | retention (Yvan)     | `exportName`, `availableUntil` ou `cameraName`, `period`   |
+
+```ts
+await this.notifications.notify({
+  event: "camera.offline",
+  clientId: camera.clientId,
+  payload: { cameraName: camera.name, since: "2 h 14" },
+  dedupeKey: `camera:${camera.id}`,
+});
+```
+
+Fournisseur Techsoft : l'adaptateur HTTP (`providers/messaging.provider.ts`) est générique. Le
+format exact de leur API (URL, champs, réponse) reste à brancher avec la documentation Techsoft.

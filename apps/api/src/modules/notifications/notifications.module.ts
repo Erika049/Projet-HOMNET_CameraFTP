@@ -1,0 +1,60 @@
+import { Global, Module } from "@nestjs/common";
+import { APP_CONFIG, type AppConfig } from "../../config/app-config";
+import { NotificationsController } from "./notifications.controller";
+import { NotificationsService } from "./notifications.service";
+import { EmailProvider } from "./providers/email.provider";
+import {
+  HttpMessagingProvider,
+  type MessagingProvider,
+  MockMessagingProvider,
+  SMS_PROVIDER,
+  WHATSAPP_PROVIDER,
+} from "./providers/messaging.provider";
+
+function httpProvider(
+  name: string,
+  url?: string,
+  token?: string,
+  sender?: string,
+): MessagingProvider {
+  if (!url || !token || !sender) {
+    throw new Error(`Invalid API configuration: ${name} provider requires URL, token and sender`);
+  }
+  return new HttpMessagingProvider({ name, url, token, sender });
+}
+
+/**
+ * Module global : tout module peut injecter {@link NotificationsService} et déclencher un
+ * événement du §14 avec `notify({ event, clientId, payload })`.
+ */
+@Global()
+@Module({
+  controllers: [NotificationsController],
+  providers: [
+    NotificationsService,
+    EmailProvider,
+    {
+      provide: WHATSAPP_PROVIDER,
+      inject: [APP_CONFIG],
+      useFactory: (c: AppConfig): MessagingProvider =>
+        c.WHATSAPP_PROVIDER === "mock"
+          ? new MockMessagingProvider("WhatsApp", c.MOCK_WHATSAPP_FAIL)
+          : httpProvider(
+              "techsoft-whatsapp",
+              c.WHATSAPP_API_URL,
+              c.WHATSAPP_API_TOKEN,
+              c.WHATSAPP_SENDER,
+            ),
+    },
+    {
+      provide: SMS_PROVIDER,
+      inject: [APP_CONFIG],
+      useFactory: (c: AppConfig): MessagingProvider =>
+        c.SMS_PROVIDER === "mock"
+          ? new MockMessagingProvider("SMS")
+          : httpProvider("techsoft-sms", c.SMS_API_URL, c.SMS_API_TOKEN, c.SMS_SENDER),
+    },
+  ],
+  exports: [NotificationsService],
+})
+export class NotificationsModule {}

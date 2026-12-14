@@ -33,3 +33,27 @@ Responsable : Yvan TCHAKAM
 ## Entités principales
 
 `AuditLog`.
+
+## État : livré (IAM-07, REC-025)
+
+> Répartition v1.1 : IAM-07 est porté par Wilfried (Dév. 2).
+
+- Le trigger `audit_logs_no_update_delete` refuse toute modification ou suppression en base.
+- Chaque entrée reçoit une référence lisible (`AUD-2026-00042`) communiquée dans les écrans.
+- Les métadonnées dont la clé évoque un secret (`password`, `otp`, `code`, `token`, `url`…) sont
+  remplacées par `[redacted]`.
+- Routes : `GET /admin/audit` (filtres utilisateur, action, catégorie, période, client),
+  `GET /admin/audit/actors`, `GET /admin/audit/export.csv` (l'export est lui-même audité).
+
+```ts
+await this.audit.record(
+  {
+    action: "camera.created", // ajouter le libellé dans AUDIT_ACTIONS (packages/shared)
+    actor: actorOf(user),
+    meta, // @ReqMeta() dans le contrôleur
+    target: { type: "camera", id: camera.id, label: `${camera.name} · ${client.companyName}` },
+    clientId: camera.clientId,
+  },
+  tx,
+); // dans la transaction de l'action
+```

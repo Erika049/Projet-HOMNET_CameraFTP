@@ -1,9 +1,33 @@
-import { Module } from "@nestjs/common";
+import { type MiddlewareConsumer, Module, type NestModule } from "@nestjs/common";
+import { APP_FILTER } from "@nestjs/core";
+import { HttpErrorFilter } from "./common/errors";
+import { RedisModule } from "./common/redis/redis.service";
+import { requestIdMiddleware } from "./common/request-meta";
+import { AppConfigModule } from "./config/config.module";
+import { DatabaseModule } from "./database/database.module";
 import { HealthController } from "./health.controller";
+import { AuditModule } from "./modules/audit/audit.module";
+import { ClientsModule } from "./modules/clients/clients.module";
+import { IdentityModule } from "./modules/identity/identity.module";
+import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { VideoModule } from "./modules/video/video.module";
 
 @Module({
-  imports: [VideoModule],
+  imports: [
+    AppConfigModule,
+    DatabaseModule,
+    RedisModule,
+    AuditModule,
+    NotificationsModule,
+    IdentityModule,
+    ClientsModule,
+    VideoModule,
+  ],
   controllers: [HealthController],
+  providers: [{ provide: APP_FILTER, useClass: HttpErrorFilter }],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(requestIdMiddleware).forRoutes("*");
+  }
+}

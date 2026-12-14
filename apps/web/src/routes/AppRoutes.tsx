@@ -14,6 +14,7 @@ import { NewVideoPage } from "../pages/portal/NewVideoPage";
 import { OfferPage } from "../pages/portal/OfferPage";
 import { VideosPage } from "../pages/portal/VideosPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { consoleRoutes } from "./ConsoleRoutes";
 
 function ProtectedLayout() {
   return (
@@ -28,6 +29,7 @@ function ProtectedLayout() {
 export function AppRoutes() {
   return (
     <Routes>
+      {consoleRoutes()}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/otp" element={<OtpPage />} />
       <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
