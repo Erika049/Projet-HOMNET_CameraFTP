@@ -180,7 +180,7 @@ export function NewVideoPage() {
     disabled: !camera.hasImages,
   }));
   const activeGenerations =
-    videos.data?.filter((video) => video.status === "en_attente" || video.status === "en_cours")
+    videos.data?.filter((video) => video.status === "PENDING" || video.status === "PROCESSING")
       .length ?? 0;
   const videosTotal = videos.data?.length ?? 0;
   const maxConcurrent = offer.data?.concurrentGenerations ?? null;

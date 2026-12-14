@@ -135,7 +135,7 @@ describe("VideoService", () => {
 
     const result = await service.create(CLIENT_ID, input);
 
-    expect(result).toEqual({ id: "request-1", status: "en_attente" });
+    expect(result).toEqual({ id: "request-1", status: "PENDING" });
     expect(repository.createRequest).toHaveBeenCalledWith({
       clientId: CLIENT_ID,
       cameraId: CAMERA_ID,
@@ -200,7 +200,7 @@ describe("VideoService", () => {
           from,
           to,
           cadence: 15,
-          status: "terminee",
+          status: "COMPLETED",
         },
       }),
     );
@@ -220,13 +220,13 @@ describe("VideoService", () => {
     repository.listRequests.mockResolvedValue({ items: [], total: 0 });
     const service = createService(repository);
 
-    await service.list(CLIENT_ID, 0, 100, "terminee");
+    await service.list(CLIENT_ID, 0, 100, "COMPLETED");
 
     expect(repository.listRequests).toHaveBeenCalledWith({
       clientId: CLIENT_ID,
       page: 1,
       limit: 50,
-      status: "terminee",
+      status: "COMPLETED",
     });
   });
 

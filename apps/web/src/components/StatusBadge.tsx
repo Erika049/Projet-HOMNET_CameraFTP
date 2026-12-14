@@ -4,7 +4,7 @@ import { formatDate } from "../lib/identity-format";
 
 const COLORS: Record<ClientStatus, string> = {
   ACTIVE: "teal",
-  DISABLED: "gray",
+  DEACTIVATED: "gray",
   TERMINATING: "orange",
   TERMINATED: "red",
 };

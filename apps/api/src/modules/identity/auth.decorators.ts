@@ -1,6 +1,6 @@
 import { createParamDecorator, type ExecutionContext, SetMetadata } from "@nestjs/common";
 import type { Permission } from "@camera-ftp/shared";
-import type { UserRole } from "@prisma/client";
+import type { Role as UserRole } from "@prisma/client";
 import type { Request } from "express";
 import type { AuditActor } from "../audit/audit.service";
 

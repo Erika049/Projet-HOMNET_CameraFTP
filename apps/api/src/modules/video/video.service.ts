@@ -79,7 +79,7 @@ export class VideoService {
       });
     }
 
-    return { id: request.id, status: "en_attente" };
+    return { id: request.id, status: "PENDING" };
   }
 
   async list(clientId: string, page = 1, limit = 20, status?: VideoStatus) {

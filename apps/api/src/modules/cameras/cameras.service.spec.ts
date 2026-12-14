@@ -16,20 +16,22 @@ const ITEM: CameraItem = {
   clientName: "Client dÃ©mo",
   name: "EntrÃ©e",
   serialNumber: "DEMO-CAM-03",
-  manufacturer: "Hikvision",
+  manufacturer: "HIKVISION",
   model: null,
   location: "Portail",
-  resolution: "4 MP",
-  transferProtocol: "ftp",
-  status: "en_attente",
+  resolutionWidth: 2560,
+  resolutionHeight: 1440,
+  transferProtocol: "SFTP",
+  status: "PENDING",
   captureIntervalSeconds: 3,
   lastReceivedAt: null,
   imagesCount: 0,
   transferAccount: {
     username: "cam-0123456789abcdef01234567",
     homeDir: `/srv/sftpgo/data/cameras/${CAMERA_ID}`,
-    status: "actif",
-    lastPasswordResetAt: null,
+    status: "ACTIVE",
+    passwordSetAt: "2026-12-14T08:00:00.000Z",
+    lastLoginAt: null,
     createdAt: "2026-12-14T08:00:00.000Z",
     updatedAt: "2026-12-14T08:00:00.000Z",
   },
@@ -81,14 +83,14 @@ describe("CamerasService", () => {
     presenter.present.mockReturnValue(ITEM);
     repository.findClient.mockResolvedValue({
       id: CLIENT_ID,
-      companyName: "Client dÃ©mo",
+      name: "Client dÃ©mo",
       status: "ACTIVE",
     });
     transferAccounts.provision.mockResolvedValue({
       record: {
         username: transferAccount.username,
         homeDir: transferAccount.homeDir,
-        status: "actif",
+        status: "ACTIVE",
       },
       credentials: transferAccount,
     });
@@ -97,7 +99,7 @@ describe("CamerasService", () => {
   it("crÃ©e une camÃ©ra en normalisant le numÃ©ro de sÃ©rie et les valeurs par dÃ©faut", async () => {
     repository.findClient.mockResolvedValue({
       id: CLIENT_ID,
-      companyName: "Client démo",
+      name: "Client démo",
       status: "ACTIVE",
     });
     repository.create.mockResolvedValue(RECORD);
@@ -106,16 +108,17 @@ describe("CamerasService", () => {
       clientId: CLIENT_ID,
       name: "EntrÃ©e",
       serialNumber: " demo-cam-03 ",
-      manufacturer: "Hikvision",
+      manufacturer: "HIKVISION",
       location: "Portail",
-      resolution: "4 MP",
+      resolutionWidth: 2560,
+      resolutionHeight: 1440,
     });
 
     expect(repository.create).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
         serialNumber: "DEMO-CAM-03",
-        transferProtocol: "ftp",
+        protocol: "SFTP",
         captureIntervalSeconds: 3,
       }),
       expect.objectContaining({ username: transferAccount.username }),
@@ -131,9 +134,10 @@ describe("CamerasService", () => {
         clientId: CLIENT_ID,
         name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",
-        manufacturer: "Hikvision",
+        manufacturer: "HIKVISION",
         location: "Portail",
-        resolution: "4 MP",
+        resolutionWidth: 2560,
+        resolutionHeight: 1440,
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
@@ -141,7 +145,7 @@ describe("CamerasService", () => {
   it("signale un numÃ©ro de sÃ©rie dÃ©jÃ  utilisÃ©", async () => {
     repository.findClient.mockResolvedValue({
       id: CLIENT_ID,
-      companyName: "Client démo",
+      name: "Client démo",
       status: "ACTIVE",
     });
     repository.create.mockRejectedValue(duplicateSerial());
@@ -151,9 +155,10 @@ describe("CamerasService", () => {
         clientId: CLIENT_ID,
         name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",
-        manufacturer: "Hikvision",
+        manufacturer: "HIKVISION",
         location: "Portail",
-        resolution: "4 MP",
+        resolutionWidth: 2560,
+        resolutionHeight: 1440,
       }),
     ).rejects.toMatchObject({ response: { code: "CAMERA_SERIAL_CONFLICT" } });
   });
@@ -188,7 +193,7 @@ describe("CamerasService", () => {
   it("traduit un conflit sans cible connue", async () => {
     repository.findClient.mockResolvedValue({
       id: CLIENT_ID,
-      companyName: "Client démo",
+      name: "Client démo",
       status: "ACTIVE",
     });
     repository.create.mockRejectedValue(
@@ -204,9 +209,10 @@ describe("CamerasService", () => {
         clientId: CLIENT_ID,
         name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",
-        manufacturer: "Hikvision",
+        manufacturer: "HIKVISION",
         location: "Portail",
-        resolution: "4 MP",
+        resolutionWidth: 2560,
+        resolutionHeight: 1440,
       }),
     ).rejects.toBeInstanceOf(ConflictException);
   });

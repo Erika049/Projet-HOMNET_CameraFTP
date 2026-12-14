@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { ClientStatus, UserRole, UserStatus } from "@prisma/client";
+import type { ClientStatus, Role as UserRole, UserStatus } from "@prisma/client";
 import { RedisService } from "../../common/redis/redis.service";
 import { PrismaService } from "../../database/prisma.service";
 
@@ -41,7 +41,7 @@ export class SessionStateService {
     const state: UserState = {
       id: user.id,
       login: user.login,
-      displayName: user.displayName,
+      displayName: user.fullName,
       role: user.role,
       status: user.status,
       clientId: user.clientId,

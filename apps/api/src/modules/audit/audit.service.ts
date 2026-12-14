@@ -8,7 +8,7 @@ import {
   type KnownAuditAction,
   type Paginated,
 } from "@camera-ftp/shared";
-import { Prisma, type UserRole } from "@prisma/client";
+import { Prisma, type Role as UserRole } from "@prisma/client";
 import type { RequestMeta } from "../../common/request-meta";
 import { PrismaService } from "../../database/prisma.service";
 
@@ -62,19 +62,19 @@ export class AuditService {
         reference,
         action: input.action,
         category,
-        result: input.result ?? "SUCCESS",
+        success: (input.result ?? "SUCCESS") === "SUCCESS",
         actorUserId: input.actor.userId,
         actorRole: input.actor.role,
-        actorLabel: input.actor.label,
-        targetType: input.target?.type ?? null,
-        targetId: input.target?.id ?? null,
-        targetLabel: input.target?.label ?? null,
+        actorLabel: input.actor.label.slice(0, 150),
+        entityType: input.target?.type ?? null,
+        entityId: input.target?.id ?? null,
+        entityLabel: input.target?.label?.slice(0, 255) ?? null,
         clientId: input.clientId ?? null,
         reason: input.reason ?? null,
-        ip: input.meta.ip,
+        ipAddress: input.meta.ip,
         userAgent: input.meta.userAgent,
         requestId: input.meta.requestId,
-        metadata: metadata as Prisma.InputJsonValue | undefined,
+        details: metadata as Prisma.InputJsonValue | undefined,
       },
     });
     return reference;
@@ -145,11 +145,11 @@ export class AuditService {
         r.action,
         auditActionLabel(r.action),
         r.category,
-        r.result,
-        r.targetLabel ?? r.targetId ?? "",
+        resultOf(r),
+        r.entityLabel ?? r.entityId ?? "",
         r.clientId ?? "",
         r.reason ?? "",
-        r.ip ?? "",
+        r.ipAddress ?? "",
         r.requestId ?? "",
       ]
         .map(csvCell)
@@ -177,13 +177,13 @@ export class AuditService {
     if (query.actorUserId) where.actorUserId = query.actorUserId;
     if (query.action) where.action = { startsWith: query.action };
     if (query.category) where.category = query.category;
-    if (query.result) where.result = query.result;
+    if (query.result) where.success = query.result === "SUCCESS";
     if (query.from || query.to)
       where.occurredAt = { gte: query.from as Date | undefined, lte: query.to as Date | undefined };
     if (query.search) {
       where.OR = [
         { actorLabel: { contains: query.search, mode: "insensitive" } },
-        { targetLabel: { contains: query.search, mode: "insensitive" } },
+        { entityLabel: { contains: query.search, mode: "insensitive" } },
         { reference: { contains: query.search, mode: "insensitive" } },
       ];
     }
@@ -193,7 +193,7 @@ export class AuditService {
 
 function toEntry(r: Prisma.AuditLogGetPayload<object>): AuditLogEntry {
   return {
-    id: r.id,
+    id: r.id.toString(),
     reference: r.reference,
     occurredAt: r.occurredAt.toISOString(),
     actorUserId: r.actorUserId,
@@ -202,14 +202,18 @@ function toEntry(r: Prisma.AuditLogGetPayload<object>): AuditLogEntry {
     action: r.action,
     actionLabel: auditActionLabel(r.action),
     category: r.category,
-    result: r.result,
-    targetType: r.targetType,
-    targetId: r.targetId,
-    targetLabel: r.targetLabel,
+    result: resultOf(r),
+    targetType: r.entityType,
+    targetId: r.entityId,
+    targetLabel: r.entityLabel,
     clientId: r.clientId,
     reason: r.reason,
-    ip: r.ip,
+    ip: r.ipAddress,
   };
+}
+
+function resultOf(r: { success: boolean }): "SUCCESS" | "FAILURE" {
+  return r.success ? "SUCCESS" : "FAILURE";
 }
 
 function sanitizeMetadata(input: Record<string, unknown>): Record<string, unknown> {

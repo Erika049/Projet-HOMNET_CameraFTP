@@ -83,7 +83,7 @@ describe("Authentification (e2e)", () => {
     const log = await ctx.prisma.auditLog.findFirst({
       where: { actorUserId: user.id, action: "auth.login.failed" },
     });
-    expect(log).toMatchObject({ result: "FAILURE", reason: "Mot de passe incorrect" });
+    expect(log).toMatchObject({ success: false, reason: "Mot de passe incorrect" });
   });
 
   it("PC-6 : 5 tentatives maximum, puis le code est invalidé", async () => {
@@ -160,7 +160,11 @@ describe("Authentification (e2e)", () => {
       true,
     );
     const audit = await ctx.prisma.auditLog.findMany({ where: { actorUserId: user.id } });
-    expect(JSON.stringify(audit)).not.toContain(code);
+    // Les identifiants du journal sont des BIGINT : JSON.stringify ne sait pas les sérialiser seul.
+    const serialized = JSON.stringify(audit, (_key, value: unknown) =>
+      typeof value === "bigint" ? value.toString() : value,
+    );
+    expect(serialized).not.toContain(code);
   });
 
   it("rotation du jeton de rafraîchissement et détection de réutilisation", async () => {
@@ -186,7 +190,7 @@ describe("Authentification (e2e)", () => {
       .expect(401);
     await agent.post("/api/v1/auth/refresh").expect(401);
     const log = await ctx.prisma.auditLog.findFirst({
-      where: { action: "auth.refresh.reuse_detected", targetId: user.id },
+      where: { action: "auth.refresh.reuse_detected", entityId: user.id },
     });
     expect(log).not.toBeNull();
   });

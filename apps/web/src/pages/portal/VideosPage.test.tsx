@@ -34,7 +34,7 @@ describe("VideosPage", () => {
       ...template,
       id: `video-${Date.now()}`,
       name: "Génération simulée",
-      status: "en_attente",
+      status: "PENDING",
       createdAt: new Date().toISOString(),
       progressPercent: 0,
       sizeBytes: null,

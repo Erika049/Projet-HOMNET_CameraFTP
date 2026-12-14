@@ -9,15 +9,15 @@
  * En développement, les codes OTP s'affichent dans la console de l'API.
  * Les offres, caméras et images de démonstration sont ajoutées par leurs modules respectifs.
  */
-import { PrismaClient, type UserRole } from "@prisma/client";
+import { PrismaClient, type Role } from "@prisma/client";
 import argon2 from "argon2";
 
 const prisma = new PrismaClient();
 
 async function upsertStaff(
   login: string,
-  displayName: string,
-  role: UserRole,
+  fullName: string,
+  role: Role,
   password: string,
   phone: string,
 ): Promise<void> {
@@ -27,7 +27,7 @@ async function upsertStaff(
     update: {},
     create: {
       login,
-      displayName,
+      fullName,
       role,
       passwordHash,
       phone,
@@ -48,7 +48,7 @@ async function main(): Promise<void> {
       data: {
         code: `CLI-${String(seq[0]?.n ?? 1).padStart(4, "0")}`,
         login: "client-demo",
-        companyName: "Client Démo SARL",
+        name: "Client Démo SARL",
         contactName: "Contact Démo",
         email: "client-demo@example.cm",
         phone: "+237600000010",
@@ -57,7 +57,7 @@ async function main(): Promise<void> {
         users: {
           create: {
             login: "client-demo",
-            displayName: "Contact Démo",
+            fullName: "Contact Démo",
             role: "CLIENT",
             email: "client-demo@example.cm",
             phone: "+237600000010",

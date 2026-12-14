@@ -15,13 +15,11 @@ import { MinioStorageService } from "../src/storage/minio-storage.service";
 
 const CLIENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CLIENT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const OFFER_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const PLAN_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const CAMERA_A = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const CAMERA_B = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const REQUEST_A = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const REQUEST_B = "99999999-9999-4999-8999-999999999999";
-const VIDEO_A = "11111111-2222-4333-8444-555555555555";
-const VIDEO_B = "66666666-7777-4888-8999-000000000000";
 const FROM = new Date("2026-12-07T08:00:00.000Z");
 const TO = new Date("2026-12-07T09:00:00.000Z");
 
@@ -42,13 +40,13 @@ describe("Video intégration base réelle (e2e)", () => {
     prisma = new PrismaClient();
     await cleanup(prisma);
 
-    await prisma.offer.create({
+    await prisma.plan.create({
       data: {
-        id: OFFER_ID,
+        id: PLAN_ID,
         code: "E2E-DB",
         name: "Offre intégration",
-        maxConcurrentGenerations: 2,
-        maxVideos: 100,
+        maxConcurrentVideoJobs: 2,
+        maxStoredVideos: 100,
         retentionDays: 30,
       },
     });
@@ -56,7 +54,7 @@ describe("Video intégration base réelle (e2e)", () => {
       data: [
         {
           id: CLIENT_A,
-          companyName: "Client A",
+          name: "Client A",
           code: "CLI-9001",
           login: "client-a",
           email: "a@example.cm",
@@ -65,7 +63,7 @@ describe("Video intégration base réelle (e2e)", () => {
         },
         {
           id: CLIENT_B,
-          companyName: "Client B",
+          name: "Client B",
           code: "CLI-9002",
           login: "client-b",
           email: "b@example.cm",
@@ -76,8 +74,8 @@ describe("Video intégration base réelle (e2e)", () => {
     });
     await prisma.subscription.createMany({
       data: [
-        { clientId: CLIENT_A, offerId: OFFER_ID, status: "actif", startedAt: FROM },
-        { clientId: CLIENT_B, offerId: OFFER_ID, status: "actif", startedAt: FROM },
+        { clientId: CLIENT_A, planId: PLAN_ID, status: "ACTIVE", startsAt: FROM },
+        { clientId: CLIENT_B, planId: PLAN_ID, status: "ACTIVE", startsAt: FROM },
       ],
     });
     await prisma.camera.createMany({
@@ -87,7 +85,8 @@ describe("Video intégration base réelle (e2e)", () => {
           clientId: CLIENT_A,
           name: "Caméra A",
           serialNumber: "E2E-DB-A",
-          status: "active",
+          manufacturer: "HIKVISION",
+          status: "ACTIVE",
           captureIntervalSeconds: 3,
         },
         {
@@ -95,12 +94,13 @@ describe("Video intégration base réelle (e2e)", () => {
           clientId: CLIENT_B,
           name: "Caméra B",
           serialNumber: "E2E-DB-B",
-          status: "active",
+          manufacturer: "HIKVISION",
+          status: "ACTIVE",
           captureIntervalSeconds: 3,
         },
       ],
     });
-    await prisma.videoRequest.createMany({
+    await prisma.timelapseVideo.createMany({
       data: [
         {
           id: REQUEST_A,
@@ -109,11 +109,14 @@ describe("Video intégration base réelle (e2e)", () => {
           name: "Vidéo A",
           periodStart: FROM,
           periodEnd: TO,
-          cadence: 15,
-          status: "terminee",
+          fps: 15,
+          status: "COMPLETED",
           progressPercent: 100,
           imageCount: 900,
-          finishedAt: TO,
+          objectKey: "clients/a/videos/a.mp4",
+          durationSeconds: 60,
+          sizeBytes: 1_000n,
+          completedAt: TO,
         },
         {
           id: REQUEST_B,
@@ -122,33 +125,14 @@ describe("Video intégration base réelle (e2e)", () => {
           name: "Vidéo B",
           periodStart: FROM,
           periodEnd: TO,
-          cadence: 15,
-          status: "terminee",
+          fps: 15,
+          status: "COMPLETED",
           progressPercent: 100,
           imageCount: 900,
-          finishedAt: TO,
-        },
-      ],
-    });
-    await prisma.video.createMany({
-      data: [
-        {
-          id: VIDEO_A,
-          requestId: REQUEST_A,
-          clientId: CLIENT_A,
-          cameraId: CAMERA_A,
-          storageKey: "clients/a/videos/a.mp4",
+          objectKey: "clients/b/videos/b.mp4",
           durationSeconds: 60,
-          sizeBytes: 1_000,
-        },
-        {
-          id: VIDEO_B,
-          requestId: REQUEST_B,
-          clientId: CLIENT_B,
-          cameraId: CAMERA_B,
-          storageKey: "clients/b/videos/b.mp4",
-          durationSeconds: 60,
-          sizeBytes: 2_000,
+          sizeBytes: 2_000n,
+          completedAt: TO,
         },
       ],
     });
@@ -210,9 +194,9 @@ describe("Video intégration base réelle (e2e)", () => {
   it("refuse la suppression d'une vidéo d'un autre client sans la modifier", async () => {
     await request(app!.getHttpServer()).delete(`/api/v1/portal/videos/${REQUEST_B}`).expect(404);
 
-    const requestB = await prisma.videoRequest.findUnique({ where: { id: REQUEST_B } });
+    const requestB = await prisma.timelapseVideo.findUnique({ where: { id: REQUEST_B } });
     expect(requestB?.deletedAt).toBeNull();
-    expect(requestB?.status).toBe("terminee");
+    expect(requestB?.status).toBe("COMPLETED");
   });
 
   it("refuse une création sur la caméra d'un autre client", async () => {
@@ -244,11 +228,11 @@ describe("Video intégration base réelle (e2e)", () => {
 
 async function cleanup(prisma: PrismaClient): Promise<void> {
   const clientIds = [CLIENT_A, CLIENT_B];
-  await prisma.video.deleteMany({ where: { clientId: { in: clientIds } } });
-  await prisma.videoRequest.deleteMany({ where: { clientId: { in: clientIds } } });
+  await prisma.timelapseVideo.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.image.deleteMany({ where: { clientId: { in: clientIds } } });
+  await prisma.dayFolder.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.camera.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.subscription.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
-  await prisma.offer.deleteMany({ where: { id: OFFER_ID } });
+  await prisma.plan.deleteMany({ where: { id: PLAN_ID } });
 }

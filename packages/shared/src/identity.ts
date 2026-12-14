@@ -209,23 +209,23 @@ export const passwordChangeSchema = z.object({
 // Clients (IAM-02, IAM-03, IAM-06, ABO-04)
 // ---------------------------------------------------------------------------
 
-export const CLIENT_STATUSES = ["ACTIVE", "DISABLED", "TERMINATING", "TERMINATED"] as const;
+export const CLIENT_STATUSES = ["ACTIVE", "DEACTIVATED", "TERMINATING", "TERMINATED"] as const;
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
 
 export const CLIENT_STATUS_LABELS: Record<ClientStatus, string> = {
   ACTIVE: "Actif",
-  DISABLED: "Désactivé",
+  DEACTIVATED: "Désactivé",
   TERMINATING: "Résiliation",
   TERMINATED: "Résilié",
 };
 
 export const clientCreateSchema = z.object({
-  companyName: z.string().trim().min(2, "Raison sociale requise.").max(160),
+  companyName: z.string().trim().min(2, "Raison sociale requise.").max(150),
   contactName: z.string().trim().max(120).optional(),
   email: emailSchema,
   phone: phoneSchema,
   login: loginSchema,
-  address: z.string().trim().max(300).optional(),
+  address: z.string().trim().max(255).optional(),
   adminComment: z.string().trim().max(1000).optional(),
 });
 export type ClientCreateInput = z.input<typeof clientCreateSchema>;

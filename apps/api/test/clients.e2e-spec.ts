@@ -189,7 +189,11 @@ describe("Clients et comptes (e2e)", () => {
       .post(`/api/v1/admin/clients/${client.id}/disable`)
       .send({ reason: "Impayé" })
       .expect(200);
-    expect(res.body).toMatchObject({ status: "DISABLED", disabledReason: "Impayé", warnings: [] });
+    expect(res.body).toMatchObject({
+      status: "DEACTIVATED",
+      disabledReason: "Impayé",
+      warnings: [],
+    });
     expect(hookCalls).toContain(`disabled:${client.id}`);
 
     // Jeton d'accès encore valide en durée, mais refusé : l'accès est retiré tout de suite.
@@ -359,7 +363,7 @@ describe("Clients et comptes (e2e)", () => {
       .expect(200);
     await agent.get("/api/v1/account").expect(200);
     const stored = await ctx.prisma.passwordResetToken.count({
-      where: { user: { login: client.login }, kind: "ADMIN_LINK" },
+      where: { user: { login: client.login }, method: "ADMIN_LINK" },
     });
     expect(stored).toBe(0);
   });

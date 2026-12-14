@@ -14,8 +14,9 @@ const CAMERA_ID = "6f1c2a10-0f4a-4d1e-8b37-1a2b3c4d5e02";
 const ACCOUNT = {
   username: "cam-0123456789abcdef01234567",
   homeDir: `/srv/sftpgo/data/cameras/${CAMERA_ID}`,
-  status: "actif" as const,
-  lastPasswordResetAt: null,
+  status: "ACTIVE" as const,
+  passwordSetAt: new Date("2026-12-14T08:00:00.000Z"),
+  lastLoginAt: null,
   createdAt: new Date("2026-12-14T08:00:00.000Z"),
   updatedAt: new Date("2026-12-14T08:00:00.000Z"),
 };
@@ -30,7 +31,7 @@ const RECORD = {
   id: CAMERA_ID,
   client: {
     id: "b4f2c1d8-2f1a-4f6c-9d3e-7a1b2c3d4e5f",
-    companyName: "Client démo",
+    name: "Client démo",
     status: "ACTIVE",
   },
   transferAccount: ACCOUNT,
@@ -74,13 +75,13 @@ describe("CameraTransferAccountsService", () => {
   });
 
   it("provisionne un compte actif pour une caméra d'un client actif", async () => {
-    const result = await service.provision(CAMERA_ID, "en_attente", "ACTIVE");
+    const result = await service.provision(CAMERA_ID, "PENDING", "ACTIVE");
 
     expect(result.credentials.homeDir).toBe(`/srv/sftpgo/data/cameras/${CAMERA_ID}`);
     expect(result.record).toEqual({
       username: result.credentials.username,
       homeDir: result.credentials.homeDir,
-      status: "actif",
+      status: "ACTIVE",
     });
     expect(gateway.createCameraUser).toHaveBeenCalledWith({
       ...result.credentials,
@@ -89,30 +90,30 @@ describe("CameraTransferAccountsService", () => {
   });
 
   it("provisionne un compte suspendu si le client est suspendu", async () => {
-    const result = await service.provision(CAMERA_ID, "en_attente", "DISABLED");
+    const result = await service.provision(CAMERA_ID, "PENDING", "DEACTIVATED");
 
-    expect(result.record.status).toBe("suspendu");
+    expect(result.record.status).toBe("BLOCKED");
     expect(gateway.createCameraUser).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: false }),
     );
   });
 
   it("désactive le compte quand la caméra est désactivée", async () => {
-    const status = await service.synchronize(RECORD, "desactivee");
+    const status = await service.synchronize(RECORD, "SUSPENDED");
 
-    expect(status).toBe("suspendu");
+    expect(status).toBe("BLOCKED");
     expect(gateway.setUserEnabled).toHaveBeenCalledWith(ACCOUNT.username, false);
   });
 
   it("réactive le compte quand le client et la caméra sont actifs", async () => {
-    const status = await service.synchronize(RECORD, "active");
+    const status = await service.synchronize(RECORD, "ACTIVE");
 
-    expect(status).toBe("actif");
+    expect(status).toBe("ACTIVE");
     expect(gateway.setUserEnabled).toHaveBeenCalledWith(ACCOUNT.username, true);
   });
 
   it("ignore une caméra sans compte de transfert", async () => {
-    const status = await service.synchronize({ ...RECORD, transferAccount: null }, "desactivee");
+    const status = await service.synchronize({ ...RECORD, transferAccount: null }, "SUSPENDED");
 
     expect(status).toBeUndefined();
     expect(gateway.setUserEnabled).not.toHaveBeenCalled();
@@ -120,8 +121,8 @@ describe("CameraTransferAccountsService", () => {
 
   it("synchronise tous les comptes d'un client selon chaque caméra", async () => {
     repository.findTransferAccountsByClient.mockResolvedValue([
-      { cameraId: "camera-active", username: "cam-active", cameraStatus: "active" },
-      { cameraId: "camera-disabled", username: "cam-disabled", cameraStatus: "desactivee" },
+      { cameraId: "camera-active", username: "cam-active", cameraStatus: "ACTIVE" },
+      { cameraId: "camera-disabled", username: "cam-disabled", cameraStatus: "SUSPENDED" },
     ]);
 
     await service.synchronizeClient("b4f2c1d8-2f1a-4f6c-9d3e-7a1b2c3d4e5f", "ACTIVE");
@@ -131,12 +132,12 @@ describe("CameraTransferAccountsService", () => {
     expect(repository.updateTransferAccountStatus).toHaveBeenNthCalledWith(
       1,
       "camera-active",
-      "actif",
+      "ACTIVE",
     );
     expect(repository.updateTransferAccountStatus).toHaveBeenNthCalledWith(
       2,
       "camera-disabled",
-      "suspendu",
+      "BLOCKED",
     );
   });
 
@@ -151,10 +152,12 @@ describe("CameraTransferAccountsService", () => {
   });
 
   it("calcule l'activation à partir du client et de la caméra", () => {
-    expect(isTransferAccountEnabled("en_attente", "ACTIVE")).toBe(true);
-    expect(isTransferAccountEnabled("active", "ACTIVE")).toBe(true);
-    expect(isTransferAccountEnabled("hors_ligne", "ACTIVE")).toBe(true);
-    expect(isTransferAccountEnabled("desactivee", "ACTIVE")).toBe(false);
-    expect(isTransferAccountEnabled("active", "DISABLED")).toBe(false);
+    expect(isTransferAccountEnabled("PENDING", "ACTIVE")).toBe(true);
+    expect(isTransferAccountEnabled("ACTIVE", "ACTIVE")).toBe(true);
+    expect(isTransferAccountEnabled("OFFLINE", "ACTIVE")).toBe(true);
+    expect(isTransferAccountEnabled("SUSPENDED", "ACTIVE")).toBe(false);
+    expect(isTransferAccountEnabled("DETACHED", "ACTIVE")).toBe(false);
+    expect(isTransferAccountEnabled("ACTIVE", null)).toBe(false);
+    expect(isTransferAccountEnabled("ACTIVE", "DEACTIVATED")).toBe(false);
   });
 });

@@ -5,21 +5,21 @@ export type VideoCadence = (typeof VIDEO_CADENCES)[number];
 export const DEFAULT_VIDEO_CADENCE: VideoCadence = 15;
 
 export const VIDEO_STATUSES = [
-  "en_attente",
-  "en_cours",
-  "terminee",
-  "terminee_avec_avertissement",
-  "echec",
-  "annulee",
+  "PENDING",
+  "PROCESSING",
+  "COMPLETED",
+  "COMPLETED_WITH_WARNINGS",
+  "FAILED",
+  "CANCELLED",
 ] as const;
 export type VideoStatus = (typeof VIDEO_STATUSES)[number];
 
-export const ACTIVE_VIDEO_STATUSES: readonly VideoStatus[] = ["en_attente", "en_cours"];
+export const ACTIVE_VIDEO_STATUSES: readonly VideoStatus[] = ["PENDING", "PROCESSING"];
 export const FINAL_VIDEO_STATUSES: readonly VideoStatus[] = [
-  "terminee",
-  "terminee_avec_avertissement",
-  "echec",
-  "annulee",
+  "COMPLETED",
+  "COMPLETED_WITH_WARNINGS",
+  "FAILED",
+  "CANCELLED",
 ];
 
 export const MAX_VIDEO_PERIOD_MS = 86_400_000;

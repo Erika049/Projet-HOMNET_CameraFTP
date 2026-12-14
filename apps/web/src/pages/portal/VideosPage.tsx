@@ -46,24 +46,24 @@ type VideoFilter = "all" | VideoStatus;
 
 const STATUS_OPTIONS: { value: VideoFilter; label: string }[] = [
   { value: "all", label: "Tous les statuts" },
-  { value: "en_attente", label: "En attente" },
-  { value: "en_cours", label: "En cours" },
-  { value: "terminee", label: "Terminée" },
-  { value: "terminee_avec_avertissement", label: "Terminée avec avertissement" },
-  { value: "echec", label: "Échec" },
-  { value: "annulee", label: "Annulée" },
+  { value: "PENDING", label: "En attente" },
+  { value: "PROCESSING", label: "En cours" },
+  { value: "COMPLETED", label: "Terminée" },
+  { value: "COMPLETED_WITH_WARNINGS", label: "Terminée avec avertissement" },
+  { value: "FAILED", label: "Échec" },
+  { value: "CANCELLED", label: "Annulée" },
 ];
 
 function isActive(video: VideoRequest): boolean {
-  return video.status === "en_attente" || video.status === "en_cours";
+  return video.status === "PENDING" || video.status === "PROCESSING";
 }
 
 function isReady(video: VideoRequest): boolean {
-  return video.status === "terminee" || video.status === "terminee_avec_avertissement";
+  return video.status === "COMPLETED" || video.status === "COMPLETED_WITH_WARNINGS";
 }
 
 function regenerateActionLabel(video: VideoRequest): string {
-  return video.status === "echec" ? "Réessayer" : "Régénérer";
+  return video.status === "FAILED" ? "Réessayer" : "Régénérer";
 }
 
 function regenerateUrl(video: VideoRequest): string {
@@ -92,8 +92,8 @@ function formatPeriod(video: VideoRequest): string {
 }
 
 function progressLabel(video: VideoRequest): string | null {
-  if (video.status === "en_cours") return `En cours · ${video.progressPercent} %`;
-  if (video.status === "en_attente") return "En attente de démarrage";
+  if (video.status === "PROCESSING") return `En cours · ${video.progressPercent} %`;
+  if (video.status === "PENDING") return "En attente de démarrage";
   return null;
 }
 
@@ -310,7 +310,7 @@ export function VideosPage() {
                               <Progress
                                 value={video.progressPercent}
                                 size="xs"
-                                color={video.status === "en_cours" ? "blue" : "gray"}
+                                color={video.status === "PROCESSING" ? "blue" : "gray"}
                               />
                               <Text size="xs" c="dimmed">
                                 {progress}
@@ -320,7 +320,7 @@ export function VideosPage() {
                           {video.warning ? (
                             <Group gap={4} align="flex-start" wrap="nowrap">
                               <IconAlert size={14} />
-                              <Text size="xs" c={video.status === "echec" ? "red" : "orange"}>
+                              <Text size="xs" c={video.status === "FAILED" ? "red" : "orange"}>
                                 {video.warning}
                               </Text>
                             </Group>

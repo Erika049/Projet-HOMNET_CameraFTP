@@ -108,7 +108,7 @@ export function ClientDetailPage() {
                   Désactiver le client
                 </Button>
               )}
-            {can(user, "clients.disable") && c.status === "DISABLED" && (
+            {can(user, "clients.disable") && c.status === "DEACTIVATED" && (
               <Button
                 color="teal"
                 loading={reactivate.isPending}
@@ -317,7 +317,7 @@ export function ClientDetailPage() {
                     <Info label="Export possible jusqu'au" value={formatDate(c.exportEndsAt)} />
                   </>
                 )}
-                {c.status === "DISABLED" && (
+                {c.status === "DEACTIVATED" && (
                   <Text size="sm" c="dimmed">
                     Réactivez le client pour enregistrer une résiliation.
                   </Text>
@@ -341,7 +341,7 @@ export function ClientDetailPage() {
 }
 
 function LifecycleBanner({ client: c }: { client: ClientDetail }) {
-  if (c.status === "DISABLED") {
+  if (c.status === "DEACTIVATED") {
     return (
       <Alert color="gray" variant="light" title={`Client désactivé le ${formatDate(c.disabledAt)}`}>
         <Text size="sm">

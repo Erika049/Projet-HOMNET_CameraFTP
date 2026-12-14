@@ -46,7 +46,7 @@ export type LoadedTimelapseJob = {
 export type TimelapseCompletion = {
   clientId: string;
   cameraId: string;
-  status: "terminee" | "terminee_avec_avertissement";
+  status: "COMPLETED" | "COMPLETED_WITH_WARNINGS";
   storageKey: string;
   durationSeconds: number;
   sizeBytes: number;
@@ -55,7 +55,7 @@ export type TimelapseCompletion = {
 };
 
 export type TimelapseJobResult = {
-  status: "terminee" | "terminee_avec_avertissement" | "echec" | "ignoree";
+  status: "COMPLETED" | "COMPLETED_WITH_WARNINGS" | "FAILED" | "ignoree";
   frameCount: number;
   storageKey: string | null;
 };
@@ -100,9 +100,9 @@ export class TimelapseProcessor {
 
     const { request, images } = loaded;
     if (
-      request.status === "terminee" ||
-      request.status === "terminee_avec_avertissement" ||
-      request.status === "annulee"
+      request.status === "COMPLETED" ||
+      request.status === "COMPLETED_WITH_WARNINGS" ||
+      request.status === "CANCELLED"
     ) {
       return { status: "ignoree", frameCount: 0, storageKey: null };
     }
@@ -119,7 +119,7 @@ export class TimelapseProcessor {
         "INVALID_VIDEO_CADENCE",
         "La cadence vidéo demandée est invalide.",
       );
-      return { status: "echec", frameCount: 0, storageKey: null };
+      return { status: "FAILED", frameCount: 0, storageKey: null };
     }
 
     if (images.length === 0) {
@@ -128,7 +128,7 @@ export class TimelapseProcessor {
         "NO_IMAGES",
         "Aucune image n'est disponible sur cette période.",
       );
-      return { status: "echec", frameCount: 0, storageKey: null };
+      return { status: "FAILED", frameCount: 0, storageKey: null };
     }
 
     const plan = buildTimelapsePlan(
@@ -147,7 +147,7 @@ export class TimelapseProcessor {
         "NO_IMAGES",
         "Aucune image exploitable n'est disponible sur cette période.",
       );
-      return { status: "echec", frameCount: 0, storageKey: null };
+      return { status: "FAILED", frameCount: 0, storageKey: null };
     }
 
     const storageKey = videoStorageKey(request);
@@ -171,7 +171,7 @@ export class TimelapseProcessor {
         expectedImageCount(request.from, request.to, request.captureIntervalSeconds) -
           plan.frameCount,
       );
-      const status = missingImageCount > 0 ? "terminee_avec_avertissement" : "terminee";
+      const status = missingImageCount > 0 ? "COMPLETED_WITH_WARNINGS" : "COMPLETED";
 
       await this.storage.uploadFile(outputPath, storageKey, VIDEO_CONTENT_TYPE);
       await this.repository.markCompleted(request.id, {
