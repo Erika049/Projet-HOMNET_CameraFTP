@@ -10,9 +10,13 @@ Ce dossier centralise la configuration GitHub du projet.
 
 ## CODEOWNERS
 
-Le fichier contient encore des identifiants de démonstration (`@GITHUB_ERIKA`,
-`@GITHUB_WILFRIED`, `@GITHUB_LIONEL`, `@GITHUB_YVAN`). La référente DevOps doit les remplacer
-par les vrais identifiants GitHub avant l'ouverture des pull requests.
+Le fichier utilise les identifiants GitHub de l'équipe : `@Erika049`, `@wilDjems` et
+`@lionel-youassa`. L'identifiant d'Yvan n'étant pas encore connu, ses dossiers (`prisma/`,
+`retention`, `subscriptions`, `admin`, `audit`) sont confiés à `@Erika049` en attendant : les remplacer
+par son identifiant dès qu'il est connu et qu'il a accès au dépôt.
+
+Pour que ces relectures soient **obligatoires**, activer dans les réglages de la branche `develop`
+(Settings › Branches) l'option « Require review from Code Owners ».
 
 ## CI
 
