@@ -25,6 +25,16 @@ export class CamerasPresenter {
       captureIntervalSeconds: record.captureIntervalSeconds,
       lastReceivedAt: record.lastReceivedAt?.toISOString() ?? null,
       imagesCount: record._count.images,
+      transferAccount: record.transferAccount
+        ? {
+            username: record.transferAccount.username,
+            homeDir: record.transferAccount.homeDir,
+            status: record.transferAccount.status,
+            lastPasswordResetAt: record.transferAccount.lastPasswordResetAt?.toISOString() ?? null,
+            createdAt: record.transferAccount.createdAt.toISOString(),
+            updatedAt: record.transferAccount.updatedAt.toISOString(),
+          }
+        : null,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
     };

@@ -6,6 +6,9 @@ export type CameraStatus = (typeof CAMERA_STATUSES)[number];
 export const CAMERA_PROTOCOLS = ["ftp", "ftps", "sftp"] as const;
 export type CameraProtocol = (typeof CAMERA_PROTOCOLS)[number];
 
+export const CAMERA_TRANSFER_ACCOUNT_STATUSES = ["actif", "suspendu"] as const;
+export type CameraTransferAccountStatus = (typeof CAMERA_TRANSFER_ACCOUNT_STATUSES)[number];
+
 export const CAMERA_MANAGED_STATUSES = ["active", "hors_ligne", "desactivee"] as const;
 export type CameraManagedStatus = (typeof CAMERA_MANAGED_STATUSES)[number];
 
@@ -44,6 +47,21 @@ export type CreateCameraInput = z.infer<typeof createCameraSchema>;
 export type UpdateCameraInput = z.infer<typeof updateCameraSchema>;
 export type CameraStatusUpdateInput = z.infer<typeof cameraStatusUpdateSchema>;
 
+export type CameraTransferAccountSummary = {
+  username: string;
+  homeDir: string;
+  status: CameraTransferAccountStatus;
+  lastPasswordResetAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CameraTransferCredentials = {
+  username: string;
+  password: string;
+  homeDir: string;
+};
+
 export type CameraItem = {
   id: string;
   clientId: string;
@@ -59,8 +77,14 @@ export type CameraItem = {
   captureIntervalSeconds: number;
   lastReceivedAt: string | null;
   imagesCount: number;
+  transferAccount: CameraTransferAccountSummary | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type CreateCameraResult = {
+  camera: CameraItem;
+  transferAccount: CameraTransferCredentials;
 };
 
 export type CameraListPage = {
