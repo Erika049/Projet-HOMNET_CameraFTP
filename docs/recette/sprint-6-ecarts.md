@@ -159,3 +159,29 @@ Les sévérités sont définies ainsi :
    MinIO/FFmpeg.
 5. Exécuter REC-001 à REC-026 sur le serveur de recette avec la caméra Hikvision, consigner les
    résultats et signer le PV final.
+
+## 7. Mise à jour après les livraisons du 14 décembre 2026
+
+| Écart  | État au 14 décembre 2026 | Preuve                                                                                                                              |
+| ------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| E6-B01 | Levé                     | Identité, sessions JWT, cookies et gardes livrés par la PR #5                                                                       |
+| E6-B02 | Partiellement levé       | Compose SFTPGo/Mailpit fiabilisé par la PR #6 ; seed limité au socle identité                                                       |
+| E6-B03 | Partiellement levé       | Identité, clients, caméras et comptes de transfert livrés ; ingestion, images, portail, conservation et abonnements restent à faire |
+| E6-B04 | Levé côté implémentation | Audit et notifications livrés par la PR #5 ; parcours complet à vérifier en recette                                                 |
+| E6-M01 | Ouvert                   | Tests Playwright non ajoutés                                                                                                        |
+| E6-M02 | Levé localement          | Chaîne worker réelle validée, reprise sur incident à confirmer                                                                      |
+| E6-M03 | Levé localement          | URLs signées MinIO validées manuellement                                                                                            |
+| E6-M04 | Ouvert                   | Aucune caméra Hikvision testée                                                                                                      |
+| E6-M05 | Partiellement levé       | E2E simulés et test SFTPGo réel ajoutés ; intégrations PostgreSQL des modules clients/caméras à compléter                           |
+| E6-m01 | Ouvert                   | Aucun linter configuré                                                                                                              |
+| E6-m02 | Levé                     | Documentation OpenAPI vidéo disponible                                                                                              |
+| E6-m03 | Levé                     | Stockage MinIO couvert par tests unitaires                                                                                          |
+| E6-m04 | Ouvert                   | Avertissement de taille du bundle web                                                                                               |
+
+### Reste pour clôturer la recette
+
+1. Livrer l’ingestion des images, l’API images/portail, la conservation, les abonnements et les
+   exports.
+2. Ajouter les tests d’intégration PostgreSQL des modules clients/caméras et les tests Playwright.
+3. Valider une chaîne réelle avec SFTPGo et une caméra Hikvision sur le serveur de recette.
+4. Dérouler REC-001 à REC-026, consigner les preuves et signer le PV final.
