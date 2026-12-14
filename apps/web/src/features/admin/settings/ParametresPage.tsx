@@ -1,6 +1,7 @@
 import {
   Button,
   Group,
+  Loader,
   Paper,
   Select,
   SimpleGrid,
@@ -12,9 +13,9 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconHelp } from "../../../components/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { IconHelp } from "../../../components/icons";
 import { consoleApi } from "../../../lib/api/console";
 import { errorMessage } from "../../../lib/api-client";
 import { StaffTeamPanel } from "../staff/StaffPage";
@@ -42,7 +43,6 @@ interface FieldDef {
   hint?: string;
 }
 
-const toString = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 const toNumber = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : v;
@@ -189,17 +189,85 @@ const CARDS: Record<Exclude<TabValue, "team">, { title: string; fields: FieldDef
 /** Paramètres : réglages généraux de la plateforme et équipe HOMNET. */
 export function ParametresPage() {
   const [tab, setTab] = useState<TabValue>("general");
+  const isSettingsTab = tab !== "team";
+
+  const queryClient = useQueryClient();
+  const settings = useQuery({ queryKey: ["admin-settings"], queryFn: consoleApi.settings });
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const [saved, setSaved] = useState<Record<string, unknown>>({});
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    if (!settings.data || hydrated) return;
+    const map: Record<string, unknown> = {};
+    for (const s of settings.data) map[s.key] = s.value;
+    setDraft(map);
+    setSaved(map);
+    setHydrated(true);
+  }, [settings.data, hydrated]);
+
+  const dirty = useMemo(
+    () =>
+      Object.keys(draft).filter(
+        (k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k]),
+      ).length,
+    [draft, saved],
+  );
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const changes = Object.keys(draft).filter(
+        (k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k]),
+      );
+      await Promise.all(changes.map((k) => consoleApi.updateSetting(k, draft[k])));
+      return changes.length;
+    },
+    onSuccess: async (count) => {
+      setSaved(draft);
+      await queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
+      notifications.show({
+        color: "teal",
+        message: count === 0 ? "Aucun changement à enregistrer." : "Paramètres enregistrés.",
+      });
+    },
+    onError: (e: Error) =>
+      notifications.show({ color: "red", message: errorMessage(e) }),
+  });
+
+  const setField = (key: string, value: unknown) =>
+    setDraft((d) => ({ ...d, [key]: value }));
 
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={1} fz={24} fw={700} c="#1E293B">
-          Paramètres
-        </Title>
-        <Text size="sm" c="#94A3B8">
-          Réglages généraux de la plateforme Camera FTP
-        </Text>
-      </div>
+      <Group justify="space-between" align="flex-end" wrap="nowrap">
+        <div>
+          <Title order={1} fz={24} fw={700} c="#1E293B">
+            Paramètres
+          </Title>
+          <Text size="sm" c="#94A3B8">
+            Réglages généraux de la plateforme Camera FTP
+          </Text>
+        </div>
+        {isSettingsTab && (
+          <Group gap="sm">
+            <Button
+              variant="default"
+              onClick={() => setDraft(saved)}
+              disabled={dirty === 0 || save.isPending}
+              styles={{ root: { borderColor: "#E2E8F0", color: "#1E293B" } }}
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={() => save.mutate()}
+              loading={save.isPending}
+              disabled={!hydrated || dirty === 0}
+            >
+              Enregistrer
+            </Button>
+          </Group>
+        )}
+      </Group>
 
       <div style={{ display: "flex", gap: 24, borderBottom: "1px solid #E2E8F0" }}>
         {TABS.map((t) => {
@@ -226,8 +294,18 @@ export function ParametresPage() {
 
       {tab === "team" ? (
         <StaffTeamPanel />
+      ) : settings.isLoading ? (
+        <Group justify="center" py="xl">
+          <Loader color="#2563EB" />
+        </Group>
+      ) : settings.isError ? (
+        <Paper withBorder radius={10} p="xl" style={{ borderColor: "#E2E8F0" }}>
+          <Text size="sm" c="red.7" ta="center">
+            Impossible de charger les paramètres : {errorMessage(settings.error)}
+          </Text>
+        </Paper>
       ) : (
-        <SettingsTab tab={tab} />
+        <SettingsCard tab={tab} draft={draft} onChange={setField} />
       )}
 
       <Text fz={11} c="#94A3B8" ta="right">
@@ -237,131 +315,82 @@ export function ParametresPage() {
   );
 }
 
-function SettingsTab({ tab }: { tab: Exclude<TabValue, "team"> }) {
-  const queryClient = useQueryClient();
-  const settings = useQuery({ queryKey: ["admin-settings"], queryFn: consoleApi.settings });
-  const [draft, setDraft] = useState<Record<string, unknown>>({});
-  const [saved, setSaved] = useState<Record<string, unknown>>({});
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    if (!settings.data || hydrated) return;
-    const map: Record<string, unknown> = {};
-    for (const s of settings.data) map[s.key] = s.value;
-    setDraft(map);
-    setSaved(map);
-    setHydrated(true);
-  }, [settings.data, hydrated]);
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const changes = Object.keys(draft).filter(
-        (k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k]),
-      );
-      await Promise.all(changes.map((k) => consoleApi.updateSetting(k, draft[k])));
-      return changes.length;
-    },
-    onSuccess: async (count) => {
-      setSaved(draft);
-      await queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
-      notifications.show({
-        color: "teal",
-        message: count === 0 ? "Aucun changement à enregistrer." : "Paramètres enregistrés.",
-      });
-    },
-    onError: (e: Error) =>
-      notifications.show({ color: "red", message: errorMessage(e) }),
-  });
-
+function SettingsCard({
+  tab,
+  draft,
+  onChange,
+}: {
+  tab: Exclude<TabValue, "team">;
+  draft: Record<string, unknown>;
+  onChange: (key: string, value: unknown) => void;
+}) {
   const { title, fields } = CARDS[tab];
-  const setField = (key: string, value: unknown) =>
-    setDraft((d) => ({ ...d, [key]: value }));
+  const hasInputs = fields.some((f) => f.kind !== "toggle");
+  const hasToggles = fields.some((f) => f.kind === "toggle");
 
   return (
-    <>
-      <Group justify="flex-end" gap="sm">
-        <Button
-          variant="default"
-          onClick={() => setDraft(saved)}
-          disabled={save.isPending || hydrated === false}
-          styles={{ root: { borderColor: "#E2E8F0", color: "#1E293B" } }}
-        >
-          Annuler
-        </Button>
-        <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!hydrated}>
-          Enregistrer
-        </Button>
-      </Group>
+    <SimpleGrid cols={{ base: 1, md: 2 }} spacing={24} verticalSpacing={24}>
+      <Paper withBorder radius={10} p={24} style={{ borderColor: "#E2E8F0" }}>
+        <Text fw={700} fz={15} c="#1E293B" mb={20}>
+          {title}
+        </Text>
 
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing={24} verticalSpacing={24}>
-        <Paper
-          withBorder
-          radius={10}
-          p={24}
-          style={{ borderColor: "#E2E8F0" }}
-        >
-          <Text fw={700} fz={15} c="#1E293B" mb={20}>
-            {title}
-          </Text>
+        {hasInputs && (
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={16} mb={hasToggles ? 16 : 0}>
+            {fields
+              .filter((f) => f.kind !== "toggle")
+              .map((f) => (
+                <FieldInput
+                  key={f.key}
+                  def={f}
+                  value={draft[f.key]}
+                  onChange={(v) => onChange(f.key, v)}
+                />
+              ))}
+          </SimpleGrid>
+        )}
+        {hasToggles && (
+          <Stack gap={16}>
+            {fields
+              .filter((f) => f.kind === "toggle")
+              .map((f) => (
+                <ToggleRow
+                  key={f.key}
+                  def={f}
+                  checked={draft[f.key] === true}
+                  onChange={(v) => onChange(f.key, v)}
+                />
+              ))}
+          </Stack>
+        )}
 
-          {fields.some((f) => f.kind !== "toggle") && (
-            <SimpleGrid cols={2} spacing={16} mb={fields.some((f) => f.kind === "toggle") ? 16 : 0}>
-              {fields
-                .filter((f) => f.kind !== "toggle")
-                .map((f) => (
-                  <FieldInput
-                    key={f.key}
-                    def={f}
-                    value={draft[f.key]}
-                    onChange={(v) => setField(f.key, v)}
-                  />
-                ))}
-            </SimpleGrid>
-          )}
-          {fields.some((f) => f.kind === "toggle") && (
-            <Stack gap={16}>
-              {fields
-                .filter((f) => f.kind === "toggle")
-                .map((f) => (
-                  <ToggleRow
-                    key={f.key}
-                    def={f}
-                    checked={draft[f.key] === true}
-                    onChange={(v) => setField(f.key, v)}
-                  />
-                ))}
-            </Stack>
-          )}
-
-          {tab === "security" && (
-            <Group
-              gap={12}
-              align="flex-start"
-              wrap="nowrap"
-              mt={8}
-              p={16}
-              style={{
-                background: "#EFF6FF",
-                border: "1px solid #BFDBFE",
-                borderRadius: 8,
-              }}
-            >
-              <IconHelp size={18} color="#1D4ED8" style={{ flexShrink: 0, marginTop: 2 }} />
-              <div>
-                <Text fz={13} fw={600} c="#1D4ED8">
-                  Mots de passe FTP
-                </Text>
-                <Text fz={11} c="#1E40AF" lh={1.4}>
-                  Générés automatiquement (16 caractères) et affichés une seule fois à la création
-                  ou à la régénération.
-                </Text>
-              </div>
-            </Group>
-          )}
-
-        </Paper>
-      </SimpleGrid>
-    </>
+        {tab === "security" && (
+          <Group
+            gap={12}
+            align="flex-start"
+            wrap="nowrap"
+            mt={8}
+            p={16}
+            style={{
+              background: "#EFF6FF",
+              border: "1px solid #BFDBFE",
+              borderRadius: 8,
+            }}
+          >
+            <IconHelp size={18} color="#1D4ED8" style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <Text fz={13} fw={600} c="#1D4ED8">
+                Mots de passe FTP
+              </Text>
+              <Text fz={11} c="#1E40AF" lh={1.4}>
+                Générés automatiquement (16 caractères) et affichés une seule fois à la création
+                ou à la régénération.
+              </Text>
+            </div>
+          </Group>
+        )}
+      </Paper>
+    </SimpleGrid>
   );
 }
 
@@ -374,11 +403,8 @@ function FieldInput({
   value: unknown;
   onChange: (v: unknown) => void;
 }) {
-  const common = {
-    label: def.label,
-    value: toString(value),
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(e.currentTarget.value),
-  };
+  const toString = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
   if (def.kind === "select") {
     return (
       <Select
@@ -391,9 +417,22 @@ function FieldInput({
     );
   }
   if (def.kind === "email") {
-    return <TextInput {...common} type="email" />;
+    return (
+      <TextInput
+        label={def.label}
+        type="email"
+        value={toString(value)}
+        onChange={(e) => onChange(e.currentTarget.value)}
+      />
+    );
   }
-  return <TextInput {...common} />;
+  return (
+    <TextInput
+      label={def.label}
+      value={toString(value)}
+      onChange={(e) => onChange(e.currentTarget.value)}
+    />
+  );
 }
 
 function ToggleRow({
@@ -421,6 +460,12 @@ function ToggleRow({
         checked={checked}
         onChange={(e) => onChange(e.currentTarget.checked)}
         aria-label={def.label}
+        size="md"
+        color="#2563EB"
+        styles={{
+          track: { width: 40, height: 22, minWidth: 40 },
+          thumb: { width: 16, height: 16 },
+        }}
       />
     </Group>
   );

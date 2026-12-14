@@ -18,3 +18,8 @@ body {
 input[type="checkbox"] {
   accent-color: #2563eb;
 }
+
+/* Charte HOMNET : interrupteur éteint gris #CBD5E1, allumé bleu #2563EB */
+.mantine-Switch-root[data-checked="false"] .mantine-Switch-track {
+  background-color: #cbd5e1;
+}
