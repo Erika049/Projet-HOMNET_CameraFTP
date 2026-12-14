@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   Group,
   Modal,
@@ -8,10 +7,10 @@ import {
   SimpleGrid,
   Stack,
   Table,
-  Tabs,
   Text,
   TextInput,
   Title,
+  UnstyledButton,
 } from "@mantine/core";
 import {
   ROLE_LABELS,
@@ -22,6 +21,7 @@ import {
 } from "@camera-ftp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { StatusPill } from "../../../components/StatusPill";
 import { IconPlus } from "../../../components/ui-icons";
 import { errorMessage } from "../../../lib/api-client";
 import { staffApi } from "../../../lib/api/identity";
@@ -29,6 +29,14 @@ import { formatDateTime, formatPhone } from "../../../lib/identity-format";
 import { useSession } from "../../../lib/session";
 
 const ROLE_OPTIONS = STAFF_ROLE_VALUES.map((value) => ({ value, label: ROLE_LABELS[value] }));
+
+const SETTINGS_TABS = [
+  { value: "general", label: "Général" },
+  { value: "notifications", label: "Notifications" },
+  { value: "security", label: "Sécurité" },
+  { value: "retention", label: "Conservation" },
+  { value: "team", label: "Équipe HOMNET" },
+];
 
 /** Paramètres › Équipe HOMNET (IAM-01) : comptes et profils de l'équipe, super-administrateur seulement. */
 export function StaffPage() {
@@ -51,33 +59,42 @@ export function StaffPage() {
   return (
     <Stack gap="lg">
       <div>
-        <Title order={1} fz={26}>
+        <Title order={1} fz={24} fw={700}>
           Paramètres
         </Title>
-        <Text size="sm" c="dimmed">
+        <Text size="sm" c="#94A3B8">
           Réglages généraux de la plateforme Camera FTP
         </Text>
       </div>
-      <Tabs value="team">
-        <Tabs.List>
-          <Tabs.Tab value="general" disabled>
-            Général
-          </Tabs.Tab>
-          <Tabs.Tab value="notifications" disabled>
-            Notifications
-          </Tabs.Tab>
-          <Tabs.Tab value="security" disabled>
-            Sécurité
-          </Tabs.Tab>
-          <Tabs.Tab value="retention" disabled>
-            Conservation
-          </Tabs.Tab>
-          <Tabs.Tab value="team">Équipe HOMNET</Tabs.Tab>
-        </Tabs.List>
-      </Tabs>
 
-      <Group justify="space-between">
-        <Text size="sm" c="dimmed">
+      <div style={{ display: "flex", gap: 24, borderBottom: "1px solid #E2E8F0" }}>
+        {SETTINGS_TABS.map((t) => {
+          const active = t.value === "team";
+          const disabled = !active;
+          return (
+            <UnstyledButton
+              key={t.value}
+              disabled={disabled}
+              title={disabled ? "Bientôt disponible" : undefined}
+              style={{
+                padding: "12px 4px",
+                fontSize: 13,
+                fontWeight: active ? 600 : 500,
+                color: active ? "#2563EB" : "#94A3B8",
+                borderBottom: active ? "2px solid #2563EB" : "2px solid transparent",
+                marginBottom: -1,
+                cursor: disabled ? "not-allowed" : "pointer",
+                opacity: disabled ? 0.6 : 1,
+              }}
+            >
+              {t.label}
+            </UnstyledButton>
+          );
+        })}
+      </div>
+
+      <Group justify="space-between" align="flex-end">
+        <Text size="sm" c="#94A3B8">
           Chaque membre reçoit un lien d'activation par e-mail et se connecte avec un code OTP.
         </Text>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
@@ -90,10 +107,38 @@ export function StaffPage() {
         </Text>
       )}
 
-      <Paper withBorder radius="md">
+      <Paper
+        withBorder
+        radius={10}
+        style={{ borderColor: "#E2E8F0", overflow: "hidden" }}
+      >
         <Table.ScrollContainer minWidth={760}>
-          <Table verticalSpacing="sm" horizontalSpacing="md">
-            <Table.Thead bg="gray.0">
+          <Table
+            verticalSpacing={0}
+            highlightOnHover
+            styles={{
+              thead: { backgroundColor: "#F8FAFC" },
+              th: {
+                padding: "12px 20px",
+                fontSize: 11,
+                textTransform: "uppercase",
+                color: "#94A3B8",
+                fontWeight: 600,
+                letterSpacing: "0.5px",
+                borderBottom: "1px solid #E2E8F0",
+              },
+              td: {
+                padding: "16px 20px",
+                fontSize: 13,
+                borderBottom: "1px solid #E2E8F0",
+                verticalAlign: "middle",
+              },
+              tbody: {
+                "tr:last-child td": { borderBottom: "none" },
+              },
+            }}
+          >
+            <Table.Thead>
               <Table.Tr>
                 <Table.Th>Membre</Table.Th>
                 <Table.Th>Profil</Table.Th>
@@ -113,6 +158,15 @@ export function StaffPage() {
                   onToggle={() => toggle.mutate({ id: m.id, active: m.status !== "ACTIVE" })}
                 />
               ))}
+              {staff.data?.length === 0 && (
+                <Table.Tr>
+                  <Table.Td colSpan={6}>
+                    <Text size="sm" c="#94A3B8" ta="center" py="lg">
+                      Aucun membre.
+                    </Text>
+                  </Table.Td>
+                </Table.Tr>
+              )}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
@@ -136,16 +190,16 @@ function StaffRow({
   return (
     <Table.Tr>
       <Table.Td>
-        <Text size="sm" fw={600}>
+        <Text size="sm" fw={600} c="#1E293B">
           {m.displayName}
           {isMe && (
-            <Text span size="xs" c="dimmed">
+            <Text span size="xs" c="#94A3B8">
               {" "}
               (vous)
             </Text>
           )}
         </Text>
-        <Text size="xs" c="dimmed" ff="monospace">
+        <Text size="xs" c="#94A3B8" ff="monospace">
           {m.login}
         </Text>
       </Table.Td>
@@ -162,11 +216,13 @@ function StaffRow({
         />
       </Table.Td>
       <Table.Td fz="sm">{formatPhone(m.phone)}</Table.Td>
-      <Table.Td fz="sm">{m.lastLoginAt ? formatDateTime(m.lastLoginAt) : "Jamais"}</Table.Td>
+      <Table.Td fz="sm" c="#64748B">
+        {m.lastLoginAt ? formatDateTime(m.lastLoginAt) : "Jamais"}
+      </Table.Td>
       <Table.Td>
-        <Badge variant="light" color={m.status === "ACTIVE" ? "teal" : "gray"} tt="none">
+        <StatusPill tone={m.status === "ACTIVE" ? "protected" : "masked"}>
           {m.status === "ACTIVE" ? "Actif" : "Désactivé"}
-        </Badge>
+        </StatusPill>
       </Table.Td>
       <Table.Td ta="right">
         {!isMe && (
@@ -226,7 +282,7 @@ function CreateStaffModal({ opened, onClose }: { opened: boolean; onClose: () =>
       opened={opened}
       onClose={onClose}
       title={
-        <Text fw={700} size="lg">
+        <Text fw={700} size="lg" c="#1E293B">
           Nouveau membre HOMNET
         </Text>
       }
