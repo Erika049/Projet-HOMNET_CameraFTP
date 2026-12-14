@@ -138,10 +138,10 @@ export function ClientDetailPage() {
           <Stack gap="lg">
             <Card title="Informations">
               <Info label="Code client" value={c.code} mono />
-              <Info label="Contact" value={c.contactName ?? "—"} />
+              <Info label="Contact" value={c.contactName ?? "-"} />
               <Info label="E-mail" value={c.email} />
               <Info label="Téléphone WhatsApp" value={formatPhone(c.phone)} />
-              <Info label="Adresse" value={c.address ?? "—"} />
+              <Info label="Adresse" value={c.address ?? "-"} />
               <Info label="Espace de stockage" value={c.storagePrefix} mono />
               <Info label="Client depuis" value={formatDate(c.createdAt)} />
               {c.adminComment && <Info label="Commentaire" value={c.adminComment} />}
@@ -179,7 +179,7 @@ export function ClientDetailPage() {
                   <Info
                     label="Mot de passe modifié le"
                     value={
-                      c.account.passwordChangedAt ? formatDate(c.account.passwordChangedAt) : "—"
+                      c.account.passwordChangedAt ? formatDate(c.account.passwordChangedAt) : "-"
                     }
                   />
                   {c.account.mustChangePassword && (

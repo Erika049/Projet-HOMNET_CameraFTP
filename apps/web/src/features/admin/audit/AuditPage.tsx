@@ -178,7 +178,7 @@ export function AuditPage() {
                         variant="light"
                       >
                         <Text size="10px" fw={700}>
-                          {e.actorUserId ? initials(e.actorLabel) : "—"}
+                          {e.actorUserId ? initials(e.actorLabel) : "-"}
                         </Text>
                       </Avatar>
                       <Text size="sm">{e.actorLabel}</Text>
@@ -189,7 +189,7 @@ export function AuditPage() {
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm" c="dimmed" lineClamp={1}>
-                      {e.targetLabel ?? "—"}
+                      {e.targetLabel ?? "-"}
                     </Text>
                     {e.reason && (
                       <Text size="xs" c="dimmed" fs="italic" lineClamp={1}>
@@ -198,7 +198,7 @@ export function AuditPage() {
                     )}
                   </Table.Td>
                   <Table.Td ff="monospace" fz="xs">
-                    {e.ip ?? "—"}
+                    {e.ip ?? "-"}
                   </Table.Td>
                 </Table.Tr>
               ))}

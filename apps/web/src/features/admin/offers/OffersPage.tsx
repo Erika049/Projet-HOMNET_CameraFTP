@@ -58,7 +58,7 @@ function describe(plan: PlanSummary): { label: string; value: string }[] {
       value:
         plan.maxImageWidth && plan.maxImageHeight
           ? `${plan.maxImageWidth} × ${plan.maxImageHeight}`
-          : "—",
+          : "-",
     },
     {
       label: "Conservation",
@@ -70,7 +70,7 @@ function describe(plan: PlanSummary): { label: string; value: string }[] {
     },
     {
       label: "Période vidéo max.",
-      value: plan.maxVideoPeriodHours ? `${plan.maxVideoPeriodHours} h` : "—",
+      value: plan.maxVideoPeriodHours ? `${plan.maxVideoPeriodHours} h` : "-",
     },
     {
       label: "Clients",

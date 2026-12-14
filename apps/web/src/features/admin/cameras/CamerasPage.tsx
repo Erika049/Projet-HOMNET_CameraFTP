@@ -211,8 +211,8 @@ export function CamerasPage() {
                         {camera.serialNumber}
                       </Text>
                     </Table.Td>
-                    <Table.Td>{camera.clientName ?? "—"}</Table.Td>
-                    <Table.Td>{camera.model ?? "—"}</Table.Td>
+                    <Table.Td>{camera.clientName ?? "-"}</Table.Td>
+                    <Table.Td>{camera.model ?? "-"}</Table.Td>
                     <Table.Td>{camera.transferProtocol}</Table.Td>
                     <Table.Td>{formatFrequencyLabel(camera.captureIntervalSeconds)}</Table.Td>
                     <Table.Td>

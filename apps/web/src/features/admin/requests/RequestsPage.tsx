@@ -114,7 +114,7 @@ export function RequestsPage() {
           Demandes
         </Title>
         <Text size="sm" c="dimmed">
-          Exports d'images et protections des preuves — chaque décision est consignée au journal.
+          Exports d'images et protections des preuves - chaque décision est consignée au journal.
         </Text>
       </div>
 
@@ -169,7 +169,7 @@ export function RequestsPage() {
                       {formatDate(it.periodStart)} → {formatDate(it.periodEnd)}
                     </Text>
                   </Table.Td>
-                  <Table.Td>{it.clientName ?? "—"}</Table.Td>
+                  <Table.Td>{it.clientName ?? "-"}</Table.Td>
                   <Table.Td>{it.scopeLabel}</Table.Td>
                   <Table.Td>{formatDate(it.receivedAt)}</Table.Td>
                   <Table.Td>
@@ -248,7 +248,7 @@ export function RequestsPage() {
         onClose={() => setAction(null)}
         title={
           action
-            ? `${action.approve ? (action.item.kind === "EXPORT" ? "Approuver" : "Valider") : "Refuser"} — ${action.item.clientName ?? "client"}`
+            ? `${action.approve ? (action.item.kind === "EXPORT" ? "Approuver" : "Valider") : "Refuser"} - ${action.item.clientName ?? "client"}`
             : ""
         }
       >

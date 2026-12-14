@@ -238,7 +238,7 @@ export function DashboardPage() {
             {(data?.offlineCameras ?? []).map((c) => (
               <Table.Tr key={c.id}>
                 <Table.Td fw={500}>{c.name}</Table.Td>
-                <Table.Td>{c.clientName ?? "—"}</Table.Td>
+                <Table.Td>{c.clientName ?? "-"}</Table.Td>
                 <Table.Td>{c.lastImageAt ? formatDate(c.lastImageAt) : "jamais"}</Table.Td>
                 <Table.Td>{c.captureIntervalSeconds === 1 ? "1 / s" : `1 / ${c.captureIntervalSeconds} s`}</Table.Td>
                 <Table.Td>

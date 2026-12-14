@@ -8,19 +8,19 @@ function toDate(iso: string): Date | null {
 
 export function formatDate(iso: string): string {
   const value = toDate(iso);
-  if (!value) return "—";
+  if (!value) return "-";
   return new Intl.DateTimeFormat(LOCALE, { dateStyle: "short" }).format(value);
 }
 
 export function formatDateTime(iso: string): string {
   const value = toDate(iso);
-  if (!value) return "—";
+  if (!value) return "-";
   return new Intl.DateTimeFormat(LOCALE, { dateStyle: "short", timeStyle: "medium" }).format(value);
 }
 
 export function formatShortDateTime(iso: string): string {
   const value = toDate(iso);
-  if (!value) return "—";
+  if (!value) return "-";
   return new Intl.DateTimeFormat(LOCALE, {
     day: "2-digit",
     month: "2-digit",
@@ -32,13 +32,13 @@ export function formatShortDateTime(iso: string): string {
 
 export function formatTime(iso: string): string {
   const value = toDate(iso);
-  if (!value) return "—";
+  if (!value) return "-";
   return new Intl.DateTimeFormat(LOCALE, { timeStyle: "medium" }).format(value);
 }
 
 export function formatTimeShort(iso: string): string {
   const value = toDate(iso);
-  if (!value) return "—";
+  if (!value) return "-";
   return new Intl.DateTimeFormat(LOCALE, {
     hour: "2-digit",
     minute: "2-digit",
@@ -47,7 +47,7 @@ export function formatTimeShort(iso: string): string {
 
 export function formatLongDate(iso: string): string {
   const value = toDate(iso);
-  if (!value) return "—";
+  if (!value) return "-";
   return new Intl.DateTimeFormat(LOCALE, {
     weekday: "long",
     day: "numeric",
@@ -106,7 +106,7 @@ function durationParts(iso: string, now: Date): DurationParts | null {
 
 export function formatElapsed(iso: string, now: Date = new Date()): string {
   const parts = durationParts(iso, now);
-  if (!parts) return "—";
+  if (!parts) return "-";
   if (parts.seconds < 60) return `${parts.seconds} s`;
   if (parts.minutes < 60) return `${parts.minutes} min`;
   if (parts.hours < 24) {

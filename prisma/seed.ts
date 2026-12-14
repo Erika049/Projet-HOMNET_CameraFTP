@@ -38,7 +38,7 @@ async function upsertStaff(
 }
 
 async function main(): Promise<void> {
-  await upsertStaff("admin", "Admin HOMNET", "SUPER_ADMIN", "Admin123!", "+237600000001");
+  await upsertStaff("admin", "Admin HOMNET", "SUPER_ADMIN", "Admin123!", "+237672747688");
   await upsertStaff("support", "Support HOMNET", "SUPPORT", "Support123!", "+237600000002");
 
   const existing = await prisma.client.findUnique({ where: { login: "client-demo" } });

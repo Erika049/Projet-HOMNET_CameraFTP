@@ -2,7 +2,7 @@
 const TZ = "Africa/Douala";
 
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   const d = new Date(iso);
   const date = d.toLocaleDateString("fr-FR", { timeZone: TZ });
   const time = d.toLocaleTimeString("fr-FR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
@@ -15,7 +15,7 @@ export function formatDateTimeSeconds(iso: string): string {
 }
 
 export function formatDate(iso: string | null | undefined): string {
-  return iso ? new Date(iso).toLocaleDateString("fr-FR", { timeZone: TZ }) : "—";
+  return iso ? new Date(iso).toLocaleDateString("fr-FR", { timeZone: TZ }) : "-";
 }
 
 export function formatShort(iso: string): string {
@@ -27,7 +27,7 @@ export function formatShort(iso: string): string {
 
 /** +237699123456 → +237 6 99 12 34 56 */
 export function formatPhone(phone: string | null | undefined): string {
-  if (!phone) return "—";
+  if (!phone) return "-";
   const m = /^\+237(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(phone);
   return m ? `+237 ${m[1]} ${m[2]} ${m[3]} ${m[4]} ${m[5]}` : phone;
 }

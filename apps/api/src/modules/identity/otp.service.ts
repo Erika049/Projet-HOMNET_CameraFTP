@@ -22,6 +22,8 @@ interface StoredChallenge {
   channel: OtpChannel;
   fellBackToSms: boolean;
   rememberMe: boolean;
+  /** Conservé en Redis uniquement en développement pour l'affichage à l'écran. */
+  devCode?: string;
 }
 
 export type OtpVerifyResult =
@@ -94,6 +96,7 @@ export class OtpService {
       channel: delivery.channel,
       fellBackToSms: delivery.fellBackToSms,
       rememberMe: input.rememberMe ?? false,
+      devCode: this.config.NODE_ENV === "development" ? code : undefined,
     };
     await this.save(challenge);
     return this.view(challenge);
@@ -157,6 +160,7 @@ export class OtpService {
     challenge.resends += 1;
     challenge.channel = delivery.channel;
     challenge.fellBackToSms = delivery.fellBackToSms;
+    challenge.devCode = this.config.NODE_ENV === "development" ? code : undefined;
     await this.save(challenge);
     return { status: "ok", challenge: this.view(challenge) };
   }
@@ -193,6 +197,7 @@ export class OtpService {
       resendAvailableAt: new Date(c.resendAvailableAt).toISOString(),
       attemptsRemaining: c.attemptsLeft,
       fellBackToSms: c.fellBackToSms,
+      devCode: c.devCode,
     };
   }
 

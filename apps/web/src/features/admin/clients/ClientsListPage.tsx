@@ -122,7 +122,7 @@ export function ClientsListPage() {
                   </Table.Td>
                   <Table.Td fw={600}>{c.companyName}</Table.Td>
                   <Table.Td>
-                    <Text size="sm">{c.contactName ?? "—"}</Text>
+                    <Text size="sm">{c.contactName ?? "-"}</Text>
                     <Text size="xs" c="dimmed">
                       {formatPhone(c.phone)}
                     </Text>

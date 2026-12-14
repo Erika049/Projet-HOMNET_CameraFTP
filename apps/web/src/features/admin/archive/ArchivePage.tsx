@@ -285,8 +285,8 @@ export function ArchivePage() {
                       {canManage && <Checkbox checked={selected.has(f.id)} onChange={(e) => toggleOne(f.id, e.currentTarget.checked)} aria-label="Sélectionner" />}
                     </Table.Td>
                     <Table.Td fw={600}>{formatDate(f.day)}</Table.Td>
-                    <Table.Td>{f.clientName ?? "—"}</Table.Td>
-                    <Table.Td>{f.cameraName ?? "—"}</Table.Td>
+                    <Table.Td>{f.clientName ?? "-"}</Table.Td>
+                    <Table.Td>{f.cameraName ?? "-"}</Table.Td>
                     <Table.Td>{f.imageCount.toLocaleString("fr-FR")}</Table.Td>
                     <Table.Td>{formatBytes(f.totalBytes)}</Table.Td>
                     <Table.Td>

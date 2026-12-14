@@ -359,8 +359,8 @@ export class AdminConsoleService {
         receivedAt: e.createdAt.toISOString(),
         status: e.status,
         detailLines: [
-          { label: "Demandé par", value: e.requestedBy?.fullName ?? "—" },
-          { label: "Motif", value: e.reason ?? "—" },
+          { label: "Demandé par", value: e.requestedBy?.fullName ?? "-" },
+          { label: "Motif", value: e.reason ?? "-" },
           ...(e.rejectionReason
             ? [{ label: "Motif en cas de refus", value: e.rejectionReason }]
             : []),
@@ -375,13 +375,13 @@ export class AdminConsoleService {
         clientName: ev.client?.name ?? null,
         cameraId: ev.cameraId,
         cameraName: ev.camera?.name ?? null,
-        scopeLabel: ev.camera?.name ?? "—",
+        scopeLabel: ev.camera?.name ?? "-",
         periodStart: ev.periodStart.toISOString(),
         periodEnd: ev.periodEnd.toISOString(),
         receivedAt: ev.createdAt.toISOString(),
         status: ev.status,
         detailLines: [
-          { label: "Incident", value: ev.incidentReference ?? "—" },
+          { label: "Incident", value: ev.incidentReference ?? "-" },
           { label: "Motif", value: ev.reason },
           ...(ev.liftReason ? [{ label: "Motif de levée", value: ev.liftReason }] : []),
         ],

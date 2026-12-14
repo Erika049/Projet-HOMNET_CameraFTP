@@ -68,7 +68,7 @@ export function SupervisionPage() {
           Supervision
         </Title>
         <Text size="sm" c="dimmed">
-          État des services et du pipeline — actualisé toutes les 30 s (généré le{" "}
+          État des services et du pipeline - actualisé toutes les 30 s (généré le{" "}
           {formatDateTime(data.generatedAt)}).
         </Text>
       </div>
@@ -159,10 +159,10 @@ export function SupervisionPage() {
               <Group key={idx} justify="space-between">
                 <Text size="sm" c="#7F1D1D">
                   {i.label}
-                  {i.clientName ? ` — ${i.clientName}` : ""}
+                  {i.clientName ? ` - ${i.clientName}` : ""}
                 </Text>
                 <Text size="xs" c="#7F1D1D">
-                  depuis {i.since ? formatElapsed(i.since) : "—"}
+                  depuis {i.since ? formatElapsed(i.since) : "-"}
                 </Text>
               </Group>
             ))}
@@ -193,11 +193,11 @@ export function SupervisionPage() {
               {data.offlineCameras.map((c) => (
                 <Table.Tr key={c.id}>
                   <Table.Td fw={600}>{c.name}</Table.Td>
-                  <Table.Td>{c.clientName ?? "—"}</Table.Td>
+                  <Table.Td>{c.clientName ?? "-"}</Table.Td>
                   <Table.Td>{c.lastImageAt ? formatDateTime(c.lastImageAt) : "Jamais"}</Table.Td>
                   <Table.Td>
                     <Badge variant="light" color="red" radius="xl" tt="none" fw={600}>
-                      {c.offlineSince ? formatElapsed(c.offlineSince) : "—"}
+                      {c.offlineSince ? formatElapsed(c.offlineSince) : "-"}
                     </Badge>
                   </Table.Td>
                   <Table.Td>1 image / {c.captureIntervalSeconds} s</Table.Td>

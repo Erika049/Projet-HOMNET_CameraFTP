@@ -165,6 +165,8 @@ export interface OtpChallengeResponse {
   attemptsRemaining: number;
   /** Le canal principal a échoué et le code est parti par SMS. */
   fellBackToSms: boolean;
+  /** Code en clair, exposé uniquement en développement (providers mock). */
+  devCode?: string;
 }
 
 export const otpVerifySchema = z.object({

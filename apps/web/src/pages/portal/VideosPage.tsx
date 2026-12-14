@@ -80,7 +80,7 @@ function regenerateUrl(video: VideoRequest): string {
 function formatPeriod(video: VideoRequest): string {
   const from = new Date(video.from);
   const to = new Date(video.to);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return "—";
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return "-";
 
   const sameDay = from.toDateString() === to.toDateString();
   if (sameDay) {
@@ -333,13 +333,13 @@ export function VideosPage() {
                             ? `${formatDuration(video.durationSeconds)} · ${formatBytes(
                                 video.sizeBytes,
                               )}`
-                            : "—"}
+                            : "-"}
                         </Text>
                       </Table.Td>
                       <Table.Td>
                         {active ? (
                           <Text size="xs" c="dimmed">
-                            —
+                            -
                           </Text>
                         ) : (
                           <Group gap={4} wrap="nowrap">
@@ -475,7 +475,7 @@ export function VideosPage() {
                     ? `${formatDuration(selectedVideo.durationSeconds)} · ${formatBytes(
                         selectedVideo.sizeBytes,
                       )}`
-                    : "—"}
+                    : "-"}
                 </Text>
               </Box>
             </SimpleGrid>

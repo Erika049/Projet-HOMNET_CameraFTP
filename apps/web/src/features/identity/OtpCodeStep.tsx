@@ -114,6 +114,14 @@ export function OtpCodeStep({
         </Text>
       </div>
 
+      {challenge.devCode && (
+        <Alert color="orange" variant="light" p="xs">
+          <Text size="sm" fw={600}>
+            Mode développement - code OTP : {challenge.devCode}
+          </Text>
+        </Alert>
+      )}
+
       {notice && !error && (
         <Alert color="homnet" variant="light" p="xs">
           <Text size="sm">{notice}</Text>

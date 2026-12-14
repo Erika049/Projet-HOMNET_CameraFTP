@@ -95,7 +95,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 function formatVideoPeriod(from: string, to: string): string {
   const fromDate = new Date(from);
   const toDate = new Date(to);
-  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) return "—";
+  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) return "-";
 
   if (fromDate.toDateString() === toDate.toDateString()) {
     return `${formatDate(from)} à ${formatTime(from)} → ${formatTime(to)}`;
@@ -581,13 +581,13 @@ export function NewVideoPage() {
                 </Box>
               ) : null}
               <Stack gap="xs">
-                <InfoRow label="Caméra" value={selectedCamera?.name ?? "—"} />
+                <InfoRow label="Caméra" value={selectedCamera?.name ?? "-"} />
                 <InfoRow
                   label="Période"
                   value={
                     fromDate && toDate
                       ? formatVideoPeriod(fromDate.toISOString(), toDate.toISOString())
-                      : "—"
+                      : "-"
                   }
                 />
                 <InfoRow
@@ -597,12 +597,12 @@ export function NewVideoPage() {
                       ? "Calcul…"
                       : preview.data
                         ? formatNumber(preview.data.imageCount)
-                        : "—"
+                        : "-"
                   }
                 />
                 <InfoRow
                   label="Durée estimée"
-                  value={preview.data ? formatDuration(preview.data.estimatedDurationSeconds) : "—"}
+                  value={preview.data ? formatDuration(preview.data.estimatedDurationSeconds) : "-"}
                 />
                 <InfoRow
                   label="Images manquantes"
@@ -613,7 +613,7 @@ export function NewVideoPage() {
                             preview.data.missingRanges.length > 1 ? "s" : ""
                           }`
                         : "Aucune"
-                      : "—"
+                      : "-"
                   }
                 />
               </Stack>

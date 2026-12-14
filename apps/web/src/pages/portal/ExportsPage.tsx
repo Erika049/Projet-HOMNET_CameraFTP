@@ -290,7 +290,7 @@ function RequestRow({ item, renewingId, downloadingId, onRenew, onDownload }: Re
             </Button>
           ) : (
             <Text size="sm" c="dimmed">
-              —
+              -
             </Text>
           )}
         </Table.Td>
@@ -351,7 +351,7 @@ function RequestRow({ item, renewingId, downloadingId, onRenew, onDownload }: Re
           </Text>
         ) : (
           <Text size="sm" c="dimmed">
-            —
+            -
           </Text>
         )}
       </Table.Td>

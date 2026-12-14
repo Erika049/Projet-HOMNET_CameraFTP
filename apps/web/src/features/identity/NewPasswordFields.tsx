@@ -47,7 +47,7 @@ export function NewPasswordFields({
           aria-hidden="true"
         />
         <Text size="xs" c="dimmed" mt={4}>
-          Robustesse : {value ? STRENGTH[score]?.toLowerCase() : "—"}
+          Robustesse : {value ? STRENGTH[score]?.toLowerCase() : "-"}
         </Text>
       </div>
       <Stack gap={4} aria-label="Règles du mot de passe">
