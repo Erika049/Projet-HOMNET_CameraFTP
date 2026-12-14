@@ -1,0 +1,81 @@
+import { z } from "zod";
+
+export const CAMERA_STATUSES = ["en_attente", "active", "hors_ligne", "desactivee"] as const;
+export type CameraStatus = (typeof CAMERA_STATUSES)[number];
+
+export const CAMERA_PROTOCOLS = ["ftp", "ftps", "sftp"] as const;
+export type CameraProtocol = (typeof CAMERA_PROTOCOLS)[number];
+
+export const CAMERA_MANAGED_STATUSES = ["active", "hors_ligne", "desactivee"] as const;
+export type CameraManagedStatus = (typeof CAMERA_MANAGED_STATUSES)[number];
+
+export const PORTAL_CAMERA_STATUSES = ["active", "pending", "offline", "suspended"] as const;
+export type PortalCameraStatus = (typeof PORTAL_CAMERA_STATUSES)[number];
+
+export const cameraStatusSchema = z.enum(CAMERA_STATUSES);
+export const cameraProtocolSchema = z.enum(CAMERA_PROTOCOLS);
+export const cameraStatusUpdateSchema = z.object({
+  status: z.enum(CAMERA_MANAGED_STATUSES),
+});
+
+export const createCameraSchema = z.object({
+  clientId: z.uuid(),
+  name: z.string().trim().min(1).max(120),
+  serialNumber: z.string().trim().min(1).max(120),
+  manufacturer: z.string().trim().min(1).max(80),
+  model: z.string().trim().max(80).nullable().optional(),
+  location: z.string().trim().min(1).max(160),
+  resolution: z.string().trim().min(1).max(40),
+  transferProtocol: cameraProtocolSchema.optional(),
+  captureIntervalSeconds: z.number().int().min(1).max(3600).optional(),
+});
+
+export const updateCameraSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  manufacturer: z.string().trim().min(1).max(80).optional(),
+  model: z.string().trim().max(80).nullable().optional(),
+  location: z.string().trim().min(1).max(160).optional(),
+  resolution: z.string().trim().min(1).max(40).optional(),
+  transferProtocol: cameraProtocolSchema.optional(),
+  captureIntervalSeconds: z.number().int().min(1).max(3600).optional(),
+});
+
+export type CreateCameraInput = z.infer<typeof createCameraSchema>;
+export type UpdateCameraInput = z.infer<typeof updateCameraSchema>;
+export type CameraStatusUpdateInput = z.infer<typeof cameraStatusUpdateSchema>;
+
+export type CameraItem = {
+  id: string;
+  clientId: string;
+  clientName: string;
+  name: string;
+  serialNumber: string;
+  manufacturer: string | null;
+  model: string | null;
+  location: string | null;
+  resolution: string | null;
+  transferProtocol: CameraProtocol;
+  status: CameraStatus;
+  captureIntervalSeconds: number;
+  lastReceivedAt: string | null;
+  imagesCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CameraListPage = {
+  items: CameraItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type PortalCameraItem = {
+  id: string;
+  name: string;
+  location: string;
+  status: PortalCameraStatus;
+  frequencySeconds: number;
+  lastImageAt: string | null;
+  hasImages: boolean;
+};
