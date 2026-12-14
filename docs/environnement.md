@@ -97,6 +97,7 @@ npm run prisma:generate    # générer le client Prisma
 npm run prisma:migrate     # créer ou appliquer une migration
 npm run prisma:studio      # ouvrir Prisma Studio
 npm run seed               # charger les données de test
+npm run sftpgo:bootstrap   # créer ou aligner les comptes SFTPGo de démonstration
 npm run fake-camera        # lancer le simulateur de caméra
 npm run format             # formater le dépôt avec Prettier
 npm run format:check       # vérifier le formatage

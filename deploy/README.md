@@ -11,13 +11,13 @@ deploy/
 
 ## Services de développement
 
-| Service    | Image                | Ports                                            | Rôle                                 |
-| ---------- | -------------------- | ------------------------------------------------ | ------------------------------------ |
-| PostgreSQL | `postgres:17-alpine` | `POSTGRES_PORT` (5432)                           | Base de données                      |
-| Redis      | `redis:7-alpine`     | `REDIS_PORT` (6379)                              | Files BullMQ et données éphémères    |
-| MinIO      | `minio/minio`        | `MINIO_PORT` (9000), `MINIO_CONSOLE_PORT` (9001) | Stockage objet privé                 |
-| SFTPGo     | `drakkan/sftpgo`     | 8080, 2121, 2022, 50000-50009                    | Réception FTP, FTPS et SFTP          |
-| Mailpit    | `axllent/mailpit`    | 1025, `MAILPIT_HTTP_PORT`                        | Capture des e-mails de développement |
+| Service    | Image                     | Ports                                            | Rôle                                 |
+| ---------- | ------------------------- | ------------------------------------------------ | ------------------------------------ |
+| PostgreSQL | `postgres:17-alpine`      | `POSTGRES_PORT` (5432)                           | Base de données                      |
+| Redis      | `redis:7-alpine`          | `REDIS_PORT` (6379)                              | Files BullMQ et données éphémères    |
+| MinIO      | `minio/minio`             | `MINIO_PORT` (9000), `MINIO_CONSOLE_PORT` (9001) | Stockage objet privé                 |
+| SFTPGo     | `drakkan/sftpgo:v2.8.0`   | 8080, 2121, 2022, 50000-50009                    | Réception FTP, FTPS et SFTP          |
+| Mailpit    | `axllent/mailpit:v1.35.0` | `SMTP_PORT` (11025), `MAILPIT_HTTP_PORT` (8025)  | Capture des e-mails de développement |
 
 ## Commandes
 
@@ -26,7 +26,11 @@ npm run services:up
 npm run services:down
 npm run services:reset
 npm run services:logs
+npm run sftpgo:bootstrap
 ```
+
+`npm run sftpgo:bootstrap` crée ou aligne les comptes de démonstration SFTPGo avec les droits
+caméra attendus.
 
 `services:reset` supprime les volumes et donc les données locales.
 

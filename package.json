@@ -37,6 +37,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "seed": "tsx prisma/seed.ts",
+    "sftpgo:bootstrap": "node scripts/sftpgo-bootstrap.mjs",
     "fake-camera": "npm run start -w @camera-ftp/fake-camera --if-present"
   },
   "devDependencies": {

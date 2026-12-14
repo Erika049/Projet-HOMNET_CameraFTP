@@ -7,15 +7,22 @@ permet de créer un compte distinct par caméra.
 
 | Élément           | Valeur                          |
 | ----------------- | ------------------------------- |
+| Image             | `drakkan/sftpgo:v2.8.0`         |
 | Administration    | http://localhost:8080/web/admin |
 | Identifiant       | `admin`                         |
 | Mot de passe      | `admin`                         |
 | FTP               | port 2121                       |
 | SFTP              | port 2022                       |
 | Ports passifs FTP | 50000 à 50009                   |
+| Healthcheck       | `sftpgo ping`                   |
 
 Ces valeurs sont réservées au développement local. Elles doivent être remplacées dans tout
 environnement partagé.
+
+`npm run sftpgo:bootstrap` crée de façon idempotente les comptes `cam-demo-01` et `cam-demo-02`
+avec le mot de passe `SFTPGO_DEMO_PASSWORD` (par défaut `Demo123!`) et les permissions caméra.
+Le test `sftpgo-transfer.integration.e2e-spec.ts` valide la création, la suspension, la
+réactivation, la réinitialisation et la suppression d'un compte sur une instance réelle.
 
 ## Comptes de transfert
 
