@@ -6,11 +6,14 @@ import { requestIdMiddleware } from "./common/request-meta";
 import { AppConfigModule } from "./config/config.module";
 import { DatabaseModule } from "./database/database.module";
 import { HealthController } from "./health.controller";
+import { AdminModule } from "./modules/admin/admin.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { CamerasModule } from "./modules/cameras/cameras.module";
 import { ClientsModule } from "./modules/clients/clients.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { RetentionModule } from "./modules/retention/retention.module";
+import { SubscriptionsModule } from "./modules/subscriptions/subscriptions.module";
 import { VideoModule } from "./modules/video/video.module";
 
 @Module({
@@ -24,6 +27,9 @@ import { VideoModule } from "./modules/video/video.module";
     ClientsModule,
     CamerasModule,
     VideoModule,
+    AdminModule,
+    RetentionModule,
+    SubscriptionsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: HttpErrorFilter }],

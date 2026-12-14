@@ -1,0 +1,222 @@
+import { z } from "zod";
+
+// -----------------------------------------------------------------------------
+// Console d'administration : archivage, offres, demandes, supervision, paramètres
+// -----------------------------------------------------------------------------
+
+export const ARCHIVE_VISIBILITIES = ["VISIBLE", "HIDDEN", "ARCHIVED"] as const;
+export type ArchiveVisibility = (typeof ARCHIVE_VISIBILITIES)[number];
+
+export const ARCHIVE_VISIBILITY_ACTIONS = ["HIDE", "SHOW", "ARCHIVE", "RESTORE"] as const;
+export type ArchiveVisibilityAction = (typeof ARCHIVE_VISIBILITY_ACTIONS)[number];
+
+export const archiveVisibilityActionSchema = z.object({
+  action: z.enum(ARCHIVE_VISIBILITY_ACTIONS),
+});
+export type ArchiveVisibilityActionInput = z.infer<typeof archiveVisibilityActionSchema>;
+
+export const RETENTION_STAGES = [
+  "CURRENT",
+  "EXTENDED",
+  "END_OF_RETENTION",
+  "GRACE",
+  "DELETED",
+] as const;
+export type RetentionStage = (typeof RETENTION_STAGES)[number];
+
+export interface ArchiveFolder {
+  id: string;
+  clientId: string;
+  clientName: string | null;
+  cameraId: string;
+  cameraName: string | null;
+  day: string;
+  imageCount: number;
+  totalBytes: number;
+  visibility: ArchiveVisibility;
+  retentionStage: RetentionStage;
+  currentUntil: string;
+  extendedUntil: string | null;
+  retentionEndsAt: string;
+  graceEndsAt: string | null;
+  /** Une protection des preuves active couvre ce dossier. */
+  evidenceProtected: boolean;
+}
+
+export interface ArchiveFolderPage {
+  items: ArchiveFolder[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ArchiveFolderQuery {
+  page?: number;
+  limit?: number;
+  clientId?: string;
+  cameraId?: string;
+  stage?: RetentionStage;
+  visibility?: ArchiveVisibility;
+  expiringWithinDays?: number;
+  from?: string;
+  to?: string;
+}
+
+// --- Offres ------------------------------------------------------------------
+
+export interface PlanSummary {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  isCustom: boolean;
+  maxCameras: number | null;
+  minCaptureIntervalSec: number;
+  maxImageWidth: number | null;
+  maxImageHeight: number | null;
+  retentionDays: number;
+  extendedRetentionDays: number;
+  storageQuotaBytes: number | null;
+  maxConcurrentVideoJobs: number;
+  maxVideoPeriodHours: number;
+  maxStoredVideos: number | null;
+  maxExportsPerMonth: number | null;
+  supportChannels: string[];
+  validityDays: number | null;
+  clientCount: number;
+}
+
+export const planUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  description: z.string().trim().max(500).nullable().optional(),
+  isActive: z.boolean().optional(),
+  maxCameras: z.number().int().min(0).nullable().optional(),
+  minCaptureIntervalSec: z.number().int().min(1).max(3600).optional(),
+  maxImageWidth: z.number().int().min(320).max(7680).nullable().optional(),
+  maxImageHeight: z.number().int().min(240).max(4320).nullable().optional(),
+  retentionDays: z.number().int().min(1).max(365).optional(),
+  extendedRetentionDays: z.number().int().min(0).max(365).optional(),
+  storageQuotaBytes: z.number().int().min(0).nullable().optional(),
+  maxConcurrentVideoJobs: z.number().int().min(1).max(16).optional(),
+  maxVideoPeriodHours: z.number().int().min(1).max(720).optional(),
+  maxStoredVideos: z.number().int().min(0).nullable().optional(),
+  maxExportsPerMonth: z.number().int().min(0).nullable().optional(),
+  validityDays: z.number().int().min(1).max(3650).nullable().optional(),
+});
+export type PlanUpdateInput = z.infer<typeof planUpdateSchema>;
+
+// --- Demandes (exports + protections des preuves) ------------------------------
+
+export const DEMANDE_KINDS = ["EXPORT", "EVIDENCE"] as const;
+export type DemandeKind = (typeof DEMANDE_KINDS)[number];
+
+export const EXPORT_STATUSES = [
+  "REQUESTED",
+  "APPROVED",
+  "REJECTED",
+  "PROCESSING",
+  "READY",
+  "EXPIRED",
+  "FAILED",
+] as const;
+export type ExportStatus = (typeof EXPORT_STATUSES)[number];
+
+export const EVIDENCE_STATUSES = ["REQUESTED", "ACTIVE", "REJECTED", "EXPIRED", "LIFTED"] as const;
+export type EvidenceStatus = (typeof EVIDENCE_STATUSES)[number];
+
+export interface DemandeItem {
+  id: string;
+  kind: DemandeKind;
+  clientId: string;
+  clientName: string | null;
+  cameraId: string | null;
+  cameraName: string | null;
+  /** Libellé de la portée : nom de caméra ou « Toutes les caméras ». */
+  scopeLabel: string;
+  periodStart: string;
+  periodEnd: string;
+  receivedAt: string;
+  status: string;
+  /** Détail affiché dans la colonne de droite (demandeur, motif, disponibilité…). */
+  detailLines: { label: string; value: string }[];
+  incidentReference: string | null;
+  reason: string | null;
+}
+
+export interface DemandePage {
+  items: DemandeItem[];
+  total: number;
+  page: number;
+  limit: number;
+  counts: { pending: number; ongoing: number };
+}
+
+export interface DemandeQuery {
+  kind?: DemandeKind;
+  status?: string;
+  page?: number;
+  limit?: number;
+}
+
+export const demandeActionSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+export type DemandeActionInput = z.infer<typeof demandeActionSchema>;
+
+// --- Supervision ---------------------------------------------------------------
+
+export interface SupervisionCamera {
+  id: string;
+  name: string;
+  clientName: string | null;
+  lastImageAt: string | null;
+  captureIntervalSeconds: number;
+  offlineSince: string | null;
+}
+
+export interface SupervisionResponse {
+  generatedAt: string;
+  imagesPerSecond: { value: number; averageSeconds: number };
+  rejected24h: { count: number; ratio: number };
+  rejectedByReason: { reason: string; count: number }[];
+  videoQueue: { pending: number; processing: number; failed24h: number };
+  storage: { usedBytes: number; quotaBytes: number | null; percent: number | null };
+  services: { name: string; detail: string; status: "OK" | "DEGRADED" | "DOWN" }[];
+  incidents: { type: string; label: string; clientName: string | null; since: string | null }[];
+  offlineCameras: SupervisionCamera[];
+}
+
+// --- Tableau de bord ------------------------------------------------------------
+
+export interface DashboardResponse {
+  clients: { active: number; total: number };
+  cameras: { total: number; active: number; pending: number; offline: number; clientCount: number };
+  images24h: number;
+  storageBytes: number;
+  imagesPerDay: { date: string; count: number }[];
+  toProcess: {
+    pendingExports: number;
+    evidenceToValidate: number;
+    foldersEndingRetention: number;
+    expiringSubscriptions: number;
+    failedVideoJobs24h: number;
+  };
+  offers: { planCode: string; planName: string; clients: number }[];
+  offlineCameras: SupervisionCamera[];
+}
+
+// --- Paramètres ------------------------------------------------------------------
+
+export interface SettingItem {
+  key: string;
+  value: unknown;
+  description: string | null;
+  updatedAt: string;
+}
+
+export const settingUpdateSchema = z.object({
+  value: z.unknown(),
+});
+export type SettingUpdateInput = z.infer<typeof settingUpdateSchema>;

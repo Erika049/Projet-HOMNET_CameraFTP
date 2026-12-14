@@ -1,0 +1,98 @@
+import type {
+  ArchiveFolderPage,
+  ArchiveFolderQuery,
+  ArchiveVisibilityAction,
+  ArchiveVisibilityActionInput,
+  CameraItem,
+  CameraListPage,
+  CameraTransferCredentials,
+  DashboardResponse,
+  DemandeKind,
+  DemandePage,
+  DemandeQuery,
+  PlanSummary,
+  PlanUpdateInput,
+  SettingItem,
+  SupervisionResponse,
+} from "@camera-ftp/shared";
+import { api } from "../api-client";
+
+/** Routes de la console d'administration : dashboard, caméras, offres, archivage, demandes, supervision, paramètres. */
+
+export interface CameraListParams {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: string;
+  clientId?: string;
+}
+
+export const consoleApi = {
+  dashboard: () => api<DashboardResponse>("/admin/dashboard"),
+
+  cameras: (params: CameraListParams) =>
+    api<CameraListPage>("/admin/cameras", {
+      query: {
+        page: params.page,
+        limit: params.limit,
+        search: params.search || undefined,
+        status: params.status || undefined,
+        clientId: params.clientId || undefined,
+      },
+    }),
+
+  resetTransferPassword: (id: string) =>
+    api<CameraTransferCredentials>(`/admin/cameras/${id}/transfer-account/reset-password`, {
+      method: "POST",
+    }),
+
+  plans: () => api<PlanSummary[]>("/admin/plans"),
+  updatePlan: (id: string, body: PlanUpdateInput) =>
+    api<PlanSummary>(`/admin/plans/${id}`, { method: "PATCH", body }),
+
+  folders: (params: ArchiveFolderQuery) =>
+    api<ArchiveFolderPage>("/admin/archives/folders", {
+      query: {
+        page: params.page,
+        limit: params.limit,
+        clientId: params.clientId || undefined,
+        cameraId: params.cameraId || undefined,
+        stage: params.stage || undefined,
+        visibility: params.visibility || undefined,
+        expiringWithinDays: params.expiringWithinDays,
+        from: params.from || undefined,
+        to: params.to || undefined,
+      },
+    }),
+  setFolderVisibility: (id: string, action: ArchiveVisibilityAction) =>
+    api<unknown>(`/admin/archives/folders/${id}/visibility`, {
+      method: "PATCH",
+      body: { action } satisfies ArchiveVisibilityActionInput,
+    }),
+
+  requests: (params: DemandeQuery & { kind?: DemandeKind }) =>
+    api<DemandePage>("/admin/requests", {
+      query: {
+        kind: params.kind || undefined,
+        status: params.status || undefined,
+        page: params.page,
+        limit: params.limit,
+      },
+    }),
+  approveExport: (id: string) =>
+    api<void>(`/admin/requests/exports/${id}/approve`, { method: "POST" }),
+  rejectExport: (id: string, reason: string) =>
+    api<void>(`/admin/requests/exports/${id}/reject`, { method: "POST", body: { reason } }),
+  validateEvidence: (id: string) =>
+    api<void>(`/admin/requests/evidence/${id}/validate`, { method: "POST" }),
+  rejectEvidence: (id: string, reason: string) =>
+    api<void>(`/admin/requests/evidence/${id}/reject`, { method: "POST", body: { reason } }),
+
+  supervision: () => api<SupervisionResponse>("/admin/supervision"),
+
+  settings: () => api<SettingItem[]>("/admin/settings"),
+  updateSetting: (key: string, value: unknown) =>
+    api<SettingItem>(`/admin/settings/${key}`, { method: "PATCH", body: { value } }),
+};
+
+export type { CameraItem };

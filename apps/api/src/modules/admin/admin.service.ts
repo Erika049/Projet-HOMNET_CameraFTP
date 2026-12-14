@@ -1,0 +1,581 @@
+import { Injectable } from "@nestjs/common";
+import type {
+  DashboardResponse,
+  DemandeItem,
+  DemandeKind,
+  DemandePage,
+  DemandeQuery,
+  EvidenceStatus,
+  ExportStatus,
+  SettingItem,
+  SupervisionCamera,
+  SupervisionResponse,
+} from "@camera-ftp/shared";
+import { Prisma } from "@prisma/client";
+import { notFound, unprocessable } from "../../common/errors";
+import type { RequestMeta } from "../../common/request-meta";
+import { PrismaService } from "../../database/prisma.service";
+import { AuditService } from "../audit/audit.service";
+import { actorOf, type AuthUser } from "../identity/auth.decorators";
+import { NotificationsService } from "../notifications/notifications.service";
+
+const DAY_MS = 86_400_000;
+const OFFLINE_THRESHOLD_MS = 30 * 60 * 1000;
+const DOUALA_OFFSET_MS = 60 * 60 * 1000; // Africa/Douala = UTC+1, sans heure d'été
+
+function doualaDay(d: Date): string {
+  return new Date(d.getTime() + DOUALA_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function fmtSince(d: Date): string {
+  return d.toLocaleString("fr-FR", {
+    timeZone: "Africa/Douala",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
+
+/**
+ * Console d'administration (MAD-*) : tableau de bord, supervision, demandes
+ * (exports + protections des preuves) et paramètres globaux.
+ */
+@Injectable()
+export class AdminConsoleService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  // -------------------------------------------------------------------------
+  // Tableau de bord
+  // -------------------------------------------------------------------------
+
+  async dashboard(): Promise<DashboardResponse> {
+    const now = Date.now();
+    const since24h = new Date(now - DAY_MS);
+    const offlineThreshold = new Date(now - OFFLINE_THRESHOLD_MS);
+    const retentionHorizon = new Date(now + 7 * DAY_MS);
+    const subscriptionHorizon = new Date(now + 15 * DAY_MS);
+
+    const [
+      clientsTotal,
+      clientsActive,
+      cameras,
+      images24h,
+      imagesAgg,
+      storageAgg,
+      pendingExports,
+      evidenceToValidate,
+      foldersEnding,
+      expiringSubs,
+      failedVideos24h,
+      plans,
+      offlineRows,
+    ] = await Promise.all([
+      this.prisma.client.count(),
+      this.prisma.client.count({ where: { status: "ACTIVE" } }),
+      this.prisma.camera.groupBy({ by: ["status"], _count: { _all: true } }),
+      this.prisma.image.count({ where: { receivedAt: { gte: since24h } } }),
+      this.prisma.image.groupBy({
+        by: ["receivedAt"],
+        where: { receivedAt: { gte: new Date(now - 7 * DAY_MS) } },
+        _count: { _all: true },
+      }),
+      this.prisma.image.aggregate({ _sum: { sizeBytes: true } }),
+      this.prisma.exportRequest.count({ where: { status: "REQUESTED" } }),
+      this.prisma.evidenceProtection.count({ where: { status: "REQUESTED" } }),
+      this.prisma.dayFolder.count({
+        where: {
+          deletedAt: null,
+          retentionStage: { in: ["END_OF_RETENTION", "GRACE"] },
+          retentionEndsAt: { lte: retentionHorizon },
+        },
+      }),
+      this.prisma.subscription.count({
+        where: {
+          status: "ACTIVE",
+          endsAt: { not: null, lte: subscriptionHorizon },
+        },
+      }),
+      this.prisma.timelapseVideo.count({
+        where: { status: "FAILED", updatedAt: { gte: since24h } },
+      }),
+      this.prisma.plan.findMany({
+        orderBy: { name: "asc" },
+        include: {
+          _count: {
+            select: {
+              subscriptions: { where: { status: { in: ["ACTIVE", "GRACE_PERIOD"] } } },
+            },
+          },
+        },
+      }),
+      this.prisma.camera.findMany({
+        where: {
+          status: { in: ["ACTIVE", "OFFLINE"] },
+          OR: [{ lastImageAt: null }, { lastImageAt: { lt: offlineThreshold } }],
+        },
+        select: {
+          id: true,
+          name: true,
+          lastImageAt: true,
+          captureIntervalSeconds: true,
+          client: { select: { name: true } },
+        },
+        orderBy: { lastImageAt: "asc" },
+        take: 8,
+      }),
+    ]);
+
+    const perStatus = Object.fromEntries(cameras.map((c) => [c.status, c._count._all]));
+    const cameraTotal = cameras.reduce((n, c) => n + c._count._all, 0);
+    const cameraClientCount = await this.prisma.camera.groupBy({
+      by: ["clientId"],
+      where: { clientId: { not: null } },
+    });
+
+    // Regroupement des images par jour calendaire de Douala sur 7 jours.
+    const byDay = new Map<string, number>();
+    for (const row of imagesAgg) {
+      const key = doualaDay(row.receivedAt);
+      byDay.set(key, (byDay.get(key) ?? 0) + row._count._all);
+    }
+    const imagesPerDay: { date: string; count: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now - i * DAY_MS);
+      const key = doualaDay(d);
+      imagesPerDay.push({ date: key, count: byDay.get(key) ?? 0 });
+    }
+
+    return {
+      clients: { active: clientsActive, total: clientsTotal },
+      cameras: {
+        total: cameraTotal,
+        active: perStatus.ACTIVE ?? 0,
+        pending: perStatus.PENDING ?? 0,
+        offline: offlineRows.length,
+        clientCount: cameraClientCount.length,
+      },
+      images24h,
+      storageBytes: Number(storageAgg._sum.sizeBytes ?? 0),
+      imagesPerDay,
+      toProcess: {
+        pendingExports,
+        evidenceToValidate,
+        foldersEndingRetention: foldersEnding,
+        expiringSubscriptions: expiringSubs,
+        failedVideoJobs24h: failedVideos24h,
+      },
+      offers: plans.map((p) => ({
+        planCode: p.code,
+        planName: p.name,
+        clients: p._count.subscriptions,
+      })),
+      offlineCameras: offlineRows.map((c) => this.toSupervisionCamera(c)),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Supervision
+  // -------------------------------------------------------------------------
+
+  async supervision(): Promise<SupervisionResponse> {
+    const now = Date.now();
+    const since5min = new Date(now - 5 * 60 * 1000);
+    const since24h = new Date(now - DAY_MS);
+    const offlineThreshold = new Date(now - OFFLINE_THRESHOLD_MS);
+
+    const [images5min, rejected24h, rejectedByReason, videos, storageAgg, offlineRows, failedVideos] =
+      await Promise.all([
+        this.prisma.image.count({ where: { receivedAt: { gte: since5min } } }),
+        this.prisma.receptionLog.count({
+          where: { receivedAt: { gte: since24h }, outcome: { not: "ACCEPTED" } },
+        }),
+        this.prisma.receptionLog.groupBy({
+          by: ["reason"],
+          where: { receivedAt: { gte: since24h }, outcome: { not: "ACCEPTED" } },
+          _count: { _all: true },
+          orderBy: { _count: { reason: "desc" } },
+          take: 5,
+        }),
+        this.prisma.timelapseVideo.groupBy({
+          by: ["status"],
+          _count: { _all: true },
+        }),
+        this.prisma.image.aggregate({ _sum: { sizeBytes: true } }),
+        this.prisma.camera.findMany({
+          where: {
+            status: { in: ["ACTIVE", "OFFLINE"] },
+            OR: [{ lastImageAt: null }, { lastImageAt: { lt: offlineThreshold } }],
+          },
+          select: {
+            id: true,
+            name: true,
+            lastImageAt: true,
+            captureIntervalSeconds: true,
+            client: { select: { name: true } },
+          },
+          orderBy: { lastImageAt: "asc" },
+          take: 8,
+        }),
+        this.prisma.timelapseVideo.count({
+          where: { status: "FAILED", updatedAt: { gte: since24h } },
+        }),
+      ]);
+
+    const imagesReceived24h = await this.prisma.image.count({
+      where: { receivedAt: { gte: since24h } },
+    });
+    const videoCounts = Object.fromEntries(videos.map((v) => [v.status, v._count._all]));
+    const usedBytes = Number(storageAgg._sum.sizeBytes ?? 0);
+    const quotaBytes = await this.prisma.setting.findUnique({ where: { key: "storage.quota_bytes" } });
+    const quota = quotaBytes?.value != null ? Number(quotaBytes.value) : null;
+
+    const offlineCameras = offlineRows.map((c) => this.toSupervisionCamera(c));
+    const services = [
+      {
+        name: "Réception FTP / FTPS / SFTP",
+        detail: "Le module d'ingestion traite les déposes des caméras.",
+        status: (images5min > 0 ? "OK" : "DEGRADED") as "OK" | "DEGRADED" | "DOWN",
+      },
+      {
+        name: "Traitement des images",
+        detail:
+          images5min > 0
+            ? `${Math.round((images5min / 300) * 10) / 10} images/s observées`
+            : "Aucune image reçue ces 5 dernières minutes.",
+        status: (images5min > 0 ? "OK" : "DEGRADED") as "OK" | "DEGRADED" | "DOWN",
+      },
+      {
+        name: "Génération des vidéos",
+        detail:
+          (videoCounts.PROCESSING ?? 0) + (videoCounts.PENDING ?? 0) > 0
+            ? `File : ${(videoCounts.PENDING ?? 0) + (videoCounts.PROCESSING ?? 0)} · ${failedVideos} échec(s) en 24 h`
+            : `${failedVideos} échec(s) en 24 h`,
+        status: failedVideos > 0 ? ("DEGRADED" as const) : ("OK" as const),
+      },
+      {
+        name: "Base de données",
+        detail: "PostgreSQL opérationnel.",
+        status: "OK" as const,
+      },
+      {
+        name: "Stockage",
+        detail:
+          quota && quota > 0
+            ? `${this.gb(usedBytes)} utilisés sur ${this.gb(quota)} (${Math.round((usedBytes / quota) * 100)} %)`
+            : `${this.gb(usedBytes)} utilisés`,
+        status: quota && usedBytes / quota > 0.9 ? ("DEGRADED" as const) : ("OK" as const),
+      },
+    ];
+
+    return {
+      generatedAt: new Date().toISOString(),
+      imagesPerSecond: {
+        value: Math.round((images5min / 300) * 10) / 10,
+        averageSeconds: 5 * 60,
+      },
+      rejected24h: {
+        count: rejected24h,
+        ratio: imagesReceived24h + rejected24h > 0 ? rejected24h / (imagesReceived24h + rejected24h) : 0,
+      },
+      rejectedByReason: rejectedByReason.map((r) => ({
+        reason: r.reason ?? "Autre",
+        count: r._count._all,
+      })),
+      videoQueue: {
+        pending: videoCounts.PENDING ?? 0,
+        processing: videoCounts.PROCESSING ?? 0,
+        failed24h: failedVideos,
+      },
+      storage: {
+        usedBytes,
+        quotaBytes: quota,
+        percent: quota && quota > 0 ? Math.round((usedBytes / quota) * 100) : null,
+      },
+      services,
+      incidents: offlineCameras.map((c) => ({
+        type: "Hors ligne",
+        label: c.name,
+        clientName: c.clientName,
+        since: c.offlineSince,
+      })),
+      offlineCameras,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Demandes (exports + protections des preuves)
+  // -------------------------------------------------------------------------
+
+  async requests(query: DemandeQuery): Promise<DemandePage> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 15;
+    const kinds: DemandeKind[] = query.kind ? [query.kind] : ["EXPORT", "EVIDENCE"];
+    // `status` accepte une liste séparée par des virgules (ex. « REQUESTED,APPROVED »).
+    const statuses = query.status?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
+
+    const [exports, evidences, pendingExports, pendingEvidence] = await Promise.all([
+      kinds.includes("EXPORT")
+        ? this.prisma.exportRequest.findMany({
+            where: statuses.length ? { status: { in: statuses as ExportStatus[] } } : {},
+            include: {
+              client: { select: { name: true } },
+              camera: { select: { name: true } },
+              requestedBy: { select: { fullName: true } },
+            },
+            orderBy: { createdAt: "desc" },
+            take: limit * 2,
+          })
+        : Promise.resolve([]),
+      kinds.includes("EVIDENCE")
+        ? this.prisma.evidenceProtection.findMany({
+            where: statuses.length ? { status: { in: statuses as EvidenceStatus[] } } : {},
+            include: {
+              client: { select: { name: true } },
+              camera: { select: { name: true } },
+              requestedBy: { select: { fullName: true } },
+            },
+            orderBy: { createdAt: "desc" },
+            take: limit * 2,
+          })
+        : Promise.resolve([]),
+      this.prisma.exportRequest.count({ where: { status: "REQUESTED" } }),
+      this.prisma.evidenceProtection.count({ where: { status: "REQUESTED" } }),
+    ]);
+
+    const items: DemandeItem[] = [
+      ...exports.map((e) => ({
+        id: e.id,
+        kind: "EXPORT" as const,
+        clientId: e.clientId,
+        clientName: e.client?.name ?? null,
+        cameraId: e.cameraId,
+        cameraName: e.camera?.name ?? null,
+        scopeLabel: e.camera?.name ?? "Toutes les caméras",
+        periodStart: e.periodStart.toISOString(),
+        periodEnd: e.periodEnd.toISOString(),
+        receivedAt: e.createdAt.toISOString(),
+        status: e.status,
+        detailLines: [
+          { label: "Demandé par", value: e.requestedBy?.fullName ?? "—" },
+          { label: "Motif", value: e.reason ?? "—" },
+          ...(e.rejectionReason
+            ? [{ label: "Motif en cas de refus", value: e.rejectionReason }]
+            : []),
+        ],
+        incidentReference: null,
+        reason: e.reason,
+      })),
+      ...evidences.map((ev) => ({
+        id: ev.id,
+        kind: "EVIDENCE" as const,
+        clientId: ev.clientId,
+        clientName: ev.client?.name ?? null,
+        cameraId: ev.cameraId,
+        cameraName: ev.camera?.name ?? null,
+        scopeLabel: ev.camera?.name ?? "—",
+        periodStart: ev.periodStart.toISOString(),
+        periodEnd: ev.periodEnd.toISOString(),
+        receivedAt: ev.createdAt.toISOString(),
+        status: ev.status,
+        detailLines: [
+          { label: "Incident", value: ev.incidentReference ?? "—" },
+          { label: "Motif", value: ev.reason },
+          ...(ev.liftReason ? [{ label: "Motif de levée", value: ev.liftReason }] : []),
+        ],
+        incidentReference: ev.incidentReference,
+        reason: ev.reason,
+      })),
+    ]
+      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+      .slice((page - 1) * limit, page * limit);
+
+    const total =
+      (kinds.includes("EXPORT")
+        ? await this.prisma.exportRequest.count({
+            where: statuses.length ? { status: { in: statuses as ExportStatus[] } } : {},
+          })
+        : 0) +
+      (kinds.includes("EVIDENCE")
+        ? await this.prisma.evidenceProtection.count({
+            where: statuses.length ? { status: { in: statuses as EvidenceStatus[] } } : {},
+          })
+        : 0);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      counts: { pending: pendingExports + pendingEvidence, ongoing: 0 },
+    };
+  }
+
+  async reviewExport(
+    actor: AuthUser,
+    id: string,
+    status: "APPROVED" | "REJECTED",
+    reason: string | null,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const request = await this.prisma.exportRequest.findUnique({ where: { id } });
+    if (!request) throw notFound("EXPORT_NOT_FOUND", "Demande d'export introuvable.");
+    if (request.status !== "REQUESTED") {
+      throw unprocessable("EXPORT_NOT_PENDING", "Cette demande a déjà été traitée.");
+    }
+    if (status === "REJECTED" && !reason?.trim()) {
+      throw unprocessable("REJECTION_REASON_REQUIRED", "Le motif de refus est requis.");
+    }
+    await this.prisma.exportRequest.update({
+      where: { id },
+      data: {
+        status,
+        reviewedById: actor.id,
+        reviewedAt: new Date(),
+        rejectionReason: status === "REJECTED" ? reason : null,
+      },
+    });
+    await this.audit.record({
+      action: status === "APPROVED" ? "export.approved" : "export.rejected",
+      actor: actorOf(actor),
+      meta,
+      target: { type: "export_request", id, label: `${request.periodStart.toISOString().slice(0, 10)}` },
+      clientId: request.clientId,
+      reason,
+    });
+  }
+
+  async reviewEvidence(
+    actor: AuthUser,
+    id: string,
+    status: "ACTIVE" | "REJECTED",
+    reason: string | null,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const protection = await this.prisma.evidenceProtection.findUnique({ where: { id } });
+    if (!protection) throw notFound("EVIDENCE_NOT_FOUND", "Demande de protection introuvable.");
+    if (protection.status !== "REQUESTED") {
+      throw unprocessable("EVIDENCE_NOT_PENDING", "Cette demande a déjà été traitée.");
+    }
+    if (status === "REJECTED" && !reason?.trim()) {
+      throw unprocessable("REJECTION_REASON_REQUIRED", "Le motif de refus est requis.");
+    }
+    await this.prisma.evidenceProtection.update({
+      where: { id },
+      data:
+        status === "ACTIVE"
+          ? { status, validatedById: actor.id, validatedAt: new Date() }
+          : { status, validatedById: actor.id, liftReason: reason },
+    });
+    await this.audit.record({
+      action: status === "ACTIVE" ? "evidence.validated" : "evidence.rejected",
+      actor: actorOf(actor),
+      meta,
+      target: { type: "evidence_protection", id },
+      clientId: protection.clientId,
+      reason,
+    });
+  }
+
+  /** « Prévenir le client » : notification multi-canal pour une caméra hors ligne. */
+  async notifyIncident(actor: AuthUser, cameraId: string, meta: RequestMeta): Promise<void> {
+    const camera = await this.prisma.camera.findUnique({
+      where: { id: cameraId },
+      select: {
+        id: true,
+        name: true,
+        clientId: true,
+        lastImageAt: true,
+        client: { select: { name: true } },
+      },
+    });
+    if (!camera?.clientId) throw notFound("CAMERA_NOT_FOUND", "Caméra introuvable.");
+    await this.notifications.notify({
+      event: "camera.offline",
+      clientId: camera.clientId,
+      payload: {
+        cameraName: camera.name,
+        since: camera.lastImageAt ? fmtSince(camera.lastImageAt) : "un certain temps",
+      },
+      dedupeKey: `incident:${cameraId}`,
+      dedupeWindowSeconds: 3600,
+    });
+    await this.audit.record({
+      action: "supervision.incident.notified",
+      actor: actorOf(actor),
+      meta,
+      target: { type: "camera", id: cameraId, label: camera.name },
+      clientId: camera.clientId,
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Paramètres
+  // -------------------------------------------------------------------------
+
+  async listSettings(): Promise<SettingItem[]> {
+    const rows = await this.prisma.setting.findMany({ orderBy: { key: "asc" } });
+    return rows.map((s) => ({
+      key: s.key,
+      value: s.value,
+      description: s.description,
+      updatedAt: s.updatedAt.toISOString(),
+    }));
+  }
+
+  async updateSetting(
+    actor: AuthUser,
+    key: string,
+    value: unknown,
+    meta: RequestMeta,
+  ): Promise<SettingItem> {
+    const existing = await this.prisma.setting.findUnique({ where: { key } });
+    if (!existing) throw notFound("SETTING_NOT_FOUND", "Paramètre introuvable.");
+    const updated = await this.prisma.setting.update({
+      where: { key },
+      data: { value: value as Prisma.InputJsonValue, updatedById: actor.id },
+    });
+    await this.audit.record({
+      action: "setting.updated",
+      actor: actorOf(actor),
+      meta,
+      target: { type: "setting", id: key, label: key },
+      metadata: { from: existing.value, to: value },
+    });
+    return {
+      key: updated.key,
+      value: updated.value,
+      description: updated.description,
+      updatedAt: updated.updatedAt.toISOString(),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+
+  private toSupervisionCamera(c: {
+    id: string;
+    name: string;
+    lastImageAt: Date | null;
+    captureIntervalSeconds: number;
+    client: { name: string } | null;
+  }): SupervisionCamera {
+    const offlineSince =
+      c.lastImageAt === null
+        ? null
+        : new Date(c.lastImageAt.getTime() + OFFLINE_THRESHOLD_MS).toISOString();
+    return {
+      id: c.id,
+      name: c.name,
+      clientName: c.client?.name ?? null,
+      lastImageAt: c.lastImageAt?.toISOString() ?? null,
+      captureIntervalSeconds: c.captureIntervalSeconds,
+      offlineSince,
+    };
+  }
+
+  private gb(bytes: number): string {
+    return `${(bytes / 1024 ** 3).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} To`;
+  }
+}

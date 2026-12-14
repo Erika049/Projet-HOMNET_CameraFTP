@@ -14,10 +14,16 @@ import {
   IconUsers,
   IconVideo,
 } from "../components/ui-icons";
+import { ArchivePage } from "../features/admin/archive/ArchivePage";
 import { AuditPage } from "../features/admin/audit/AuditPage";
+import { CamerasPage } from "../features/admin/cameras/CamerasPage";
 import { ClientDetailPage } from "../features/admin/clients/ClientDetailPage";
 import { ClientsListPage } from "../features/admin/clients/ClientsListPage";
+import { DashboardPage } from "../features/admin/dashboard/DashboardPage";
+import { OffersPage } from "../features/admin/offers/OffersPage";
+import { RequestsPage } from "../features/admin/requests/RequestsPage";
 import { StaffPage } from "../features/admin/staff/StaffPage";
+import { SupervisionPage } from "../features/admin/supervision/SupervisionPage";
 import { ChangePasswordPage } from "../features/identity/ChangePasswordPage";
 import { ForgotPasswordPage } from "../features/identity/ForgotPasswordPage";
 import { LoginPage } from "../features/identity/LoginPage";
@@ -47,7 +53,11 @@ export function consoleRoutes() {
 
       <Route element={<RequireStaff />}>
         <Route element={<AdminShell />}>
-          <Route path="/admin" element={<Navigate to="/admin/clients" replace />} />
+          <Route path="/admin" element={<Navigate to="/admin/tableau-de-bord" replace />} />
+          <Route
+            path="/admin/tableau-de-bord"
+            element={<DashboardPage />}
+          />
           <Route
             path="/admin/clients"
             element={
@@ -63,6 +73,42 @@ export function consoleRoutes() {
                 <ClientDetailPage />
               </Guard>
             }
+          />
+          <Route
+            path="/admin/cameras"
+            element={
+              <Guard permission="cameras.read">
+                <CamerasPage />
+              </Guard>
+            }
+          />
+          <Route
+            path="/admin/offres"
+            element={
+              <Guard permission="settings.manage">
+                <OffersPage />
+              </Guard>
+            }
+          />
+          <Route
+            path="/admin/archivage"
+            element={
+              <Guard permission="archives.manage">
+                <ArchivePage />
+              </Guard>
+            }
+          />
+          <Route
+            path="/admin/demandes"
+            element={
+              <Guard permission="exports.validate">
+                <RequestsPage />
+              </Guard>
+            }
+          />
+          <Route
+            path="/admin/supervision"
+            element={<SupervisionPage />}
           />
           <Route
             path="/admin/journal"

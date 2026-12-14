@@ -6,3 +6,4 @@ export * from "./audit";
 export * from "./notifications";
 export * from "./video";
 export * from "./camera";
+export * from "./console";
