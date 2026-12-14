@@ -1,6 +1,6 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
-import { PrismaClient, type UserRole } from "@prisma/client";
+import { PrismaClient, type Role as UserRole } from "@prisma/client";
 import argon2 from "argon2";
 import { randomBytes } from "node:crypto";
 import request from "supertest";
@@ -56,7 +56,7 @@ export async function createUser(
   const user = await prisma.user.create({
     data: {
       login,
-      displayName: `Test ${login}`,
+      fullName: `Test ${login}`,
       role,
       phone,
       email: `${login}@example.cm`,

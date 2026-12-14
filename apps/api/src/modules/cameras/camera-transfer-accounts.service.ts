@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
-import type { CameraStatus, CameraTransferAccountStatus, ClientStatus } from "@prisma/client";
+import type { CameraStatus, ClientStatus, TransferAccountStatus } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import type { CameraTransferCredentials } from "@camera-ftp/shared";
 import { ClientLifecycleHooks } from "../clients/client-lifecycle.hooks";
@@ -18,9 +18,9 @@ export function createTransferPassword(): string {
 
 export function isTransferAccountEnabled(
   cameraStatus: CameraStatus,
-  clientStatus: ClientStatus,
+  clientStatus: ClientStatus | null,
 ): boolean {
-  return cameraStatus !== "desactivee" && clientStatus === "ACTIVE";
+  return cameraStatus !== "SUSPENDED" && cameraStatus !== "DETACHED" && clientStatus === "ACTIVE";
 }
 
 @Injectable()
@@ -37,7 +37,7 @@ export class CameraTransferAccountsService implements OnModuleInit {
   onModuleInit(): void {
     this.hooks.register({
       name: "cameras",
-      onClientDisabled: (clientId) => this.synchronizeClient(clientId, "DISABLED"),
+      onClientDisabled: (clientId) => this.synchronizeClient(clientId, "DEACTIVATED"),
       onClientReactivated: (clientId) => this.synchronizeClient(clientId, "ACTIVE"),
       onClientTerminated: (clientId) => this.synchronizeClient(clientId, "TERMINATED"),
     });
@@ -64,7 +64,7 @@ export class CameraTransferAccountsService implements OnModuleInit {
       record: {
         username: credentials.username,
         homeDir: credentials.homeDir,
-        status: enabled ? "actif" : "suspendu",
+        status: enabled ? "ACTIVE" : "BLOCKED",
       },
       credentials,
     };
@@ -73,12 +73,12 @@ export class CameraTransferAccountsService implements OnModuleInit {
   async synchronize(
     record: CameraRecord,
     cameraStatus: CameraStatus,
-  ): Promise<CameraTransferAccountStatus | undefined> {
+  ): Promise<TransferAccountStatus | undefined> {
     if (!record.transferAccount) return undefined;
 
-    const enabled = isTransferAccountEnabled(cameraStatus, record.client.status);
+    const enabled = isTransferAccountEnabled(cameraStatus, record.client?.status ?? null);
     await this.gateway.setUserEnabled(record.transferAccount.username, enabled);
-    return enabled ? "actif" : "suspendu";
+    return enabled ? "ACTIVE" : "BLOCKED";
   }
 
   async synchronizeClient(clientId: string, clientStatus: ClientStatus): Promise<void> {
@@ -88,7 +88,7 @@ export class CameraTransferAccountsService implements OnModuleInit {
       await this.gateway.setUserEnabled(account.username, enabled);
       await this.repository.updateTransferAccountStatus(
         account.cameraId,
-        enabled ? "actif" : "suspendu",
+        enabled ? "ACTIVE" : "BLOCKED",
       );
     }
   }

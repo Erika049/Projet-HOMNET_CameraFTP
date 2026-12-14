@@ -175,7 +175,7 @@ export class VideoPolicyService {
 
   private existingVideoFor(context: VideoPolicyContext) {
     const video = context.existingVideo;
-    if (!video || video.status === "echec" || video.status === "annulee") return null;
+    if (!video || video.status === "FAILED" || video.status === "CANCELLED") return null;
     return video;
   }
 }

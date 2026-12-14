@@ -42,7 +42,7 @@ function loadedJob(
       from: FROM,
       to: options.to ?? new Date(FROM.getTime() + 42_000),
       cadence: options.cadence ?? 15,
-      status: options.status ?? "en_attente",
+      status: options.status ?? "PENDING",
       captureIntervalSeconds: 3,
     },
     images:
@@ -131,7 +131,7 @@ describe("TimelapseProcessor", () => {
 
     const result = await processor.process(jobData());
 
-    assert.equal(result.status, "terminee");
+    assert.equal(result.status, "COMPLETED");
     assert.equal(result.frameCount, 15);
     assert.equal(result.storageKey, `clients/${CLIENT_ID}/videos/${REQUEST_ID}.mp4`);
     assert.equal(repository.runningCount, 1);
@@ -147,7 +147,7 @@ describe("TimelapseProcessor", () => {
 
     const completion = repository.completions[0];
     assert.ok(completion);
-    assert.equal(completion.status, "terminee");
+    assert.equal(completion.status, "COMPLETED");
     assert.equal(completion.imageCount, 15);
     assert.equal(completion.missingImageCount, 0);
     assert.equal(completion.durationSeconds, 1);
@@ -169,9 +169,9 @@ describe("TimelapseProcessor", () => {
 
     const result = await processor.process(jobData({ to: to.toISOString() }));
 
-    assert.equal(result.status, "terminee_avec_avertissement");
+    assert.equal(result.status, "COMPLETED_WITH_WARNINGS");
     assert.equal(result.frameCount, 3);
-    assert.equal(repository.completions[0]?.status, "terminee_avec_avertissement");
+    assert.equal(repository.completions[0]?.status, "COMPLETED_WITH_WARNINGS");
     assert.equal(repository.completions[0]?.missingImageCount, 9);
   });
 
@@ -184,7 +184,7 @@ describe("TimelapseProcessor", () => {
 
     const result = await processor.process(jobData());
 
-    assert.equal(result.status, "echec");
+    assert.equal(result.status, "FAILED");
     assert.equal(repository.failures[0]?.code, "NO_IMAGES");
     assert.equal(storage.downloads.length, 0);
     assert.equal(storage.uploads.length, 0);
@@ -199,13 +199,13 @@ describe("TimelapseProcessor", () => {
 
     const result = await processor.process(jobData());
 
-    assert.equal(result.status, "echec");
+    assert.equal(result.status, "FAILED");
     assert.equal(repository.failures[0]?.code, "INVALID_VIDEO_CADENCE");
     assert.equal(storage.downloads.length, 0);
   });
 
   it("ignore une demande déjà terminée", async () => {
-    const job = loadedJob({ status: "terminee" });
+    const job = loadedJob({ status: "COMPLETED" });
     const repository = new FakeRepository(job);
     const storage = new FakeStorage();
     const encoder = new FakeEncoder();

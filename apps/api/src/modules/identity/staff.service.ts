@@ -31,7 +31,7 @@ export class StaffService {
   async list(): Promise<StaffMember[]> {
     const users = await this.prisma.user.findMany({
       where: { role: { in: [...STAFF_ROLES] } },
-      orderBy: { displayName: "asc" },
+      orderBy: { fullName: "asc" },
     });
     return users.map(toStaff);
   }
@@ -49,7 +49,7 @@ export class StaffService {
       const created = await tx.user.create({
         data: {
           login: input.login,
-          displayName: input.displayName,
+          fullName: input.displayName,
           email: input.email,
           phone: input.phone,
           role: input.role,
@@ -62,7 +62,7 @@ export class StaffService {
           action: "staff.created",
           actor: actorOf(actor),
           meta,
-          target: { type: "user", id: created.id, label: created.displayName },
+          target: { type: "user", id: created.id, label: created.fullName },
           metadata: { role: created.role },
         },
         tx,
@@ -76,14 +76,14 @@ export class StaffService {
       userId: user.id,
       payload: {
         companyName: "HOMNET",
-        contactName: user.displayName,
+        contactName: user.fullName,
         login: user.login,
         link,
         validity: `${ACTIVATION_TTL_HOURS} heures`,
       },
       redactedPayload: {
         companyName: "HOMNET",
-        contactName: user.displayName,
+        contactName: user.fullName,
         login: user.login,
         link: "[lien masqué]",
         validity: `${ACTIVATION_TTL_HOURS} heures`,
@@ -107,7 +107,7 @@ export class StaffService {
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
-        displayName: input.displayName,
+        fullName: input.displayName,
         email: input.email,
         phone: input.phone,
         role: input.role,
@@ -120,7 +120,7 @@ export class StaffService {
         action: "staff.role_changed",
         actor: actorOf(actor),
         meta,
-        target: { type: "user", id, label: updated.displayName },
+        target: { type: "user", id, label: updated.fullName },
         metadata: { from: target.role, to: input.role },
       });
     }
@@ -150,7 +150,7 @@ export class StaffService {
       action: active ? "staff.reactivated" : "staff.disabled",
       actor: actorOf(actor),
       meta,
-      target: { type: "user", id, label: updated.displayName },
+      target: { type: "user", id, label: updated.fullName },
     });
     return toStaff(updated);
   }
@@ -177,7 +177,7 @@ function toStaff(u: User): StaffMember {
   return {
     id: u.id,
     login: u.login,
-    displayName: u.displayName,
+    displayName: u.fullName,
     email: u.email,
     phone: u.phone,
     role: u.role,

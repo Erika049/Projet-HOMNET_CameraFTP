@@ -5,7 +5,7 @@ import type {
   OtpChallengeResponse,
   OtpChannel,
 } from "@camera-ftp/shared";
-import type { PasswordResetKind, Prisma, User } from "@prisma/client";
+import type { Prisma, ResetMethod, User } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { AppException, notFound, tooMany, unauthorized, unprocessable } from "../../common/errors";
 import { RedisService } from "../../common/redis/redis.service";
@@ -27,7 +27,7 @@ const FORGOT_LIMIT_PER_HOUR = 5;
 
 export interface ResetTokenInfo {
   valid: boolean;
-  kind: PasswordResetKind | null;
+  kind: ResetMethod | null;
   login: string | null;
   expiresAt: string | null;
 }
@@ -89,7 +89,7 @@ export class PasswordResetService {
 
     await this.audit.recordSafely({
       action: "auth.password.forgot_requested",
-      actor: user ? { userId: user.id, role: user.role, label: user.displayName } : UNKNOWN_ACTOR,
+      actor: user ? { userId: user.id, role: user.role, label: user.fullName } : UNKNOWN_ACTOR,
       meta,
       result: eligible ? "SUCCESS" : "FAILURE",
       target: { type: "login", label: `Identifiant « ${id} »` },
@@ -197,7 +197,7 @@ export class PasswordResetService {
     if (!row) return { valid: false, kind: null, login: null, expiresAt: null };
     return {
       valid: true,
-      kind: row.kind,
+      kind: row.method,
       login: row.user.login,
       expiresAt: row.expiresAt.toISOString(),
     };
@@ -249,13 +249,13 @@ export class PasswordResetService {
     await this.sessions.invalidate(row.userId);
     await this.audit.record({
       action: "auth.password.reset",
-      actor: { userId: row.user.id, role: row.user.role, label: row.user.displayName },
+      actor: { userId: row.user.id, role: row.user.role, label: row.user.fullName },
       meta,
       target: { type: "user", id: row.user.id, label: row.user.login },
       clientId: row.user.clientId,
-      metadata: { via: row.kind, sessionsClosed },
+      metadata: { via: row.method, sessionsClosed },
     });
-    if (row.kind !== "ACTIVATION") {
+    if (row.method !== "ACTIVATION") {
       await this.notifications.notify({
         event: "account.password_changed",
         userIds: [row.userId],
@@ -347,7 +347,14 @@ export class PasswordResetService {
       const closed = await this.tokens.revokeAllForUsers([userId], tx);
       const resetToken =
         input.method === "LINK"
-          ? await this.createToken(userId, "ADMIN_LINK", linkExpiresAt, actor.userId, tx)
+          ? await this.createToken(
+              userId,
+              "ADMIN_LINK",
+              linkExpiresAt,
+              actor.userId,
+              tx,
+              input.reason,
+            )
           : null;
       return { sessionsClosed: closed, token: resetToken };
     });
@@ -422,7 +429,7 @@ export class PasswordResetService {
       target: {
         type: "user",
         id: userId,
-        label: target.client ? `${target.login} · ${target.client.companyName}` : target.login,
+        label: target.client ? `${target.login} · ${target.client.name}` : target.login,
       },
       clientId: target.clientId,
       reason: input.reason,
@@ -461,15 +468,16 @@ export class PasswordResetService {
 
   private async createToken(
     userId: string,
-    kind: PasswordResetKind,
+    method: ResetMethod,
     expiresAt: Date,
-    createdById: string | null,
+    initiatedById: string | null,
     tx?: Prisma.TransactionClient,
+    reason?: string,
   ): Promise<string> {
     const db = tx ?? this.prisma;
     const token = randomBytes(32).toString("base64url");
     await db.passwordResetToken.create({
-      data: { userId, kind, tokenHash: sha256(token), expiresAt, createdById },
+      data: { userId, method, tokenHash: sha256(token), expiresAt, initiatedById, reason },
     });
     return token;
   }

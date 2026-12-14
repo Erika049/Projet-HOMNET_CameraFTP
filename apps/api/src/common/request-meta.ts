@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 
 /** Contexte d'une requête, transmis explicitement aux services qui auditent. */
+/** Longueurs bornées par les colonnes `user_agent` VarChar(255) et `ip_address` VarChar(45). */
 export interface RequestMeta {
   ip: string | null;
   userAgent: string | null;
@@ -25,7 +26,7 @@ export function extractRequestMeta(req: Request): RequestMeta {
   const userAgent = req.headers["user-agent"];
   return {
     ip: req.ip ?? null,
-    userAgent: typeof userAgent === "string" ? userAgent.slice(0, 300) : null,
+    userAgent: typeof userAgent === "string" ? userAgent.slice(0, 255) : null,
     requestId: (req.headers["x-request-id"] as string | undefined) ?? null,
   };
 }

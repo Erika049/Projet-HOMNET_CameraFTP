@@ -19,7 +19,7 @@ function videoItem(overrides: Partial<VideoItem> = {}): VideoItem {
     from: FROM,
     to: TO,
     cadence: 15,
-    status: "en_attente",
+    status: "PENDING",
     createdAt: "2026-12-06T18:30:00.000Z",
     imageCount: 120,
     durationSeconds: 8,
@@ -107,7 +107,7 @@ describe("VideoController", () => {
     const service = createServiceMock();
     const presenter = createPresenterMock();
     const item = videoItem({ imageCount: 120 });
-    service.create.mockResolvedValue({ id: REQUEST_ID, status: "en_attente" });
+    service.create.mockResolvedValue({ id: REQUEST_ID, status: "PENDING" });
     service.get.mockResolvedValue({ id: REQUEST_ID });
     presenter.present.mockResolvedValue(item);
     const controller = createController(service, presenter);
@@ -136,7 +136,7 @@ describe("VideoController", () => {
   it("pagine et présente la bibliothèque", async () => {
     const service = createServiceMock();
     const presenter = createPresenterMock();
-    const item = videoItem({ status: "terminee" });
+    const item = videoItem({ status: "COMPLETED" });
     service.list.mockResolvedValue({ items: [{ id: REQUEST_ID }], total: 1 });
     presenter.present.mockResolvedValue(item);
     const controller = createController(service, presenter);
@@ -144,11 +144,11 @@ describe("VideoController", () => {
     const result = await controller.list(CLIENT_ID, {
       page: "2",
       limit: "10",
-      status: "terminee",
+      status: "COMPLETED",
     });
 
     expect(result).toEqual([item]);
-    expect(service.list).toHaveBeenCalledWith(CLIENT_ID, 2, 10, "terminee");
+    expect(service.list).toHaveBeenCalledWith(CLIENT_ID, 2, 10, "COMPLETED");
   });
 
   it("prépare le téléchargement d'une vidéo disponible", async () => {

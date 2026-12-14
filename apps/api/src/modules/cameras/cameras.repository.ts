@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { CameraStatus, CameraTransferAccountStatus, Prisma } from "@prisma/client";
+import type { CameraStatus, Prisma, TransferAccountStatus } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
 import {
   cameraListInclude,
@@ -65,7 +65,7 @@ export class CamerasRepository {
   findClient(clientId: string): Promise<CameraClientRecord | null> {
     return this.prisma.client.findUnique({
       where: { id: clientId },
-      select: { id: true, companyName: true, status: true },
+      select: { id: true, name: true, status: true },
     });
   }
 
@@ -83,10 +83,11 @@ export class CamerasRepository {
         manufacturer: input.manufacturer,
         model: input.model,
         location: input.location,
-        resolution: input.resolution,
-        transferProtocol: input.transferProtocol,
+        resolutionWidth: input.resolutionWidth,
+        resolutionHeight: input.resolutionHeight,
+        protocol: input.protocol,
         captureIntervalSeconds: input.captureIntervalSeconds,
-        status: "en_attente",
+        status: "PENDING",
         transferAccount: { create: transferAccount },
       },
       include: cameraListInclude,
@@ -104,12 +105,21 @@ export class CamerasRepository {
   updateStatus(
     id: string,
     status: CameraStatus,
-    transferStatus?: CameraTransferAccountStatus,
+    transferStatus?: TransferAccountStatus,
   ): Promise<CameraRecord> {
     return this.prisma.$transaction(async (transaction) => {
+      const previous = await transaction.camera.findUniqueOrThrow({
+        where: { id },
+        select: { status: true },
+      });
       await transaction.camera.update({ where: { id }, data: { status } });
+      if (previous.status !== status) {
+        await transaction.cameraStatusHistory.create({
+          data: { cameraId: id, fromStatus: previous.status, toStatus: status },
+        });
+      }
       if (transferStatus) {
-        await transaction.cameraTransferAccount.updateMany({
+        await transaction.transferAccount.updateMany({
           where: { cameraId: id },
           data: { status: transferStatus },
         });
@@ -123,25 +133,25 @@ export class CamerasRepository {
 
   async updateTransferAccountStatus(
     cameraId: string,
-    status: CameraTransferAccountStatus,
+    status: TransferAccountStatus,
   ): Promise<void> {
-    await this.prisma.cameraTransferAccount.updateMany({
+    await this.prisma.transferAccount.updateMany({
       where: { cameraId },
       data: { status },
     });
   }
 
   async markPasswordReset(cameraId: string): Promise<void> {
-    await this.prisma.cameraTransferAccount.update({
+    await this.prisma.transferAccount.update({
       where: { cameraId },
-      data: { lastPasswordResetAt: new Date() },
+      data: { passwordSetAt: new Date() },
     });
   }
 
   async findTransferAccountsByClient(
     clientId: string,
   ): Promise<{ cameraId: string; username: string; cameraStatus: CameraStatus }[]> {
-    const accounts = await this.prisma.cameraTransferAccount.findMany({
+    const accounts = await this.prisma.transferAccount.findMany({
       where: { camera: { clientId } },
       select: { username: true, cameraId: true, camera: { select: { status: true } } },
       orderBy: { createdAt: "asc" },

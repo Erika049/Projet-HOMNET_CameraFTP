@@ -94,7 +94,7 @@ describe("VideoPolicyService", () => {
           from: FROM,
           to: TO,
           cadence: 15,
-          status: "terminee",
+          status: "COMPLETED",
         },
       }),
     );
@@ -107,7 +107,7 @@ describe("VideoPolicyService", () => {
       from: FROM.toISOString(),
       to: TO.toISOString(),
       cadence: 15,
-      status: "terminee",
+      status: "COMPLETED",
     });
   });
 
@@ -152,7 +152,7 @@ describe("VideoPolicyService", () => {
       from: FROM,
       to: TO,
       cadence: 15 as const,
-      status: "terminee" as const,
+      status: "COMPLETED" as const,
     };
 
     expectRuleError(

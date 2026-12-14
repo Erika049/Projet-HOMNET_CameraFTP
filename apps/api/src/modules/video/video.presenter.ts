@@ -2,12 +2,10 @@ import { Injectable } from "@nestjs/common";
 import type { DownloadLink, VideoCadence, VideoItem } from "@camera-ftp/shared";
 import type { Prisma } from "@prisma/client";
 import { MinioStorageService } from "../../storage/minio-storage.service";
+import type { videoInclude } from "./video.repository";
 
-export type VideoRequestWithRelations = Prisma.VideoRequestGetPayload<{
-  include: {
-    camera: { select: { name: true } };
-    video: true;
-  };
+export type VideoRequestWithRelations = Prisma.TimelapseVideoGetPayload<{
+  include: typeof videoInclude;
 }>;
 
 @Injectable()
@@ -15,45 +13,47 @@ export class VideoPresenter {
   constructor(private readonly storage: MinioStorageService) {}
 
   async present(record: VideoRequestWithRelations): Promise<VideoItem> {
-    const video = this.availableVideo(record);
-    const videoUrl = video ? await this.storage.playbackUrl(video.storageKey) : null;
+    const objectKey = this.availableObjectKey(record);
+    const videoUrl = objectKey ? await this.storage.playbackUrl(objectKey) : null;
 
     return {
       id: record.id,
-      name: record.name ?? `Timelapse ${record.camera.name}`,
+      name: record.name,
       cameraId: record.cameraId,
       cameraName: record.camera.name,
       from: record.periodStart.toISOString(),
       to: record.periodEnd.toISOString(),
-      cadence: record.cadence as VideoCadence,
+      cadence: record.fps as VideoCadence,
       status: record.status,
       createdAt: record.createdAt.toISOString(),
-      imageCount: record.imageCount,
+      imageCount: record.imageCount ?? 0,
       durationSeconds:
-        video?.durationSeconds ?? Math.round(record.imageCount / Math.max(1, record.cadence)),
+        (objectKey ? record.durationSeconds : null) ??
+        Math.round((record.imageCount ?? 0) / Math.max(1, record.fps)),
       progressPercent: record.progressPercent,
-      sizeBytes: video?.sizeBytes ?? null,
+      sizeBytes: objectKey && record.sizeBytes !== null ? Number(record.sizeBytes) : null,
       videoUrl,
       warning: this.warningFor(record),
     };
   }
 
   async downloadLink(record: VideoRequestWithRelations): Promise<DownloadLink | null> {
-    const video = this.availableVideo(record);
-    if (!video) return null;
-    return this.storage.downloadLink(video.storageKey, videoFileName(record));
+    const objectKey = this.availableObjectKey(record);
+    if (!objectKey) return null;
+    return this.storage.downloadLink(objectKey, videoFileName(record));
   }
 
-  private availableVideo(record: VideoRequestWithRelations) {
-    return record.video && record.video.deletedAt === null ? record.video : null;
+  private availableObjectKey(record: VideoRequestWithRelations): string | null {
+    return record.deletedAt === null ? record.objectKey : null;
   }
 
   private warningFor(record: VideoRequestWithRelations): string | null {
-    if (record.status === "echec") {
+    if (record.status === "FAILED") {
       return record.errorMessage ?? "La génération de la vidéo a échoué.";
     }
 
-    if (record.status === "terminee_avec_avertissement") {
+    if (record.status === "COMPLETED_WITH_WARNINGS") {
+      if (record.warning) return record.warning;
       if (record.missingImageCount > 0) {
         return `${record.missingImageCount} image${
           record.missingImageCount > 1 ? "s" : ""
@@ -67,7 +67,7 @@ export class VideoPresenter {
 }
 
 function videoFileName(record: VideoRequestWithRelations): string {
-  const name = record.name ?? record.camera.name;
+  const name = record.name || record.camera.name;
   const safeName =
     name
       .normalize("NFD")
