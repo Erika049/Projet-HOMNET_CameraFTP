@@ -79,16 +79,16 @@ async function upsertPlans(): Promise<void> {
     {
       code: "STANDARD",
       name: "Standard",
-      description: "Pour les petits sites : 3 caméras, conservation 7 jours.",
-      maxCameras: 3,
+      description: "Pour les petits sites : 4 caméras, conservation 7 jours.",
+      maxCameras: 4,
       minCaptureIntervalSec: 3,
-      maxImageWidth: 1280,
-      maxImageHeight: 720,
+      maxImageWidth: 640,
+      maxImageHeight: 480,
       retentionDays: 7,
       extendedRetentionDays: 0,
-      storageQuotaBytes: BigInt(10 * GO),
+      storageQuotaBytes: BigInt(200 * GO),
       maxConcurrentVideoJobs: 1,
-      maxVideoPeriodHours: 24,
+      maxVideoPeriodHours: 12,
       maxStoredVideos: 3,
       maxExportsPerMonth: 5,
       supportChannels: ["EMAIL"],
@@ -100,13 +100,13 @@ async function upsertPlans(): Promise<void> {
       description: "Jusqu'à 10 caméras, 1 image / s, conservation prolongée à J37.",
       maxCameras: 10,
       minCaptureIntervalSec: 1,
-      maxImageWidth: 1920,
-      maxImageHeight: 1080,
+      maxImageWidth: 1280,
+      maxImageHeight: 720,
       retentionDays: 7,
       extendedRetentionDays: 30,
-      storageQuotaBytes: BigInt(50 * GO),
+      storageQuotaBytes: null,
       maxConcurrentVideoJobs: 2,
-      maxVideoPeriodHours: 48,
+      maxVideoPeriodHours: 24,
       maxStoredVideos: 10,
       maxExportsPerMonth: 20,
       supportChannels: ["EMAIL", "PHONE"],
@@ -134,7 +134,7 @@ async function upsertPlans(): Promise<void> {
   ];
   for (const plan of plans) {
     const { code, ...data } = plan;
-    await prisma.plan.upsert({ where: { code }, update: {}, create: { code, ...data } });
+    await prisma.plan.upsert({ where: { code }, update: data, create: { code, ...data } });
   }
 }
 

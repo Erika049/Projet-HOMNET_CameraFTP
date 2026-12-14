@@ -10,11 +10,17 @@ import {
   Text,
   TextInput,
   Title,
+  UnstyledButton,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { PlanSummary, PlanUpdateInput } from "@camera-ftp/shared";
+import type {
+  PlanCreateInput,
+  PlanSummary,
+  PlanUpdateInput,
+} from "@camera-ftp/shared";
+import { IconAlert, IconCopy, IconPlus } from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatNumber } from "../../../lib/format";
 import { can, useSession } from "../../../lib/session";
@@ -23,31 +29,65 @@ interface FieldSpec {
   key: keyof PlanUpdateInput;
   label: string;
   hint?: string;
-  suffix?: string;
 }
 
 const EDITABLE_FIELDS: FieldSpec[] = [
   { key: "maxCameras", label: "Caméras max.", hint: "vide = illimité" },
   { key: "minCaptureIntervalSec", label: "Intervalle min. (s)", hint: "3 = 1 image / 3 s" },
-  { key: "retentionDays", label: "Conservation (jours)", hint: "ex. 7" },
-  { key: "extendedRetentionDays", label: "Prolongation (jours)", hint: "ex. 30 en Premium" },
-  { key: "storageQuotaBytes", label: "Stockage (octets)", hint: "vide = illimité" },
-  { key: "maxConcurrentVideoJobs", label: "Vidéos simultanées" },
+  { key: "maxImageWidth", label: "Largeur image max.", hint: "vide = illimité" },
+  { key: "maxImageHeight", label: "Hauteur image max.", hint: "vide = illimité" },
+  { key: "retentionDays", label: "Conservation (jours)" },
+  { key: "extendedRetentionDays", label: "Prolongation (jours)" },
+  { key: "maxConcurrentVideoJobs", label: "Générations simultanées" },
   { key: "maxVideoPeriodHours", label: "Période vidéo max. (h)" },
   { key: "maxStoredVideos", label: "Vidéos conservées", hint: "vide = illimité" },
   { key: "maxExportsPerMonth", label: "Exports / mois", hint: "vide = illimité" },
   { key: "validityDays", label: "Validité (jours)", hint: "vide = sans expiration" },
 ];
 
-function describe(plan: PlanSummary): { label: string; value: string }[] {
+type BadgeTone = "standard" | "premium" | "entreprise";
+
+const BADGE_TONES: Record<string, { tone: BadgeTone; colors: { text: string; bg: string; dot: string } }> = {
+  STANDARD: {
+    tone: "standard",
+    colors: { text: "#1E293B", bg: "#F1F5F9", dot: "#64748B" },
+  },
+  PREMIUM: {
+    tone: "premium",
+    colors: { text: "#1D4ED8", bg: "#EFF6FF", dot: "#3B82F6" },
+  },
+  ENTREPRISE: {
+    tone: "entreprise",
+    colors: { text: "#B45309", bg: "#FFFBEB", dot: "#F59E0B" },
+  },
+};
+
+const CHANNEL_LABELS: Record<string, string> = { EMAIL: "E-mail", PHONE: "téléphone", WHATSAPP: "WhatsApp" };
+
+function assistanceLabel(plan: PlanSummary): string {
+  if (plan.isCustom) return "Dédiée";
+  return plan.supportChannels.length
+    ? plan.supportChannels.map((c) => CHANNEL_LABELS[c] ?? c).join(", ")
+    : "-";
+}
+
+function detailRows(plan: PlanSummary): { label: string; value: string }[] {
+  if (plan.isCustom) {
+    return [
+      { label: "Caméras", value: "Sur devis" },
+      { label: "Fréquence max.", value: "Sur devis" },
+      { label: "Résolution max.", value: "Sur devis" },
+      { label: "Conservation", value: "Sur devis" },
+      { label: "Stockage", value: "Sur devis" },
+      { label: "Générations simultanées", value: "Sur devis" },
+      { label: "Période vidéo max.", value: "Sur devis" },
+      { label: "Assistance", value: "Dédiée" },
+    ];
+  }
   return [
     {
       label: "Caméras",
-      value: plan.isCustom
-        ? "Sur devis"
-        : plan.maxCameras === null
-          ? "Illimitées"
-          : `jusqu'à ${plan.maxCameras}`,
+      value: plan.maxCameras === null ? "Illimitées" : `jusqu'à ${plan.maxCameras}`,
     },
     {
       label: "Fréquence max.",
@@ -62,32 +102,70 @@ function describe(plan: PlanSummary): { label: string; value: string }[] {
     },
     {
       label: "Conservation",
-      value: `${plan.retentionDays} + ${plan.extendedRetentionDays} jours`,
+      value:
+        plan.extendedRetentionDays > 0
+          ? `${plan.retentionDays} + ${plan.extendedRetentionDays} jours`
+          : `${plan.retentionDays} jours`,
     },
     {
       label: "Stockage",
-      value: plan.storageQuotaBytes === null
-        ? plan.isCustom
-          ? "Sur devis"
-          : "Illimité"
-        : formatBytes(plan.storageQuotaBytes),
+      value: plan.storageQuotaBytes === null ? "Illimité" : formatBytes(plan.storageQuotaBytes),
     },
-    {
-      label: "Période vidéo max.",
-      value: plan.maxVideoPeriodHours ? `${plan.maxVideoPeriodHours} h` : "-",
-    },
-    {
-      label: "Clients",
-      value: formatNumber(plan.clientCount),
-    },
+    { label: "Générations simultanées", value: String(plan.maxConcurrentVideoJobs) },
+    { label: "Période vidéo max.", value: `${plan.maxVideoPeriodHours} h` },
+    { label: "Assistance", value: assistanceLabel(plan) },
   ];
 }
 
-/** Page Offres (maquette « Offres ») : cartes des offres et paramétrage des valeurs. */
+function draftFrom(plan: PlanSummary | null): Record<string, number | string | boolean | null> {
+  if (!plan) {
+    return {
+      code: "",
+      name: "",
+      description: "",
+      isActive: true,
+      isCustom: false,
+      maxCameras: null,
+      minCaptureIntervalSec: 3,
+      maxImageWidth: null,
+      maxImageHeight: null,
+      retentionDays: 7,
+      extendedRetentionDays: 0,
+      storageQuotaGo: null,
+      maxConcurrentVideoJobs: 1,
+      maxVideoPeriodHours: 24,
+      maxStoredVideos: null,
+      maxExportsPerMonth: null,
+      validityDays: null,
+    };
+  }
+  return {
+    code: plan.code,
+    name: plan.name,
+    description: plan.description ?? "",
+    isActive: plan.isActive,
+    isCustom: plan.isCustom,
+    maxCameras: plan.maxCameras,
+    minCaptureIntervalSec: plan.minCaptureIntervalSec,
+    maxImageWidth: plan.maxImageWidth,
+    maxImageHeight: plan.maxImageHeight,
+    retentionDays: plan.retentionDays,
+    extendedRetentionDays: plan.extendedRetentionDays,
+    storageQuotaGo: plan.storageQuotaBytes === null ? null : plan.storageQuotaBytes / 1e9,
+    maxConcurrentVideoJobs: plan.maxConcurrentVideoJobs,
+    maxVideoPeriodHours: plan.maxVideoPeriodHours,
+    maxStoredVideos: plan.maxStoredVideos,
+    maxExportsPerMonth: plan.maxExportsPerMonth,
+    validityDays: plan.validityDays,
+  };
+}
+
+/** Page Offres (maquette « Offres ») : cartes des offres, création, duplication, modification. */
 export function OffersPage() {
   const { data: user } = useSession();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<PlanSummary | null>(null);
+  const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<Record<string, number | string | boolean | null>>({});
 
   const { data: plans, isLoading } = useQuery({
@@ -95,108 +173,282 @@ export function OffersPage() {
     queryFn: consoleApi.plans,
   });
 
+  const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["admin", "plans"] });
+
+  const onError = (e: Error) => notifications.show({ color: "red", message: e.message });
+
   const updateMutation = useMutation({
     mutationFn: ({ id, body }: { id: string; body: PlanUpdateInput }) =>
       consoleApi.updatePlan(id, body),
     onSuccess: () => {
       notifications.show({ color: "teal", message: "Offre mise à jour." });
-      void queryClient.invalidateQueries({ queryKey: ["admin", "plans"] });
+      invalidate();
       setEditing(null);
     },
-    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+    onError,
   });
 
+  const createMutation = useMutation({
+    mutationFn: (body: PlanCreateInput) => consoleApi.createPlan(body),
+    onSuccess: (plan) => {
+      notifications.show({ color: "teal", message: `Offre « ${plan.name} » créée.` });
+      invalidate();
+      setCreating(false);
+    },
+    onError,
+  });
+
+  const duplicateMutation = useMutation({
+    mutationFn: (id: string) => consoleApi.duplicatePlan(id),
+    onSuccess: (plan) => {
+      notifications.show({ color: "teal", message: `Offre dupliquée : « ${plan.name} » (inactive).` });
+      invalidate();
+    },
+    onError,
+  });
+
+  const canManage = can(user, "settings.manage");
+
+  const openCreate = () => {
+    setDraft(draftFrom(null));
+    setCreating(true);
+  };
+
   const openEdit = (plan: PlanSummary) => {
-    setDraft({
-      name: plan.name,
-      description: plan.description ?? "",
-      isActive: plan.isActive,
-      maxCameras: plan.maxCameras,
-      minCaptureIntervalSec: plan.minCaptureIntervalSec,
-      maxImageWidth: plan.maxImageWidth,
-      maxImageHeight: plan.maxImageHeight,
-      retentionDays: plan.retentionDays,
-      extendedRetentionDays: plan.extendedRetentionDays,
-      storageQuotaBytes: plan.storageQuotaBytes,
-      maxConcurrentVideoJobs: plan.maxConcurrentVideoJobs,
-      maxVideoPeriodHours: plan.maxVideoPeriodHours,
-      maxStoredVideos: plan.maxStoredVideos,
-      maxExportsPerMonth: plan.maxExportsPerMonth,
-      validityDays: plan.validityDays,
-    });
+    setDraft(draftFrom(plan));
     setEditing(plan);
   };
 
-  const save = () => {
-    if (!editing) return;
-    const body: PlanUpdateInput = {};
-    for (const [key, value] of Object.entries(draft)) {
-      if (key === "name" || key === "description") {
-        (body as Record<string, unknown>)[key] = typeof value === "string" ? value : null;
-      } else if (key === "isActive") {
-        body.isActive = Boolean(value);
-      } else {
-        const num = value === "" || value === null ? null : Number(value);
-        (body as Record<string, unknown>)[key] = num;
-      }
+  const numericBody = (): Record<string, number | null> => {
+    const body: Record<string, number | null> = {};
+    for (const f of EDITABLE_FIELDS) {
+      const v = draft[f.key];
+      body[f.key] = v === "" || v === null || v === undefined ? null : Number(v);
     }
+    const go = draft.storageQuotaGo;
+    body.storageQuotaBytes =
+      go === "" || go === null || go === undefined ? null : Math.round(Number(go) * 1e9);
+    return body;
+  };
+
+  const saveEdit = () => {
+    if (!editing) return;
+    const body: PlanUpdateInput = {
+      name: String(draft.name ?? ""),
+      description: String(draft.description ?? "") || null,
+      isActive: Boolean(draft.isActive),
+      ...numericBody(),
+    };
     updateMutation.mutate({ id: editing.id, body });
   };
 
+  const saveCreate = () => {
+    const body: PlanCreateInput = {
+      code: String(draft.code ?? "").trim().toUpperCase(),
+      name: String(draft.name ?? "").trim(),
+      description: String(draft.description ?? "") || null,
+      isCustom: Boolean(draft.isCustom),
+      ...numericBody(),
+    };
+    createMutation.mutate(body);
+  };
+
+  const fieldInput = (f: FieldSpec) => (
+    <NumberInput
+      key={f.key}
+      label={f.label}
+      description={f.hint}
+      value={draft[f.key] === null || draft[f.key] === undefined ? "" : Number(draft[f.key])}
+      onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v === "" ? null : Number(v) }))}
+      min={0}
+      allowDecimal={false}
+    />
+  );
+
+  const formFields = (isCreate: boolean) => (
+    <>
+      {isCreate && (
+        <TextInput
+          label="Code de l'offre *"
+          placeholder="Ex. STANDARD, PREMIUM…"
+          value={String(draft.code ?? "")}
+          onChange={(e) => setDraft((d) => ({ ...d, code: e.currentTarget.value.toUpperCase() }))}
+        />
+      )}
+      <TextInput
+        label="Nom de l'offre *"
+        value={String(draft.name ?? "")}
+        onChange={(e) => setDraft((d) => ({ ...d, name: e.currentTarget.value }))}
+      />
+      <TextInput
+        label="Description"
+        value={String(draft.description ?? "")}
+        onChange={(e) => setDraft((d) => ({ ...d, description: e.currentTarget.value }))}
+      />
+      {isCreate && (
+        <Switch
+          label="Offre sur devis (valeurs négociées par client)"
+          checked={Boolean(draft.isCustom)}
+          onChange={(e) => setDraft((d) => ({ ...d, isCustom: e.currentTarget.checked }))}
+        />
+      )}
+      {!isCreate && (
+        <Switch
+          label="Offre active"
+          checked={Boolean(draft.isActive)}
+          onChange={(e) => setDraft((d) => ({ ...d, isActive: e.currentTarget.checked }))}
+        />
+      )}
+      <SimpleGrid cols={2}>
+        {EDITABLE_FIELDS.slice(0, 6).map((f) => fieldInput(f))}
+        <NumberInput
+          label="Stockage (Go)"
+          description="vide = illimité"
+          value={
+            draft.storageQuotaGo === null || draft.storageQuotaGo === undefined
+              ? ""
+              : Number(draft.storageQuotaGo)
+          }
+          onChange={(v) => setDraft((d) => ({ ...d, storageQuotaGo: v === "" ? null : Number(v) }))}
+          min={0}
+          allowDecimal={false}
+        />
+        {EDITABLE_FIELDS.slice(6).map((f) => fieldInput(f))}
+      </SimpleGrid>
+    </>
+  );
+
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={1} fz={26}>
-          Offres
-        </Title>
-        <Text size="sm" c="dimmed">
-          Les valeurs sont modifiables sans redéploiement et s'appliquent à tous les clients de
-          l'offre.
-        </Text>
-      </div>
+      <Group justify="space-between" align="flex-end">
+        <div>
+          <Title order={1} fz={24} fw={700}>
+            Offres
+          </Title>
+          <Text size="sm" c="#94A3B8">
+            Les valeurs sont modifiables sans redéploiement et s'appliquent à tous les clients de
+            l'offre.
+          </Text>
+        </div>
+        {canManage && (
+          <Button leftSection={<IconPlus size={16} />} onClick={openCreate}>
+            Nouvelle offre
+          </Button>
+        )}
+      </Group>
 
       {isLoading ? (
         <Text size="sm" c="dimmed">
           Chargement…
         </Text>
       ) : (
-        <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
-          {(plans ?? []).map((plan) => (
-            <Card key={plan.id} withBorder radius="lg" padding="lg">
-              <Group justify="space-between" mb="xs">
-                <Text fw={700} fz={18}>
-                  {plan.name}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  {plan.clientCount} client{plan.clientCount > 1 ? "s" : ""}
-                </Text>
-              </Group>
-              {plan.description ? (
-                <Text size="sm" c="dimmed" mb="md">
-                  {plan.description}
-                </Text>
-              ) : (
-                <div style={{ height: 8 }} />
-              )}
-              <Stack gap="xs" mb="md">
-                {describe(plan).map((row) => (
-                  <Group key={row.label} justify="space-between" wrap="nowrap">
-                    <Text size="sm" c="dimmed">
-                      {row.label}
-                    </Text>
-                    <Text size="sm" fw={600} ta="right">
-                      {row.value}
-                    </Text>
+        <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg" verticalSpacing="lg">
+          {(plans ?? []).map((plan) => {
+            const badge = BADGE_TONES[plan.code] ?? BADGE_TONES.PREMIUM!;
+            const active = plan.code === "PREMIUM";
+            return (
+              <Card
+                key={plan.id}
+                withBorder
+                radius={10}
+                padding="lg"
+                style={active ? { border: "2px solid #2563EB" } : undefined}
+              >
+                <Group justify="space-between" align="center" mb={20} wrap="nowrap">
+                  <Text fw={700} fz={18}>
+                    {plan.name}
+                  </Text>
+                  <span
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: 12,
+                      fontSize: 11,
+                      fontWeight: 600,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      background: badge.colors.bg,
+                      color: badge.colors.text,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: "50%",
+                        background: badge.colors.dot,
+                        display: "inline-block",
+                      }}
+                    />
+                    {formatNumber(plan.clientCount)} clients
+                  </span>
+                  {!plan.isActive && (
+                    <span
+                      style={{
+                        padding: "4px 10px",
+                        borderRadius: 12,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        background: "#F1F5F9",
+                        color: "#475569",
+                      }}
+                    >
+                      Inactive
+                    </span>
+                  )}
+                </Group>
+
+                <Stack gap={0} mb={16}>
+                  {detailRows(plan).map((row, i, arr) => (
+                    <div
+                      key={row.label}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        fontSize: 13,
+                        padding: "10px 0",
+                        borderBottom:
+                          i < arr.length - 1 ? "1px solid #F1F5F9" : "1px solid transparent",
+                      }}
+                    >
+                      <span style={{ color: "#94A3B8" }}>{row.label}</span>
+                      <span style={{ fontWeight: 500, color: "#1E293B", textAlign: "right" }}>
+                        {row.value}
+                      </span>
+                    </div>
+                  ))}
+                </Stack>
+
+                {canManage && (
+                  <Group
+                    gap="sm"
+                    mt="auto"
+                    pt={16}
+                    style={{ borderTop: "1px solid #F1F5F9" }}
+                    wrap="nowrap"
+                  >
+                    <Button
+                      size="compact-sm"
+                      variant="default"
+                      onClick={() => openEdit(plan)}
+                    >
+                      Modifier
+                    </Button>
+                    <UnstyledButton
+                      onClick={() => duplicateMutation.mutate(plan.id)}
+                      disabled={duplicateMutation.isPending}
+                      style={{ color: "#2563EB", fontSize: 12, fontWeight: 500 }}
+                    >
+                      <Group gap={6} wrap="nowrap" component="span">
+                        <IconCopy size={14} /> Dupliquer
+                      </Group>
+                    </UnstyledButton>
                   </Group>
-                ))}
-              </Stack>
-              {!plan.isCustom && can(user, "settings.manage") && (
-                <Button variant="default" size="xs" onClick={() => openEdit(plan)}>
-                  Modifier les valeurs
-                </Button>
-              )}
-            </Card>
-          ))}
+                )}
+              </Card>
+            );
+          })}
           {plans?.length === 0 && (
             <Text size="sm" c="dimmed">
               Aucune offre configurée.
@@ -204,6 +456,53 @@ export function OffersPage() {
           )}
         </SimpleGrid>
       )}
+
+      <div
+        style={{
+          background: "#FFFBEB",
+          border: "1px solid #FDE68A",
+          color: "#B45309",
+          padding: "16px 20px",
+          borderRadius: 10,
+          display: "flex",
+          alignItems: "flex-start",
+          gap: 12,
+        }}
+      >
+        <IconAlert size={20} style={{ marginTop: 2, flexShrink: 0 }} />
+        <div>
+          <Text fw={600} size="sm" c="#B45309">
+            Modifier une offre change les limites de tous ses clients
+          </Text>
+          <Text size="xs" c="#92400E" style={{ lineHeight: 1.5 }}>
+            Une baisse (par exemple de la conservation) est notifiée aux clients avant application.
+            Chaque changement est historisé dans le journal d'audit.
+          </Text>
+        </div>
+      </div>
+
+      <Modal
+        opened={creating}
+        onClose={() => setCreating(false)}
+        title="Nouvelle offre"
+        size="lg"
+      >
+        <Stack>
+          {formFields(true)}
+          <Group justify="flex-end" mt="sm">
+            <Button variant="default" onClick={() => setCreating(false)}>
+              Annuler
+            </Button>
+            <Button
+              onClick={saveCreate}
+              loading={createMutation.isPending}
+              disabled={!String(draft.code ?? "").trim() || !String(draft.name ?? "").trim()}
+            >
+              Créer l'offre
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
 
       <Modal
         opened={!!editing}
@@ -213,39 +512,12 @@ export function OffersPage() {
       >
         {editing && (
           <Stack>
-            <TextInput
-              label="Nom de l'offre"
-              value={String(draft.name ?? "")}
-              onChange={(e) => setDraft((d) => ({ ...d, name: e.currentTarget.value }))}
-            />
-            <TextInput
-              label="Description"
-              value={String(draft.description ?? "")}
-              onChange={(e) => setDraft((d) => ({ ...d, description: e.currentTarget.value }))}
-            />
-            <Switch
-              label="Offre active"
-              checked={Boolean(draft.isActive)}
-              onChange={(e) => setDraft((d) => ({ ...d, isActive: e.currentTarget.checked }))}
-            />
-            <SimpleGrid cols={2}>
-              {EDITABLE_FIELDS.map((f) => (
-                <NumberInput
-                  key={f.key}
-                  label={f.label}
-                  description={f.hint}
-                  value={draft[f.key] === null || draft[f.key] === undefined ? "" : Number(draft[f.key])}
-                  onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v === "" ? null : Number(v) }))}
-                  min={0}
-                  allowDecimal={false}
-                />
-              ))}
-            </SimpleGrid>
+            {formFields(false)}
             <Group justify="flex-end" mt="sm">
               <Button variant="default" onClick={() => setEditing(null)}>
                 Annuler
               </Button>
-              <Button onClick={save} loading={updateMutation.isPending}>
+              <Button onClick={saveEdit} loading={updateMutation.isPending}>
                 Enregistrer
               </Button>
             </Group>

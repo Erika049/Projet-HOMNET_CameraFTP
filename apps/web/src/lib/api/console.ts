@@ -13,6 +13,7 @@ import type {
   DemandeKind,
   DemandePage,
   DemandeQuery,
+  PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
   SettingItem,
@@ -54,6 +55,10 @@ export const consoleApi = {
     }),
 
   plans: () => api<PlanSummary[]>("/admin/plans"),
+  createPlan: (body: PlanCreateInput) =>
+    api<PlanSummary>("/admin/plans", { method: "POST", body }),
+  duplicatePlan: (id: string) =>
+    api<PlanSummary>(`/admin/plans/${id}/duplicate`, { method: "POST" }),
   updatePlan: (id: string, body: PlanUpdateInput) =>
     api<PlanSummary>(`/admin/plans/${id}`, { method: "PATCH", body }),
 

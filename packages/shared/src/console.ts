@@ -107,6 +107,13 @@ export const planUpdateSchema = z.object({
 });
 export type PlanUpdateInput = z.infer<typeof planUpdateSchema>;
 
+export const planCreateSchema = planUpdateSchema.extend({
+  code: z.string().trim().min(2).max(30),
+  name: z.string().trim().min(1).max(80),
+  isCustom: z.boolean().optional(),
+});
+export type PlanCreateInput = z.infer<typeof planCreateSchema>;
+
 // --- Demandes (exports + protections des preuves) ------------------------------
 
 export const DEMANDE_KINDS = ["EXPORT", "EVIDENCE"] as const;

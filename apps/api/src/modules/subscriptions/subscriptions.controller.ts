@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
 import {
   ApiOkResponse,
   ApiOperation,
@@ -7,7 +7,9 @@ import {
   ApiUnprocessableEntityResponse,
 } from "@nestjs/swagger";
 import {
+  planCreateSchema,
   planUpdateSchema,
+  type PlanCreateInput,
   type PlanSummary,
   type PlanUpdateInput,
 } from "@camera-ftp/shared";
@@ -28,6 +30,34 @@ export class SubscriptionsAdminController {
   @ApiOkResponse({ description: "Liste des offres." })
   list(): Promise<PlanSummary[]> {
     return this.subscriptions.listPlans();
+  }
+
+  @Post()
+  @HttpCode(201)
+  @RequirePermissions("settings.manage")
+  @ApiOperation({ summary: "Crée une offre" })
+  @ApiOkResponse({ description: "Offre créée." })
+  @ApiUnprocessableEntityResponse({ description: "Données invalides ou code déjà utilisé." })
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodValidationPipe(planCreateSchema)) body: PlanCreateInput,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<PlanSummary> {
+    return this.subscriptions.createPlan(user, body, meta);
+  }
+
+  @Post(":id/duplicate")
+  @HttpCode(201)
+  @RequirePermissions("settings.manage")
+  @ApiOperation({ summary: "Duplique une offre (copie inactive)" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiOkResponse({ description: "Copie créée." })
+  duplicate(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<PlanSummary> {
+    return this.subscriptions.duplicatePlan(user, id, meta);
   }
 
   @Patch(":id")
