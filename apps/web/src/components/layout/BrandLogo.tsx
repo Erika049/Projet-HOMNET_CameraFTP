@@ -1,33 +1,16 @@
-import { Box, Group, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
+import { HomnetEmblem } from "../Brand";
 
+/** Logo de la barre latérale du portail client (fond clair). */
 export function BrandLogo() {
   return (
-    <Group gap="xs" wrap="nowrap">
-      <Box
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: 8,
-          overflow: "hidden",
-          background: "white",
-          border: "1px solid var(--mantine-color-gray-2)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <img
-          src="/logo-homnet.jpeg"
-          alt="HOMNET"
-          style={{ width: "90%", height: "90%", objectFit: "contain" }}
-        />
-      </Box>
+    <Group gap={10} wrap="nowrap">
+      <HomnetEmblem size={36} />
       <div>
         <Text fw={800} size="sm" style={{ lineHeight: 1.1 }}>
           Camera FTP
         </Text>
-        <Text size="xs" c="dimmed" style={{ lineHeight: 1.1 }}>
+        <Text size="xs" fw={600} c="blue.7" style={{ lineHeight: 1.1, letterSpacing: 0.2 }}>
           par HOMNET
         </Text>
       </div>

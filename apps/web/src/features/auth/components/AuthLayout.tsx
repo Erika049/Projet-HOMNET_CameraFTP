@@ -1,6 +1,7 @@
-import { Box, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { Box, Group, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 import { IconCamera, IconShield, IconVideo } from "../../../components/icons";
+import { HomnetEmblem, HomnetLogoCard } from "../../../components/Brand";
 
 function Bullet({ icon, text }: { icon: ReactNode; text: string }) {
   return (
@@ -32,13 +33,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           minHeight: "100vh",
         }}
       >
-        <Paper bg="white" radius="md" p={10} w={170}>
-          <img
-            src="/logo-homnet.jpeg"
-            alt="HOMNET"
-            style={{ display: "block", width: "100%", height: "auto" }}
-          />
-        </Paper>
+        <HomnetLogoCard width={170} />
 
         <Stack gap="lg" maw={560}>
           <Title order={1} c="white" style={{ fontSize: 42, lineHeight: 1.15 }}>
@@ -78,13 +73,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       >
         <Box w="100%" maw={430}>
           <Group gap="sm" mb="xl" hiddenFrom="md">
-            <Box style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden" }}>
-              <img
-                src="/logo-homnet.jpeg"
-                alt=""
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-            </Box>
+            <HomnetEmblem size={40} />
             <div>
               <Text fw={800} size="sm" style={{ lineHeight: 1.1 }}>
                 Camera FTP
