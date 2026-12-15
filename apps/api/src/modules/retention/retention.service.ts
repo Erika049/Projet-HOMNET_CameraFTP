@@ -106,6 +106,23 @@ export class RetentionAdminService {
     return { items, total, page, limit, totalPages: Math.ceil(total / limit) || 0 };
   }
 
+  /** Relit un dossier seul (après une action) avec son indicateur de protection. */
+  async getFolder(folderId: string): Promise<ArchiveFolder> {
+    const folder = await this.prisma.dayFolder.findUnique({
+      where: { id: folderId },
+      include: {
+        camera: { select: { id: true, name: true } },
+        client: { select: { id: true, name: true } },
+      },
+    });
+    if (!folder) throw notFound("FOLDER_NOT_FOUND", "Dossier introuvable.");
+    const protections = await this.prisma.evidenceProtection.findMany({
+      where: { cameraId: folder.cameraId, status: "ACTIVE" },
+      select: { cameraId: true, periodStart: true, periodEnd: true },
+    });
+    return this.toFolder(folder, protections);
+  }
+
   async setVisibility(
     actor: AuthUser,
     folderId: string,

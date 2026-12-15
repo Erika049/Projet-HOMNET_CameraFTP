@@ -11,6 +11,7 @@ import {
   Stack,
   Table,
   Text,
+  Textarea,
   Title,
   UnstyledButton,
 } from "@mantine/core";
@@ -20,6 +21,7 @@ import {
   type ArchiveFolder,
   type ArchiveVisibility,
   type ArchiveVisibilityAction,
+  type FolderDeletionCheck,
   type RetentionStage,
 } from "@camera-ftp/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -98,6 +100,8 @@ export function ArchivePage() {
   const [dateTab, setDateTab] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState<{ ids: string[]; action: ArchiveVisibilityAction } | null>(null);
+  const [purgeTarget, setPurgeTarget] = useState<ArchiveFolder | null>(null);
+  const [purgeReason, setPurgeReason] = useState("");
 
   const clients = useQuery({
     queryKey: ["clients", "filter"],
@@ -149,6 +153,24 @@ export function ArchivePage() {
       void queryClient.invalidateQueries({ queryKey: ["admin", "archives"] });
       setSelected(new Set());
       setConfirm(null);
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
+  const purgeCheck = useQuery({
+    queryKey: ["admin", "archives", "deletion-check", purgeTarget?.id],
+    queryFn: () => consoleApi.folderDeletionCheck(purgeTarget!.id),
+    enabled: !!purgeTarget,
+  });
+
+  const purgeMutation = useMutation({
+    mutationFn: ({ id, overrideReason }: { id: string; overrideReason?: string }) =>
+      consoleApi.purgeFolder(id, { overrideReason }),
+    onSuccess: () => {
+      notifications.show({ color: "teal", message: "Dossier supprimé définitivement." });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "archives"] });
+      setPurgeTarget(null);
+      setPurgeReason("");
     },
     onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
   });
@@ -402,6 +424,19 @@ export function ArchivePage() {
                                 </Menu.Item>
                               );
                             })}
+                            {f.retentionStage !== "DELETED" && (
+                              <Menu.Item
+                                color="red"
+                                leftSection={<IconTrash size={16} />}
+                                disabled={mutation.isPending}
+                                onClick={() => {
+                                  setPurgeTarget(f);
+                                  setPurgeReason("");
+                                }}
+                              >
+                                Supprimer définitivement
+                              </Menu.Item>
+                            )}
                           </Menu.Dropdown>
                         </Menu>
                       )}
@@ -486,6 +521,70 @@ export function ArchivePage() {
             </Button>
           </Group>
         </Stack>
+      </Modal>
+
+      <Modal
+        opened={!!purgeTarget}
+        onClose={() => setPurgeTarget(null)}
+        title="Suppression définitive du dossier"
+      >
+        {purgeTarget && (
+          <Stack>
+            <Text size="sm">
+              {purgeTarget.clientName ?? "Client"} · {purgeTarget.cameraName ?? "Caméra"} ·{" "}
+              {formatDate(purgeTarget.day)} — {purgeTarget.imageCount.toLocaleString("fr-FR")}{" "}
+              image(s), {formatBytes(purgeTarget.totalBytes)}.
+            </Text>
+            {purgeCheck.isLoading && (
+              <Text size="sm" c="dimmed">
+                Vérification des blocages…
+              </Text>
+            )}
+            {purgeCheck.data && purgeCheck.data.blockers.length > 0 && (
+              <Paper withBorder radius={8} p="sm" style={{ background: "#FEF2F2", borderColor: "#FECACA" }}>
+                <Stack gap={4}>
+                  {purgeCheck.data.blockers.map((b) => (
+                    <Text key={b} size="sm" c="#991B1B">
+                      • {b}
+                    </Text>
+                  ))}
+                </Stack>
+              </Paper>
+            )}
+            {purgeCheck.data && purgeCheck.data.canDelete && !purgeCheck.data.retentionOver && (
+              <Textarea
+                label="Motif de dérogation *"
+                description="La conservation n'est pas échue : ce motif sera tracé dans le journal d'audit."
+                value={purgeReason}
+                onChange={(e) => setPurgeReason(e.currentTarget.value)}
+                minRows={2}
+                autosize
+              />
+            )}
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setPurgeTarget(null)}>
+                Annuler
+              </Button>
+              <Button
+                color="red"
+                disabled={
+                  !purgeCheck.data?.canDelete ||
+                  purgeCheck.isLoading ||
+                  (!purgeCheck.data.retentionOver && purgeReason.trim().length < 3)
+                }
+                loading={purgeMutation.isPending}
+                onClick={() =>
+                  purgeMutation.mutate({
+                    id: purgeTarget.id,
+                    overrideReason: purgeReason.trim() || undefined,
+                  })
+                }
+              >
+                Supprimer définitivement
+              </Button>
+            </Group>
+          </Stack>
+        )}
       </Modal>
     </Stack>
   );
