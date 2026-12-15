@@ -15,11 +15,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type {
-  PlanCreateInput,
-  PlanSummary,
-  PlanUpdateInput,
-} from "@camera-ftp/shared";
+import type { PlanCreateInput, PlanSummary, PlanUpdateInput } from "@camera-ftp/shared";
 import { IconAlert, IconCopy, IconPlus } from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatNumber } from "../../../lib/format";
@@ -47,7 +43,10 @@ const EDITABLE_FIELDS: FieldSpec[] = [
 
 type BadgeTone = "standard" | "premium" | "entreprise";
 
-const BADGE_TONES: Record<string, { tone: BadgeTone; colors: { text: string; bg: string; dot: string } }> = {
+const BADGE_TONES: Record<
+  string,
+  { tone: BadgeTone; colors: { text: string; bg: string; dot: string } }
+> = {
   STANDARD: {
     tone: "standard",
     colors: { text: "#1E293B", bg: "#F1F5F9", dot: "#64748B" },
@@ -62,7 +61,11 @@ const BADGE_TONES: Record<string, { tone: BadgeTone; colors: { text: string; bg:
   },
 };
 
-const CHANNEL_LABELS: Record<string, string> = { EMAIL: "E-mail", PHONE: "téléphone", WHATSAPP: "WhatsApp" };
+const CHANNEL_LABELS: Record<string, string> = {
+  EMAIL: "E-mail",
+  PHONE: "téléphone",
+  WHATSAPP: "WhatsApp",
+};
 
 function assistanceLabel(plan: PlanSummary): string {
   if (plan.isCustom) return "Dédiée";
@@ -91,7 +94,10 @@ function detailRows(plan: PlanSummary): { label: string; value: string }[] {
     },
     {
       label: "Fréquence max.",
-      value: plan.minCaptureIntervalSec === 1 ? "1 image / s" : `1 image / ${plan.minCaptureIntervalSec} s`,
+      value:
+        plan.minCaptureIntervalSec === 1
+          ? "1 image / s"
+          : `1 image / ${plan.minCaptureIntervalSec} s`,
     },
     {
       label: "Résolution max.",
@@ -201,7 +207,10 @@ export function OffersPage() {
   const duplicateMutation = useMutation({
     mutationFn: (id: string) => consoleApi.duplicatePlan(id),
     onSuccess: (plan) => {
-      notifications.show({ color: "teal", message: `Offre dupliquée : « ${plan.name} » (inactive).` });
+      notifications.show({
+        color: "teal",
+        message: `Offre dupliquée : « ${plan.name} » (inactive).`,
+      });
       invalidate();
     },
     onError,
@@ -244,7 +253,9 @@ export function OffersPage() {
 
   const saveCreate = () => {
     const body: PlanCreateInput = {
-      code: String(draft.code ?? "").trim().toUpperCase(),
+      code: String(draft.code ?? "")
+        .trim()
+        .toUpperCase(),
       name: String(draft.name ?? "").trim(),
       description: String(draft.description ?? "") || null,
       isCustom: Boolean(draft.isCustom),
@@ -272,31 +283,46 @@ export function OffersPage() {
           label="Code de l'offre *"
           placeholder="Ex. STANDARD, PREMIUM…"
           value={String(draft.code ?? "")}
-          onChange={(e) => setDraft((d) => ({ ...d, code: e.currentTarget.value.toUpperCase() }))}
+          onChange={(e) => {
+            const code = e.currentTarget.value.toUpperCase();
+            setDraft((d) => ({ ...d, code }));
+          }}
         />
       )}
       <TextInput
         label="Nom de l'offre *"
         value={String(draft.name ?? "")}
-        onChange={(e) => setDraft((d) => ({ ...d, name: e.currentTarget.value }))}
+        onChange={(e) => {
+          const name = e.currentTarget.value;
+          setDraft((d) => ({ ...d, name }));
+        }}
       />
       <TextInput
         label="Description"
         value={String(draft.description ?? "")}
-        onChange={(e) => setDraft((d) => ({ ...d, description: e.currentTarget.value }))}
+        onChange={(e) => {
+          const description = e.currentTarget.value;
+          setDraft((d) => ({ ...d, description }));
+        }}
       />
       {isCreate && (
         <Switch
           label="Offre sur devis (valeurs négociées par client)"
           checked={Boolean(draft.isCustom)}
-          onChange={(e) => setDraft((d) => ({ ...d, isCustom: e.currentTarget.checked }))}
+          onChange={(e) => {
+            const isCustom = e.currentTarget.checked;
+            setDraft((d) => ({ ...d, isCustom }));
+          }}
         />
       )}
       {!isCreate && (
         <Switch
           label="Offre active"
           checked={Boolean(draft.isActive)}
-          onChange={(e) => setDraft((d) => ({ ...d, isActive: e.currentTarget.checked }))}
+          onChange={(e) => {
+            const isActive = e.currentTarget.checked;
+            setDraft((d) => ({ ...d, isActive }));
+          }}
         />
       )}
       <SimpleGrid cols={2}>
@@ -428,11 +454,7 @@ export function OffersPage() {
                     style={{ borderTop: "1px solid #F1F5F9" }}
                     wrap="nowrap"
                   >
-                    <Button
-                      size="compact-sm"
-                      variant="default"
-                      onClick={() => openEdit(plan)}
-                    >
+                    <Button size="compact-sm" variant="default" onClick={() => openEdit(plan)}>
                       Modifier
                     </Button>
                     <UnstyledButton
@@ -481,12 +503,7 @@ export function OffersPage() {
         </div>
       </div>
 
-      <Modal
-        opened={creating}
-        onClose={() => setCreating(false)}
-        title="Nouvelle offre"
-        size="lg"
-      >
+      <Modal opened={creating} onClose={() => setCreating(false)} title="Nouvelle offre" size="lg">
         <Stack>
           {formFields(true)}
           <Group justify="flex-end" mt="sm">

@@ -12,10 +12,12 @@ import {
   type PortalOffer,
   type PortalProfile,
   type PortalSummary,
+  type PortalSupportContact,
 } from "@camera-ftp/shared";
 import { randomUUID } from "node:crypto";
 import type { RequestMeta } from "../../common/request-meta";
 import { forbidden, notFound, unprocessable } from "../../common/errors";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import { MinioStorageService } from "../../storage/minio-storage.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { AuditService } from "../audit/audit.service";
@@ -34,6 +36,7 @@ export class PortalService {
     private readonly presenter: PortalPresenter,
     private readonly storage: MinioStorageService,
     private readonly audit: AuditService,
+    private readonly settings: PlatformSettingsService,
   ) {}
 
   async profile(user: AuthUser): Promise<PortalProfile> {
@@ -41,7 +44,16 @@ export class PortalService {
     if (!record?.clientId || !record.client) {
       throw forbidden("PORTAL_ACCESS_DENIED", "Ce compte n'est pas rattaché à un espace client.");
     }
-    return this.presenter.presentProfile(record);
+    return { ...this.presenter.presentProfile(record), support: await this.supportContact() };
+  }
+
+  /** Contact affiché dans l'encart « Besoin d'aide ? » : géré dans /admin/parametres. */
+  private async supportContact(): Promise<PortalSupportContact> {
+    const [email, phone] = await Promise.all([
+      this.settings.getString("platform.support_email", ""),
+      this.settings.getString("platform.support_phone", ""),
+    ]);
+    return { email: email || null, phone: phone || null };
   }
 
   async summary(clientId: string): Promise<PortalSummary> {

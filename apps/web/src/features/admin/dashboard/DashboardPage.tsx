@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatDate, formatElapsed, formatNumber } from "../../../lib/format";
 import { IconPlus, IconVideo } from "../../../components/ui-icons";
+import { can, useSession } from "../../../lib/session";
+import type { Permission } from "@camera-ftp/shared";
 
 const MAX_BAR = 3_000_000;
 
@@ -29,6 +31,7 @@ function KpiCard({ label, value, hint }: { label: string; value: string; hint?: 
 
 /** Tableau de bord admin (maquette « Vue d'ensemble »). */
 export function DashboardPage() {
+  const { data: user } = useSession();
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "dashboard"],
     queryFn: consoleApi.dashboard,
@@ -43,18 +46,37 @@ export function DashboardPage() {
   });
 
   const toProcess = data?.toProcess;
-  const processRows: { label: string; count: number; urgent?: boolean; to: string }[] = [
-    { label: "Demandes d'export en attente", count: toProcess?.pendingExports ?? 0, to: "/admin/demandes" },
-    { label: "Protections des preuves à valider", count: toProcess?.evidenceToValidate ?? 0, to: "/admin/demandes" },
+  // Chaque ligne mène à l'écran qui la traite, si le profil peut l'ouvrir (sinon simple texte).
+  const processRows: {
+    label: string;
+    count: number;
+    urgent?: boolean;
+    to: string;
+    permission?: Permission;
+  }[] = [
+    {
+      label: "Demandes d'export en attente",
+      count: toProcess?.pendingExports ?? 0,
+      to: "/admin/demandes",
+      permission: "exports.validate",
+    },
+    {
+      label: "Protections des preuves à valider",
+      count: toProcess?.evidenceToValidate ?? 0,
+      to: "/admin/demandes",
+      permission: "exports.validate",
+    },
     {
       label: "Dossiers en fin de conservation (7 j)",
       count: toProcess?.foldersEndingRetention ?? 0,
       to: "/admin/archivage",
+      permission: "archives.manage",
     },
     {
       label: "Abonnements expirant sous 15 j",
       count: toProcess?.expiringSubscriptions ?? 0,
       to: "/admin/offres",
+      permission: "settings.manage",
     },
     {
       label: "Générations vidéo en échec (24 h)",
@@ -65,10 +87,7 @@ export function DashboardPage() {
   ];
 
   const maxDay = Math.max(...(data?.imagesPerDay.map((d) => d.count) ?? [0]), 1);
-  const offerTotal = Math.max(
-    ...(data?.offers.map((o) => o.clients) ?? [0]),
-    1,
-  );
+  const offerTotal = Math.max(...(data?.offers.map((o) => o.clients) ?? [0]), 1);
 
   return (
     <Stack gap="lg">
@@ -82,12 +101,25 @@ export function DashboardPage() {
           </Text>
         </div>
         <Group gap="sm">
-          <Button component={Link} to="/admin/clients" variant="default" leftSection={<IconPlus size={16} />}>
-            Nouveau client
-          </Button>
-          <Button component={Link} to="/admin/cameras" leftSection={<IconVideo size={16} />}>
-            Nouvelle caméra
-          </Button>
+          {can(user, "clients.create") && (
+            <Button
+              component={Link}
+              to="/admin/clients?nouveau=1"
+              variant="default"
+              leftSection={<IconPlus size={16} />}
+            >
+              Nouveau client
+            </Button>
+          )}
+          {can(user, "cameras.manage") && (
+            <Button
+              component={Link}
+              to="/admin/cameras?nouveau=1"
+              leftSection={<IconVideo size={16} />}
+            >
+              Nouvelle caméra
+            </Button>
+          )}
         </Group>
       </Group>
 
@@ -137,7 +169,8 @@ export function DashboardPage() {
                         width: `${Math.min(100, width)}%`,
                         height: "100%",
                         borderRadius: 6,
-                        background: d.date === data?.imagesPerDay.at(-1)?.date ? "#2563EB" : "#93C5FD",
+                        background:
+                          d.date === data?.imagesPerDay.at(-1)?.date ? "#2563EB" : "#93C5FD",
                       }}
                     />
                   </div>
@@ -153,22 +186,30 @@ export function DashboardPage() {
         <Card withBorder radius="lg" padding="lg">
           <Group justify="space-between" mb="md">
             <Text fw={600}>À traiter</Text>
-            <Button component={Link} to="/admin/demandes" variant="subtle" size="compact-sm">
-              Demandes
-            </Button>
+            {can(user, "exports.validate") && (
+              <Button component={Link} to="/admin/demandes" variant="subtle" size="compact-sm">
+                Demandes
+              </Button>
+            )}
           </Group>
           <Stack gap="sm">
             {processRows.map((row) => (
               <Group key={row.label} justify="space-between" wrap="nowrap">
-                <Text
-                  component={Link}
-                  to={row.to}
-                  size="sm"
-                  c={row.urgent ? "red" : undefined}
-                  style={{ textDecoration: "none" }}
-                >
-                  {row.label}
-                </Text>
+                {!row.permission || can(user, row.permission) ? (
+                  <Text
+                    component={Link}
+                    to={row.to}
+                    size="sm"
+                    c={row.urgent ? "red" : undefined}
+                    style={{ textDecoration: "none" }}
+                  >
+                    {row.label}
+                  </Text>
+                ) : (
+                  <Text size="sm" c={row.urgent ? "red" : undefined}>
+                    {row.label}
+                  </Text>
+                )}
                 <Text
                   size="sm"
                   fw={700}
@@ -189,7 +230,11 @@ export function DashboardPage() {
             {(data?.offers ?? []).map((o) => {
               const pct = Math.round((o.clients / offerTotal) * 100);
               const color =
-                o.planCode === "PREMIUM" ? "#0F172A" : o.planCode === "ENTERPRISE" ? "#94A3B8" : "#2563EB";
+                o.planCode === "PREMIUM"
+                  ? "#0F172A"
+                  : o.planCode === "ENTERPRISE"
+                    ? "#94A3B8"
+                    : "#2563EB";
               return (
                 <div key={o.planCode}>
                   <Group justify="space-between" mb={4}>
@@ -202,7 +247,12 @@ export function DashboardPage() {
                   </Group>
                   <div style={{ background: "#F1F5F9", borderRadius: 4, height: 8 }}>
                     <div
-                      style={{ width: `${Math.max(4, pct)}%`, height: "100%", borderRadius: 4, background: color }}
+                      style={{
+                        width: `${Math.max(4, pct)}%`,
+                        height: "100%",
+                        borderRadius: 4,
+                        background: color,
+                      }}
                     />
                   </div>
                 </div>
@@ -218,47 +268,56 @@ export function DashboardPage() {
       </SimpleGrid>
 
       <Paper withBorder radius="lg">
-        <Group justify="space-between" px="md" py="sm" style={{ borderBottom: "1px solid #E2E8F0" }}>
+        <Group
+          justify="space-between"
+          px="md"
+          py="sm"
+          style={{ borderBottom: "1px solid #E2E8F0" }}
+        >
           <Text fw={600}>Caméras hors ligne</Text>
           <Button component={Link} to="/admin/supervision" variant="subtle" size="compact-sm">
             Supervision
           </Button>
         </Group>
-        <Table>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Caméra</Table.Th>
-              <Table.Th>Client</Table.Th>
-              <Table.Th>Dernière image</Table.Th>
-              <Table.Th>Fréquence</Table.Th>
-              <Table.Th>Depuis</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {(data?.offlineCameras ?? []).map((c) => (
-              <Table.Tr key={c.id}>
-                <Table.Td fw={500}>{c.name}</Table.Td>
-                <Table.Td>{c.clientName ?? "-"}</Table.Td>
-                <Table.Td>{c.lastImageAt ? formatDate(c.lastImageAt) : "jamais"}</Table.Td>
-                <Table.Td>{c.captureIntervalSeconds === 1 ? "1 / s" : `1 / ${c.captureIntervalSeconds} s`}</Table.Td>
-                <Table.Td>
-                  <Text component="span" size="sm" fw={600} c="red">
-                    • {formatElapsed(c.offlineSince ?? c.lastImageAt ?? new Date().toISOString())}
-                  </Text>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-            {data && data.offlineCameras.length === 0 && (
+        <Table.ScrollContainer minWidth={640}>
+          <Table>
+            <Table.Thead>
               <Table.Tr>
-                <Table.Td colSpan={5}>
-                  <Text size="sm" c="dimmed" ta="center" py="md">
-                    Aucune caméra hors ligne.
-                  </Text>
-                </Table.Td>
+                <Table.Th>Caméra</Table.Th>
+                <Table.Th>Client</Table.Th>
+                <Table.Th>Dernière image</Table.Th>
+                <Table.Th>Fréquence</Table.Th>
+                <Table.Th>Depuis</Table.Th>
               </Table.Tr>
-            )}
-          </Table.Tbody>
-        </Table>
+            </Table.Thead>
+            <Table.Tbody>
+              {(data?.offlineCameras ?? []).map((c) => (
+                <Table.Tr key={c.id}>
+                  <Table.Td fw={500}>{c.name}</Table.Td>
+                  <Table.Td>{c.clientName ?? "-"}</Table.Td>
+                  <Table.Td>{c.lastImageAt ? formatDate(c.lastImageAt) : "jamais"}</Table.Td>
+                  <Table.Td>
+                    {c.captureIntervalSeconds === 1 ? "1 / s" : `1 / ${c.captureIntervalSeconds} s`}
+                  </Table.Td>
+                  <Table.Td>
+                    <Text component="span" size="sm" fw={600} c="red">
+                      • {formatElapsed(c.offlineSince ?? c.lastImageAt ?? new Date().toISOString())}
+                    </Text>
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+              {data && data.offlineCameras.length === 0 && (
+                <Table.Tr>
+                  <Table.Td colSpan={5}>
+                    <Text size="sm" c="dimmed" ta="center" py="md">
+                      Aucune caméra hors ligne.
+                    </Text>
+                  </Table.Td>
+                </Table.Tr>
+              )}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
       </Paper>
     </Stack>
   );

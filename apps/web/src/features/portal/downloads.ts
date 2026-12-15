@@ -1,4 +1,5 @@
-import { apiRequest, isMockModeEnabled } from "../../lib/api/client";
+import { api } from "../../lib/api-client";
+import { isMockModeEnabled } from "../../lib/api/client";
 import { formatDateTime } from "../../lib/format";
 import type { DownloadLink, ExportRequest, PortalImage, VideoRequest } from "./types";
 import { createZip } from "./zip";
@@ -117,9 +118,9 @@ export async function downloadImage(image: PortalImage): Promise<void> {
     return;
   }
 
-  const link = await apiRequest<DownloadLink>("/portal/images/download", {
+  const link = await api<DownloadLink>("/portal/images/download", {
     method: "POST",
-    body: JSON.stringify({ imageIds: [image.id] }),
+    body: { imageIds: [image.id] },
   });
   if (!link.url) {
     throw new Error("Le lien de téléchargement est indisponible.");
@@ -157,9 +158,9 @@ export async function downloadImages(images: PortalImage[]): Promise<void> {
     return;
   }
 
-  const link = await apiRequest<DownloadLink>("/portal/images/download", {
+  const link = await api<DownloadLink>("/portal/images/download", {
     method: "POST",
-    body: JSON.stringify({ imageIds: images.map((image) => image.id) }),
+    body: { imageIds: images.map((image) => image.id) },
   });
   if (!link.url) {
     throw new Error("Le lien de téléchargement est indisponible.");
@@ -198,9 +199,7 @@ export async function downloadVideo(video: VideoRequest): Promise<void> {
     return;
   }
 
-  const link = await apiRequest<DownloadLink>(`/portal/videos/${video.id}/download`, {
-    method: "POST",
-  });
+  const link = await api<DownloadLink>(`/portal/videos/${video.id}/download`, { method: "POST" });
   if (!link.url) {
     throw new Error("Le lien de téléchargement est indisponible.");
   }

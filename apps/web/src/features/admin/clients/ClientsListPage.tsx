@@ -13,7 +13,7 @@ import {
 import { CLIENT_STATUS_LABELS, type ClientStatus } from "@camera-ftp/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { IconPlus, IconSearch } from "../../../components/ui-icons";
 import { ClientStatusBadge } from "../../../components/StatusBadge";
 import { clientsApi } from "../../../lib/api/identity";
@@ -27,11 +27,31 @@ const LIMIT = 20;
 export function ClientsListPage() {
   const { data: user } = useSession();
   const navigate = useNavigate();
-  const [search, setSearch] = useState("");
-  const [debounced, setDebounced] = useState("");
+  const [params, setParams] = useSearchParams();
+  // ?q= vient de la recherche de l'en-tête ; ?nouveau=1 du bouton « Nouveau client » du tableau de bord.
+  const initialSearch = params.get("q") ?? "";
+  const [search, setSearch] = useState(initialSearch);
+  const [debounced, setDebounced] = useState(initialSearch.trim());
   const [status, setStatus] = useState<ClientStatus | null>(null);
   const [page, setPage] = useState(1);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(
+    () => params.get("nouveau") === "1" && can(user, "clients.create"),
+  );
+
+  // Nouvelle recherche depuis l'en-tête alors que la page est déjà ouverte.
+  const headerSearch = params.get("q");
+  useEffect(() => {
+    if (headerSearch !== null) setSearch(headerSearch);
+  }, [headerSearch]);
+
+  // Le paramètre a servi : on le retire pour qu'un rechargement ne rouvre pas la fenêtre.
+  useEffect(() => {
+    if (params.has("nouveau")) {
+      const next = new URLSearchParams(params);
+      next.delete("nouveau");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
 
   useEffect(() => {
     const t = setTimeout(() => {

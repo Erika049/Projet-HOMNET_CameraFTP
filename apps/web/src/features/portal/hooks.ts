@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PORTAL_RETENTION_STANDARD_DAYS } from "@camera-ftp/shared";
+import { ApiError } from "../../lib/api-client";
 import {
   createEvidenceProtection,
   createExportRequest,
@@ -20,6 +22,7 @@ import type {
   CreateExportInput,
   CreateVideoInput,
   ImageQuery,
+  Offer,
   VideoPreviewQuery,
 } from "./types";
 
@@ -47,8 +50,30 @@ export function useSummary() {
   return useQuery({ queryKey: portalQueryKeys.summary, queryFn: fetchSummary });
 }
 
+/** Vrai quand le client n'a aucun abonnement (404 PORTAL_OFFER_NOT_FOUND) : état normal, pas une panne. */
+export function isNoOfferError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "PORTAL_OFFER_NOT_FOUND";
+}
+
+/** Erreur réelle de chargement de l'offre (l'absence d'abonnement n'en est pas une). */
+export function isOfferLoadFailure(offer: { isError: boolean; error: unknown }): boolean {
+  return offer.isError && !isNoOfferError(offer.error);
+}
+
+/** Durée de conservation des images : celle de l'offre, sinon la règle par défaut de l'API. */
+export function retentionDaysOf(offer: Offer | undefined): number {
+  return offer
+    ? offer.retentionStandardDays + offer.retentionExtraDays
+    : PORTAL_RETENTION_STANDARD_DAYS;
+}
+
 export function useOffer() {
-  return useQuery({ queryKey: portalQueryKeys.offer, queryFn: fetchOffer });
+  return useQuery({
+    queryKey: portalQueryKeys.offer,
+    queryFn: fetchOffer,
+    // Inutile de réessayer quand l'offre n'existe pas : la réponse ne changera pas.
+    retry: (failureCount, error) => !isNoOfferError(error) && failureCount < 3,
+  });
 }
 
 export function useImages(query: ImageQuery = {}, enabled = true) {

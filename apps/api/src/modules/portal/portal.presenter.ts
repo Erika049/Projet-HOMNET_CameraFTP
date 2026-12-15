@@ -27,7 +27,7 @@ const BYTE_UNITS = ["o", "Ko", "Mo", "Go", "To"] as const;
 
 @Injectable()
 export class PortalPresenter {
-  presentProfile(record: PortalProfileRecord): PortalProfile {
+  presentProfile(record: PortalProfileRecord): Omit<PortalProfile, "support"> {
     return {
       id: record.id,
       displayName: record.fullName,

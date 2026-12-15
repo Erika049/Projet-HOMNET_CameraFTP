@@ -5,6 +5,7 @@ import {
   Group,
   Paper,
   Select,
+  Grid,
   SimpleGrid,
   Stack,
   Table,
@@ -20,6 +21,7 @@ import { ErrorState } from "../../components/feedback/ErrorState";
 import { LoadingState } from "../../components/feedback/LoadingState";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { IconAlert, IconDownload, IconShield } from "../../components/icons";
+import { IconInfo } from "../../components/ui-icons";
 import {
   EvidenceProtectionStatusBadge,
   ExportStatusBadge,
@@ -451,6 +453,75 @@ export function ExportsPage() {
 
   const renewingId = renew.isPending ? (renew.variables ?? null) : null;
 
+  // Liste des demandes : à côté des formulaires et dans l'onglet « Mes demandes ».
+  const requestsPanel = (
+    <Paper withBorder radius="md" p="md">
+      <Group justify="space-between" align="center" mb="sm">
+        <Title order={3} fz="lg">
+          Mes demandes
+        </Title>
+        <Badge variant="light" size="lg">
+          {requests.length}
+        </Badge>
+      </Group>
+
+      {renewMessage ? (
+        <Alert color="green" variant="light" mb="sm">
+          {renewMessage}
+        </Alert>
+      ) : null}
+
+      {renewError ? (
+        <Alert color="red" variant="light" icon={<IconAlert size={18} />} mb="sm">
+          {renewError}
+        </Alert>
+      ) : null}
+
+      {downloadMessage ? (
+        <Alert color="green" variant="light" mb="sm">
+          {downloadMessage}
+        </Alert>
+      ) : null}
+
+      {downloadError ? (
+        <Alert color="red" variant="light" icon={<IconAlert size={18} />} mb="sm">
+          {downloadError}
+        </Alert>
+      ) : null}
+
+      <Table.ScrollContainer minWidth={640}>
+        <Table verticalSpacing="sm" highlightOnHover>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Type</Table.Th>
+              <Table.Th>Caméra</Table.Th>
+              <Table.Th>Période</Table.Th>
+              <Table.Th>État</Table.Th>
+              <Table.Th>Action</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {requests.map((item) => (
+              <RequestRow
+                key={`${item.kind}-${item.request.id}`}
+                item={item}
+                renewingId={renewingId}
+                downloadingId={downloadingId}
+                onRenew={(id) => void handleRenew(id)}
+                onDownload={(request) => void handleDownload(request)}
+              />
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      {requests.length === 0 ? (
+        <Text size="sm" c="dimmed" ta="center" py="md">
+          Aucune demande pour le moment.
+        </Text>
+      ) : null}
+    </Paper>
+  );
+
   return (
     <Stack gap="lg">
       <PageHeader
@@ -458,93 +529,59 @@ export function ExportsPage() {
         subtitle="Récupérez des archives ou demandez à conserver une période au-delà de la durée prévue."
       />
 
-      <Tabs defaultValue="export" variant="outline">
+      <Tabs defaultValue="export">
         <Tabs.List>
           <Tabs.Tab value="export">Demander un export</Tabs.Tab>
           <Tabs.Tab value="protection">Protection des preuves</Tabs.Tab>
+          <Tabs.Tab value="requests">Mes demandes ({requests.length})</Tabs.Tab>
         </Tabs.List>
 
-        <Tabs.Panel value="export" pt="md">
-          <ArchiveRequestForm
-            kind="export"
-            cameras={cameras.data}
-            submitting={createExport.isPending}
-            onSubmit={async (input) => {
-              await createExport.mutateAsync(input);
-            }}
-          />
+        <Tabs.Panel value="export" pt="lg">
+          <Grid gap="md">
+            <Grid.Col span={{ base: 12, lg: 7 }}>
+              <ArchiveRequestForm
+                kind="export"
+                cameras={cameras.data}
+                submitting={createExport.isPending}
+                onSubmit={async (input) => {
+                  await createExport.mutateAsync(input);
+                }}
+              />
+            </Grid.Col>
+            <Grid.Col span={{ base: 12, lg: 5 }}>{requestsPanel}</Grid.Col>
+          </Grid>
         </Tabs.Panel>
 
-        <Tabs.Panel value="protection" pt="md">
-          <ArchiveRequestForm
-            kind="protection"
-            cameras={cameras.data}
-            submitting={createProtection.isPending}
-            onSubmit={async (input) => {
-              await createProtection.mutateAsync(input);
-            }}
-          />
+        <Tabs.Panel value="protection" pt="lg">
+          <Grid gap="md">
+            <Grid.Col span={{ base: 12, lg: 7 }}>
+              <ArchiveRequestForm
+                kind="protection"
+                cameras={cameras.data}
+                submitting={createProtection.isPending}
+                onSubmit={async (input) => {
+                  await createProtection.mutateAsync(input);
+                }}
+              />
+            </Grid.Col>
+            <Grid.Col span={{ base: 12, lg: 5 }}>{requestsPanel}</Grid.Col>
+          </Grid>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="requests" pt="lg">
+          {requestsPanel}
         </Tabs.Panel>
       </Tabs>
 
-      <Paper withBorder radius="md" p="md">
-        <Group justify="space-between" align="center" mb="sm">
-          <Title order={3}>Mes demandes</Title>
-          <Badge variant="light" size="lg">
-            {requests.length}
-          </Badge>
-        </Group>
-
-        {renewMessage ? (
-          <Alert color="green" variant="light" mb="sm">
-            {renewMessage}
-          </Alert>
-        ) : null}
-
-        {renewError ? (
-          <Alert color="red" variant="light" icon={<IconAlert size={18} />} mb="sm">
-            {renewError}
-          </Alert>
-        ) : null}
-
-        {downloadMessage ? (
-          <Alert color="green" variant="light" mb="sm">
-            {downloadMessage}
-          </Alert>
-        ) : null}
-
-        {downloadError ? (
-          <Alert color="red" variant="light" icon={<IconAlert size={18} />} mb="sm">
-            {downloadError}
-          </Alert>
-        ) : null}
-
-        <Table.ScrollContainer minWidth={900}>
-          <Table verticalSpacing="sm" highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Type</Table.Th>
-                <Table.Th>Caméra</Table.Th>
-                <Table.Th>Période</Table.Th>
-                <Table.Th>État</Table.Th>
-                <Table.Th>Action</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {requests.map((item) => (
-                <RequestRow
-                  key={`${item.kind}-${item.request.id}`}
-                  item={item}
-                  renewingId={renewingId}
-                  downloadingId={downloadingId}
-                  onRenew={(id) => void handleRenew(id)}
-                  onDownload={(request) => void handleDownload(request)}
-                />
-              ))}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-      </Paper>
+      <Alert
+        color="blue"
+        variant="light"
+        icon={<IconInfo size={18} />}
+        title="Protection des preuves"
+      >
+        Service payant à la demande. Les images de la période protégée ne sont pas supprimées tant
+        que la protection est active.
+      </Alert>
     </Stack>
   );
 }

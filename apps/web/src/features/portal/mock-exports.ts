@@ -1,4 +1,4 @@
-import { ApiError } from "../../lib/api/client";
+import { ApiError } from "../../lib/api-client";
 import { mockCameras } from "./mock-data";
 import type {
   CreateEvidenceProtectionInput,

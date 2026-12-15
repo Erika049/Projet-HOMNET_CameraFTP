@@ -1,0 +1,17 @@
+/* Onglets soulignés de la charte : libellé gris, onglet actif bleu primaire souligné. */
+.list {
+  --tab-border-color: #e2e8f0;
+}
+
+.tab {
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+  padding: 12px 14px;
+}
+
+.tab[data-active] {
+  color: #2563eb;
+  font-weight: 600;
+  border-color: #2563eb;
+}

@@ -28,6 +28,8 @@ import { VideoStatusBadge } from "../../features/portal/components/StatusBadge";
 import {
   useCameras,
   useCreateVideoRequest,
+  isOfferLoadFailure,
+  retentionDaysOf,
   useOffer,
   useVideoPreview,
   useVideos,
@@ -130,9 +132,7 @@ export function NewVideoPage() {
   const createVideo = useCreateVideoRequest();
 
   const selectedCamera = cameras.data?.find((camera) => camera.id === cameraId);
-  const retentionDays = offer.data
-    ? offer.data.retentionStandardDays + offer.data.retentionExtraDays
-    : 37;
+  const retentionDays = retentionDaysOf(offer.data);
   const retentionStart = startOfDay(new Date(Date.now() - retentionDays * 86_400_000));
   const todayEnd = endOfDay(new Date());
   const fromDate = combineDateAndTime(date, startTime);
@@ -277,7 +277,7 @@ export function NewVideoPage() {
     return <LoadingState label="Chargement du formulaire…" />;
   }
 
-  if (cameras.isError || offer.isError || videos.isError) {
+  if (cameras.isError || isOfferLoadFailure(offer) || videos.isError) {
     return (
       <ErrorState
         message="Impossible de préparer le formulaire de génération."

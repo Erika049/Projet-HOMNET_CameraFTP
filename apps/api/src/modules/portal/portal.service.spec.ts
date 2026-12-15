@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
 import type { AuthUser } from "../identity/auth.decorators";
 import type { AuditService } from "../audit/audit.service";
+import type { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import type { MinioStorageService } from "../../storage/minio-storage.service";
 import type { PortalPresenter } from "./portal.presenter";
 import type { PortalRepository } from "./portal.repository";
@@ -53,6 +54,7 @@ function createRepositoryMock() {
     findProtection: jest.fn(),
     requestProtectionRenewal: jest.fn(),
     findExport: jest.fn(),
+    findProfile: jest.fn(),
   };
 }
 
@@ -61,6 +63,13 @@ function createService(repository: ReturnType<typeof createRepositoryMock>) {
     presentExport: jest.fn((record: unknown) => record),
     presentProtection: jest.fn((record: unknown) => record),
     presentOffer: jest.fn((record: unknown) => record),
+    presentProfile: jest.fn(() => ({
+      id: USER.id,
+      displayName: "Client démo",
+      clientName: "Client Démo SARL",
+      initials: "CD",
+      accountType: "Client CLI-001",
+    })),
     imageFileName: jest.fn(() => "image.jpg"),
     archiveFileName: jest.fn(() => "images.zip"),
   };
@@ -69,6 +78,7 @@ function createService(repository: ReturnType<typeof createRepositoryMock>) {
     putObject: jest.fn(),
   };
   const audit = { recordSafely: jest.fn() };
+  const settings = { getString: jest.fn(async (_key: string, fallback: string) => fallback) };
 
   return {
     service: new PortalService(
@@ -76,7 +86,9 @@ function createService(repository: ReturnType<typeof createRepositoryMock>) {
       presenter as unknown as PortalPresenter,
       storage as unknown as MinioStorageService,
       audit as unknown as AuditService,
+      settings as unknown as PlatformSettingsService,
     ),
+    settings,
     presenter,
     storage,
     audit,
@@ -101,11 +113,32 @@ async function expectHttpError(
 
 describe("PortalService", () => {
   const repository = createRepositoryMock();
-  const { service, presenter, storage, audit } = createService(repository);
+  const { service, presenter, storage, audit, settings } = createService(repository);
 
   beforeEach(() => {
     jest.clearAllMocks();
     repository.findLatestSubscription.mockResolvedValue(subscriptionRecord());
+  });
+
+  it("joint au profil les coordonnées du support issues des paramètres", async () => {
+    repository.findProfile.mockResolvedValue({ id: USER.id, clientId: CLIENT_ID, client: {} });
+    settings.getString.mockImplementation(async (key: string) =>
+      key === "platform.support_email" ? "support@homnet.cm" : "+237 6 90 00 00 00",
+    );
+
+    const profile = await service.profile(USER);
+
+    expect(profile.support).toEqual({ email: "support@homnet.cm", phone: "+237 6 90 00 00 00" });
+    expect(profile.clientName).toBe("Client Démo SARL");
+  });
+
+  it("renvoie un support vide quand les paramètres ne sont pas renseignés", async () => {
+    repository.findProfile.mockResolvedValue({ id: USER.id, clientId: CLIENT_ID, client: {} });
+    settings.getString.mockImplementation(async (_key: string, fallback: string) => fallback);
+
+    const profile = await service.profile(USER);
+
+    expect(profile.support).toEqual({ email: null, phone: null });
   });
 
   it("refuse une caméra qui n'appartient pas au client", async () => {

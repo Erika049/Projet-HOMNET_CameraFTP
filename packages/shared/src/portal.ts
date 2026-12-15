@@ -50,6 +50,13 @@ export type PortalProfile = {
   clientName: string;
   initials: string;
   accountType: string;
+  /** Coordonnées du support HOMNET (paramètres plateforme), null si non renseignées. */
+  support: PortalSupportContact;
+};
+
+export type PortalSupportContact = {
+  email: string | null;
+  phone: string | null;
 };
 
 export type PortalOffer = {

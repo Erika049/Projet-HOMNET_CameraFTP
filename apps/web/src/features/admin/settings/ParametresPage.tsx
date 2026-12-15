@@ -7,10 +7,10 @@ import {
   SimpleGrid,
   Stack,
   Switch,
+  Tabs,
   Text,
   TextInput,
   Title,
-  UnstyledButton,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -239,7 +239,7 @@ export function ParametresPage() {
 
   return (
     <Stack gap="lg">
-      <Group justify="space-between" align="flex-end" wrap="nowrap">
+      <Group justify="space-between" align="flex-end">
         <div>
           <Title order={1} fz={24} fw={700} c="#1E293B">
             Paramètres
@@ -269,28 +269,15 @@ export function ParametresPage() {
         )}
       </Group>
 
-      <div style={{ display: "flex", gap: 24, borderBottom: "1px solid #E2E8F0" }}>
-        {TABS.map((t) => {
-          const active = t.value === tab;
-          return (
-            <UnstyledButton
-              key={t.value}
-              onClick={() => setTab(t.value)}
-              style={{
-                padding: "12px 4px",
-                fontSize: 13,
-                fontWeight: active ? 600 : 500,
-                color: active ? "#2563EB" : "#64748B",
-                borderBottom: active ? "2px solid #2563EB" : "2px solid transparent",
-                marginBottom: -1,
-                cursor: "pointer",
-              }}
-            >
+      <Tabs value={tab} onChange={(v) => v && setTab(v as TabValue)}>
+        <Tabs.List>
+          {TABS.map((t) => (
+            <Tabs.Tab key={t.value} value={t.value}>
               {t.label}
-            </UnstyledButton>
-          );
-        })}
-      </div>
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </Tabs>
 
       {tab === "team" ? (
         <StaffTeamPanel />

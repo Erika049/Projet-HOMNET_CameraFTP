@@ -4,12 +4,13 @@ import { renderWithProviders } from "../../test/render";
 import { OfferPage } from "./OfferPage";
 
 describe("OfferPage", () => {
-  it("affiche la formule et ses limites", async () => {
+  it("affiche l'offre actuelle, ses droits et l'utilisation", async () => {
     renderWithProviders(<OfferPage />);
 
-    expect(await screen.findByText("Caméras autorisées")).toBeInTheDocument();
-    expect(screen.getByText("Formule actuelle")).toBeInTheDocument();
-    expect(screen.getByText("Résolution maximale")).toBeInTheDocument();
+    expect(await screen.findByText("Offre actuelle")).toBeInTheDocument();
     expect(screen.getAllByText("Premium").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Jusqu'à 10 caméras")).toBeInTheDocument();
+    expect(await screen.findByText("Utilisation actuelle")).toBeInTheDocument();
+    expect(screen.getByText("Résiliation")).toBeInTheDocument();
   });
 });
