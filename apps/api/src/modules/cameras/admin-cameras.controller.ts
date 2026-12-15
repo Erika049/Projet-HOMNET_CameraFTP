@@ -13,6 +13,7 @@ import {
 import {
   cameraStatusSchema,
   cameraStatusUpdateSchema,
+  cameraTransferSchema,
   CAMERA_STATUSES,
   CAMERA_MANAGED_STATUSES,
   CAMERA_MANUFACTURERS,
@@ -23,7 +24,9 @@ import {
   type CameraListPage,
   type CameraStatus,
   type CameraTransferCredentials,
+  type CameraTransferInput,
   type CreateCameraResult,
+  type OwnershipTransferItem,
 } from "@camera-ftp/shared";
 import {
   ApiBody,
@@ -39,7 +42,8 @@ import {
   ApiUnprocessableEntityResponse,
 } from "@nestjs/swagger";
 import type { ZodError, ZodType } from "zod";
-import { RequirePermissions } from "../identity/auth.decorators";
+import { ReqMeta, type RequestMeta } from "../../common/request-meta";
+import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth.decorators";
 import { CamerasService } from "./cameras.service";
 
 type ListQuery = {
@@ -177,6 +181,42 @@ export class AdminCamerasController {
   @ApiOkResponse({ description: "Nouveau mot de passe du compte de transfert." })
   resetTransferPassword(@Param("id") id: string): Promise<CameraTransferCredentials> {
     return this.service.resetTransferPassword(parseId(id));
+  }
+
+  @Post(":id/transfer")
+  @RequirePermissions("cameras.manage")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Transférer la propriété d'une caméra à un autre client (CON-08, PC-9)",
+  })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["toClientId"],
+      properties: {
+        toClientId: { type: "string", format: "uuid" },
+        note: { type: "string", maxLength: 500 },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Caméra transférée ; images de l'ancien propriétaire en délai de 30 jours." })
+  @ApiUnprocessableEntityResponse({ description: "Transfert impossible pour cet état." })
+  transfer(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Body() body: unknown,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<CameraItem> {
+    return this.service.transferOwnership(user, parseId(id), parseBody(cameraTransferSchema, body), meta);
+  }
+
+  @Get(":id/transfers")
+  @ApiOperation({ summary: "Historique des transferts de propriété de la caméra" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiOkResponse({ description: "Transferts de propriété, du plus récent au plus ancien." })
+  transfers(@Param("id") id: string): Promise<OwnershipTransferItem[]> {
+    return this.service.listTransfers(parseId(id));
   }
 }
 
