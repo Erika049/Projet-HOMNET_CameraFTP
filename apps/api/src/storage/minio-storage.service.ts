@@ -13,6 +13,9 @@ export class MinioStorageService {
     useSSL: process.env.MINIO_USE_SSL === "true",
     accessKey: process.env.MINIO_ACCESS_KEY ?? "",
     secretKey: process.env.MINIO_SECRET_KEY ?? "",
+    // Région explicite : sans elle, chaque signature d'URL interroge MinIO pour la connaître
+    // (getBucketRegion) et échoue si le serveur est injoignable.
+    region: process.env.MINIO_REGION ?? "us-east-1",
   });
 
   private readonly bucket = process.env.MINIO_BUCKET ?? "cameraftp";
