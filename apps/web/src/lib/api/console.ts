@@ -1,8 +1,11 @@
 import type {
+  ArchiveFolder,
   ArchiveFolderPage,
   ArchiveFolderQuery,
   ArchiveVisibilityAction,
   ArchiveVisibilityActionInput,
+  FolderDeletionCheck,
+  FolderPurgeInput,
   CameraItem,
   CameraListPage,
   CameraManagedStatus,
@@ -81,6 +84,10 @@ export const consoleApi = {
       method: "PATCH",
       body: { action } satisfies ArchiveVisibilityActionInput,
     }),
+  folderDeletionCheck: (id: string) =>
+    api<FolderDeletionCheck>(`/admin/archives/folders/${id}/deletion-check`),
+  purgeFolder: (id: string, body: FolderPurgeInput) =>
+    api<ArchiveFolder>(`/admin/archives/folders/${id}/purge`, { method: "POST", body }),
 
   requests: (params: DemandeQuery) =>
     api<DemandePage>("/admin/requests", {

@@ -229,3 +229,22 @@ export const settingUpdateSchema = z.object({
   value: z.unknown(),
 });
 export type SettingUpdateInput = z.infer<typeof settingUpdateSchema>;
+
+// --- Suppression définitive d'un dossier (CON-04, §10.7) --------------------------
+
+export interface FolderDeletionCheck {
+  folderId: string;
+  canDelete: boolean;
+  /** Motifs bloquants : exports en cours, protection des preuves active, déjà supprimé. */
+  blockers: string[];
+  /** La période de conservation n'est pas échue : un motif de dérogation est exigé. */
+  retentionOver: boolean;
+  imageCount: number;
+  totalBytes: number;
+}
+
+export const folderPurgeSchema = z.object({
+  /** Motif obligatoire quand la conservation n'est pas échue (dérogation tracée). */
+  overrideReason: z.string().trim().min(3).max(500).optional(),
+});
+export type FolderPurgeInput = z.infer<typeof folderPurgeSchema>;
