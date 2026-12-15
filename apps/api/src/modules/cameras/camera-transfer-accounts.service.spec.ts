@@ -68,10 +68,13 @@ describe("CameraTransferAccountsService", () => {
     const second = createTransferUsername();
     const password = createTransferPassword();
 
-    expect(first).toMatch(/^cam-[0-9a-f]{18}$/);
+    // Courts et sans caractère ambigu : saisis à la main dans les champs FTP des caméras.
+    expect(first).toMatch(/^cam[a-km-np-z2-9]{9}$/);
     expect(first).not.toBe(second);
-    expect(password).toHaveLength(32);
+    expect(password).toMatch(/^[A-HJ-NP-Za-km-np-z2-9]{16}$/);
     expect(password).not.toBe(createTransferPassword());
+    const many = Array.from({ length: 200 }, createTransferPassword).join("");
+    expect(many).not.toMatch(/[0O1lI_-]/);
   });
 
   it("provisionne un compte actif pour une caméra d'un client actif", async () => {

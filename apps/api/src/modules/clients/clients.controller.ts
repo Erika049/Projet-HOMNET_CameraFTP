@@ -188,7 +188,8 @@ export class ClientsAdminController {
     body: z.output<typeof subscriptionAssignSchema>,
     @ReqMeta() meta: RequestMeta,
   ): Promise<ClientDetail> {
-    await this.subscriptions.assign(user, id, body.planId, meta);
+    const { planId, ...terms } = body;
+    await this.subscriptions.assign(user, id, planId, terms, meta);
     return this.clients.detail(id);
   }
 
@@ -206,7 +207,8 @@ export class ClientsAdminController {
     body: z.output<typeof subscriptionRenewSchema>,
     @ReqMeta() meta: RequestMeta,
   ): Promise<ClientDetail> {
-    await this.subscriptions.renew(user, id, body.planId, meta);
+    const { planId, ...terms } = body;
+    await this.subscriptions.renew(user, id, planId, terms, meta);
     return this.clients.detail(id);
   }
 
@@ -221,7 +223,7 @@ export class ClientsAdminController {
     body: z.output<typeof subscriptionChangeSchema>,
     @ReqMeta() meta: RequestMeta,
   ): Promise<ClientDetail> {
-    await this.subscriptions.change(user, id, body.planId, body.reason, meta);
+    await this.subscriptions.change(user, id, body.planId, body.reason, body.priceAmount, meta);
     return this.clients.detail(id);
   }
 }

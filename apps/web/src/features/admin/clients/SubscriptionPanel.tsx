@@ -5,15 +5,24 @@ import {
   type PlanSummary,
   SUBSCRIPTION_EVENT_LABELS,
   SUBSCRIPTION_STATUS_LABELS,
+  subscriptionTermsSchema,
 } from "@camera-ftp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
-import { errorMessage } from "../../../lib/api-client";
+import { ApiError, errorMessage } from "../../../lib/api-client";
 import { consoleApi } from "../../../lib/api/console";
 import { clientsApi } from "../../../lib/api/identity";
-import { formatDate } from "../../../lib/identity-format";
+import { formatDate, formatPrice } from "../../../lib/identity-format";
 import { PlanSelect } from "./PlanSelect";
+import {
+  SubscriptionTermsFields,
+  type TermsErrors,
+  initialTerms,
+  termsErrors,
+  termsFieldOfError,
+  termsPayload,
+} from "./SubscriptionTermsFields";
 
 type Mode = "assign" | "renew" | "change";
 
@@ -61,6 +70,7 @@ export function SubscriptionPanel({
             value={sub.endsAt ? formatDate(sub.endsAt) : "Sans échéance"}
             warn={sub.ended}
           />
+          <Row label="Montant" value={formatPrice(sub.priceAmount)} />
           {sub.ended && (
             <Text size="xs" c="orange.8">
               L'échéance est passée : renouvelez l'abonnement, avec la même offre ou une autre.
@@ -124,11 +134,16 @@ function History({ subscription }: { subscription: ClientSubscription }) {
               {SUBSCRIPTION_EVENT_LABELS[h.kind]} ·{" "}
               {h.kind === "CHANGED" ? `${h.fromPlanName} → ${h.toPlanName}` : h.toPlanName}
             </Text>
-            {(h.reason || h.changedBy) && (
-              <Text size="xs" c="dimmed">
-                {[h.reason, h.changedBy && `par ${h.changedBy}`].filter(Boolean).join(" · ")}
-              </Text>
-            )}
+            <Text size="xs" c="dimmed">
+              {[
+                h.periodEndsAt ? `jusqu'au ${formatDate(h.periodEndsAt)}` : "sans échéance",
+                h.priceAmount !== null && formatPrice(h.priceAmount),
+                h.reason,
+                h.changedBy && `par ${h.changedBy}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Text>
           </div>
         </Group>
       ))}
@@ -158,14 +173,34 @@ function SubscriptionModal({
     mode === "renew" ? (sub?.planId ?? null) : null,
   );
   const [reason, setReason] = useState("");
+  const [terms, setTerms] = useState(() =>
+    initialTerms(mode === "assign" ? null : (sub?.priceAmount ?? null)),
+  );
+  const [errors, setErrors] = useState<TermsErrors>({});
   const plans = useQuery({ queryKey: ["admin", "plans"], queryFn: consoleApi.plans });
+  // Date de début : à l'attribution et au renouvellement après échéance ; durée : sauf changement.
+  const fields = {
+    start: mode === "assign" || (mode === "renew" && !beforeEnd),
+    duration: mode !== "change",
+  };
 
   const save = useMutation({
     mutationFn: () => {
       const id = client.id;
-      if (mode === "assign") return clientsApi.assignSubscription(id, { planId: planId ?? "" });
-      if (mode === "renew") return clientsApi.renewSubscription(id, { planId: planId ?? "" });
-      return clientsApi.changeSubscription(id, { planId: planId ?? "", reason: reason.trim() });
+      const conditions = termsPayload(terms, fields);
+      if (mode === "assign")
+        return clientsApi.assignSubscription(id, { planId: planId ?? "", ...conditions });
+      if (mode === "renew")
+        return clientsApi.renewSubscription(id, { planId: planId ?? "", ...conditions });
+      return clientsApi.changeSubscription(id, {
+        planId: planId ?? "",
+        reason: reason.trim(),
+        priceAmount: conditions.priceAmount,
+      });
+    },
+    onError: (e) => {
+      const field = termsFieldOfError(e instanceof ApiError ? e.code : undefined);
+      if (field) setErrors({ [field]: errorMessage(e) });
     },
     onSuccess: async (detail) => {
       queryClient.setQueryData(["client", client.id], detail);
@@ -182,10 +217,21 @@ function SubscriptionModal({
   const downgrade = mode === "change" && current && target ? downgradeNotes(current, target) : [];
   const valid = !!planId && (mode !== "change" || reason.trim().length >= 3);
 
+  function submit() {
+    const parsed = subscriptionTermsSchema.safeParse(termsPayload(terms, fields));
+    if (!parsed.success) {
+      setErrors(termsErrors(parsed.error.issues));
+      return;
+    }
+    setErrors({});
+    save.mutate();
+  }
+
   return (
     <Modal
       opened
       onClose={onClose}
+      size="lg"
       title={
         <Text fw={700} size="lg">
           {TITLES[mode]}
@@ -196,12 +242,12 @@ function SubscriptionModal({
       <Stack>
         <Text size="sm" c="dimmed">
           {mode === "assign" &&
-            "L'abonnement démarre aujourd'hui, pour la durée de l'offre choisie."}
+            "Choisissez l'offre et les conditions de la période. La durée proposée est celle de l'offre."}
           {beforeEnd &&
-            `L'offre ${sub?.planName} est prolongée d'une période, à partir de l'échéance du ${formatDate(sub?.endsAt)}. Pour changer d'offre dès maintenant, utilisez « Changer d'offre ».`}
+            `L'offre ${sub?.planName} est prolongée à partir de l'échéance du ${formatDate(sub?.endsAt)}. Pour changer d'offre dès maintenant, utilisez « Changer d'offre ».`}
           {mode === "renew" &&
             !beforeEnd &&
-            "L'échéance est passée : une nouvelle période démarre aujourd'hui, avec la même offre ou une autre."}
+            "L'échéance est passée : une nouvelle période démarre, avec la même offre ou une autre."}
           {mode === "change" &&
             `Effet immédiat : les droits de la nouvelle offre s'appliquent tout de suite. L'échéance du ${sub?.endsAt ? formatDate(sub.endsAt) : "contrat"} est conservée.`}
         </Text>
@@ -210,10 +256,30 @@ function SubscriptionModal({
           label="Offre"
           required
           value={planId}
-          onChange={setPlanId}
+          onChange={(next) => {
+            setPlanId(next);
+            // Nouvelle offre : la durée proposée redevient celle de l'offre.
+            setTerms((t) => ({ ...t, durationDays: undefined }));
+          }}
           keepPlanId={mode === "renew" ? sub?.planId : undefined}
           excludePlanId={mode === "change" ? sub?.planId : undefined}
           disabled={beforeEnd}
+        />
+
+        <SubscriptionTermsFields
+          value={terms}
+          onChange={(next) => {
+            setTerms(next);
+            setErrors({});
+          }}
+          plan={target}
+          errors={errors}
+          showStart={fields.start}
+          showDuration={fields.duration}
+          fixedStart={beforeEnd ? sub?.endsAt : undefined}
+          priceDescription={
+            mode === "change" ? "Laissez le montant actuel s'il ne change pas" : undefined
+          }
         />
 
         {mode === "change" && (
@@ -244,17 +310,18 @@ function SubscriptionModal({
           </Alert>
         )}
 
-        {save.error && (
-          <Alert color="red" variant="light">
-            {errorMessage(save.error)}
-          </Alert>
-        )}
+        {save.error &&
+          !termsFieldOfError(save.error instanceof ApiError ? save.error.code : undefined) && (
+            <Alert color="red" variant="light">
+              {errorMessage(save.error)}
+            </Alert>
+          )}
 
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose} disabled={save.isPending}>
             Annuler
           </Button>
-          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!valid}>
+          <Button onClick={submit} loading={save.isPending} disabled={!valid}>
             {mode === "assign" ? "Attribuer" : mode === "renew" ? "Renouveler" : "Changer d'offre"}
           </Button>
         </Group>

@@ -175,7 +175,18 @@ export class ClientsService {
         const owner = client.users[0] as User;
         const activation = await this.resets.createActivationLink(owner, tx);
         // Offre attribuée dans la même transaction : pas de client créé sans abonnement.
-        await this.subscriptions.assign(actor, client.id, input.planId, meta, tx);
+        await this.subscriptions.assign(
+          actor,
+          client.id,
+          input.planId,
+          {
+            startsOn: input.startsOn,
+            durationDays: input.durationDays,
+            priceAmount: input.priceAmount,
+          },
+          meta,
+          tx,
+        );
         await this.audit.record(
           {
             action: "client.created",

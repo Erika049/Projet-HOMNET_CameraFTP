@@ -48,3 +48,14 @@ export function secondsUntil(iso: string, now: number): number {
 export function mmss(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
+
+/** Montant d'abonnement en francs CFA : 150000 → « 150 000 FCFA » ; null → « Non renseigné ». */
+export function formatPrice(amount: number | null | undefined): string {
+  if (amount === null || amount === undefined) return "Non renseigné";
+  return `${new Intl.NumberFormat("fr-FR").format(amount)} FCFA`;
+}
+
+/** Jour calendaire de Douala (AAAA-MM-JJ), valeur d'un champ date. */
+export function doualaDay(date: Date = new Date()): string {
+  return new Date(date.getTime() + 60 * 60 * 1000).toISOString().slice(0, 10);
+}

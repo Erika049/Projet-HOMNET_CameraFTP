@@ -49,6 +49,8 @@ function subscription(over: Partial<ClientSubscription> = {}): ClientSubscriptio
     startsAt: new Date(Date.now() - 30 * DAY_MS).toISOString(),
     endsAt: new Date(Date.now() + 335 * DAY_MS).toISOString(),
     ended: false,
+    priceAmount: 100000,
+    currency: "XAF",
     history: [
       {
         id: "h-1",
@@ -56,6 +58,8 @@ function subscription(over: Partial<ClientSubscription> = {}): ClientSubscriptio
         fromPlanName: null,
         toPlanName: "Premium",
         effectiveAt: new Date(Date.now() - 30 * DAY_MS).toISOString(),
+        periodEndsAt: null,
+        priceAmount: null,
         reason: null,
         changedBy: "Admin HOMNET",
       },
@@ -167,6 +171,7 @@ describe("Fiche client : abonnement", () => {
     expect(screen.getByText("Actif")).toBeInTheDocument();
     expect(screen.getByText(/Attribution · Premium/)).toBeInTheDocument();
     expect(screen.getByText(/par Admin HOMNET/)).toBeInTheDocument();
+    expect(screen.getByText(/^100\s000 FCFA$/)).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -189,7 +194,12 @@ describe("Fiche client : abonnement", () => {
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     const post = calls.find((c) => c.method === "POST");
     expect(post?.path).toMatch(/\/admin\/clients\/.+\/subscription\/change$/);
-    expect(post?.body).toEqual({ planId: STANDARD.id, reason: "Demande du client" });
+    // Montant actuel conservé par défaut.
+    expect(post?.body).toEqual({
+      planId: STANDARD.id,
+      reason: "Demande du client",
+      priceAmount: 100000,
+    });
   });
 
   it("échéance passée : seul « Renouveler » est proposé, avec choix de l'offre", async () => {
@@ -203,8 +213,9 @@ describe("Fiche client : abonnement", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Renouveler" }));
     await screen.findByRole("dialog");
-    expect(screen.getByText(/une nouvelle période démarre aujourd'hui/)).toBeInTheDocument();
+    expect(screen.getByText(/une nouvelle période démarre/)).toBeInTheDocument();
     expect(await offerInput()).toBeEnabled();
+    expect(screen.getByLabelText(/^Date de début/)).toBeInTheDocument();
   });
 
   it("avant l'échéance : le renouvellement garde l'offre actuelle", async () => {
@@ -218,14 +229,47 @@ describe("Fiche client : abonnement", () => {
       ),
     );
     expect(screen.getByLabelText(/^Offre/, { selector: "input" })).toBeDisabled();
+    // Début imposé (échéance actuelle) ; durée de l'offre et montant actuel proposés.
+    expect(screen.queryByLabelText(/^Date de début/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Durée/)).toHaveValue("365");
+    expect(screen.getByLabelText(/^Montant/)).toHaveValue("100 000");
+    fireEvent.change(screen.getByLabelText(/^Durée/), { target: { value: "90" } });
+    fireEvent.change(screen.getByLabelText(/^Montant/), { target: { value: "120000" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Renouveler" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ planId: PREMIUM.id });
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      planId: PREMIUM.id,
+      durationDays: 90,
+      priceAmount: 120000,
+    });
   });
 
-  it("sans abonnement : propose « Attribuer une offre »", () => {
+  it("sans abonnement : attribue une offre avec date de début, durée et montant", async () => {
     renderWithProviders(<SubscriptionPanel client={client(null)} canManage />);
     expect(screen.getByText("Aucune offre n'est attribuée à ce client.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Attribuer une offre" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Attribuer une offre" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await offerInput());
+    fireEvent.click(await screen.findByText(/^Standard \(/));
+    // Durée préremplie avec celle de l'offre.
+    expect(screen.getByLabelText(/^Durée/)).toHaveValue("365");
+
+    // Durée invalide : refusée avant envoi.
+    fireEvent.change(screen.getByLabelText(/^Durée/), { target: { value: "5000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Attribuer" }));
+    expect(await screen.findByText("10 ans au plus.")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+
+    fireEvent.change(screen.getByLabelText(/^Date de début/), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText(/^Durée/), { target: { value: "180" } });
+    fireEvent.change(screen.getByLabelText(/^Montant/), { target: { value: "150000" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Attribuer" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      planId: STANDARD.id,
+      startsOn: "2026-12-01",
+      durationDays: 180,
+      priceAmount: 150000,
+    });
   });
 });

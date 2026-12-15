@@ -4,6 +4,7 @@ import type {
   ClientSubscription,
   SubscriptionEventKind,
   SubscriptionHistoryEntry,
+  SubscriptionTermsInput,
 } from "@camera-ftp/shared";
 import { conflict, notFound, unprocessable } from "../../common/errors";
 import type { RequestMeta } from "../../common/request-meta";
@@ -13,6 +14,9 @@ import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { NotificationsService } from "../notifications/notifications.service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DOUALA_OFFSET_MS = 60 * 60 * 1000; // Africa/Douala = UTC+1, sans heure d'été
+/** Une période peut démarrer au plus un an avant ou après aujourd'hui. */
+const MAX_START_SHIFT_DAYS = 365;
 
 /** Un seul abonnement non résilié par client (§13.2) : ce sont les statuts « ouverts ». */
 const OPEN_STATUSES: SubscriptionStatus[] = ["ACTIVE", "GRACE_PERIOD", "EXPIRED", "SUSPENDED"];
@@ -60,6 +64,7 @@ export class ClientSubscriptionsService {
     actor: AuthUser,
     clientId: string,
     planId: string,
+    terms: SubscriptionTermsInput,
     meta: RequestMeta,
     tx?: Db,
   ): Promise<void> {
@@ -73,20 +78,25 @@ export class ClientSubscriptionsService {
       }
       const plan = await this.activePlan(db, planId);
       const now = new Date();
-      const endsAt = periodEnd(now, plan);
+      const startsAt = periodStart(terms.startsOn, now);
+      const endsAt = periodEnd(startsAt, plan, terms.durationDays, now);
+      const priceAmount = terms.priceAmount ?? null;
       const created = await db.subscription.create({
         data: {
           clientId,
           planId: plan.id,
           status: "ACTIVE",
-          startsAt: now,
+          startsAt,
           endsAt,
+          priceAmount,
           changes: {
             create: {
               fromPlanId: null,
               toPlanId: plan.id,
               changedById: actor.id,
-              effectiveAt: now,
+              effectiveAt: startsAt,
+              periodEndsAt: endsAt,
+              priceAmount,
             },
           },
         },
@@ -98,7 +108,12 @@ export class ClientSubscriptionsService {
           meta,
           target: { type: "subscription", id: created.id, label: `${client.code} · ${plan.name}` },
           clientId,
-          metadata: { plan: plan.code, endsAt: endsAt?.toISOString() ?? null },
+          metadata: {
+            plan: plan.code,
+            startsAt: startsAt.toISOString(),
+            endsAt: endsAt?.toISOString() ?? null,
+            priceAmount,
+          },
         },
         db,
       );
@@ -112,7 +127,13 @@ export class ClientSubscriptionsService {
    * de l'échéance actuelle. Après l'échéance : ouvre une nouvelle période dès maintenant, avec
    * la même offre ou une autre (cas du client qui change d'offre en fin de forfait).
    */
-  async renew(actor: AuthUser, clientId: string, planId: string, meta: RequestMeta): Promise<void> {
+  async renew(
+    actor: AuthUser,
+    clientId: string,
+    planId: string,
+    terms: SubscriptionTermsInput,
+    meta: RequestMeta,
+  ): Promise<void> {
     await this.prisma.$transaction(async (db) => {
       const client = await this.findClient(db, clientId);
       const current = await this.requireOpen(db, clientId);
@@ -126,6 +147,12 @@ export class ClientSubscriptionsService {
           "Avant l'échéance, le renouvellement prolonge l'offre actuelle. Pour changer d'offre dès maintenant, utilisez « Changer d'offre ».",
         );
       }
+      if (!ended && terms.startsOn !== undefined) {
+        throw unprocessable(
+          "SUBSCRIPTION_START_FIXED",
+          "Avant l'échéance, la nouvelle période démarre à l'échéance actuelle : la date de début ne se choisit pas.",
+        );
+      }
       if (!ended && current.endsAt === null) {
         throw conflict(
           "SUBSCRIPTION_NOT_RENEWABLE",
@@ -136,14 +163,18 @@ export class ClientSubscriptionsService {
       const plan = samePlan ? current.plan : await this.activePlan(db, planId);
       if (!samePlan) await this.checkCameraLimit(db, clientId, plan);
 
-      const start = ended ? now : (current.endsAt as Date);
-      const endsAt = periodEnd(start, plan);
+      const start = ended ? periodStart(terms.startsOn, now) : (current.endsAt as Date);
+      const endsAt = periodEnd(start, plan, terms.durationDays, now);
+      // Montant absent : celui de la période précédente pour la même offre, sinon non renseigné.
+      const priceAmount =
+        terms.priceAmount !== undefined ? terms.priceAmount : samePlan ? current.priceAmount : null;
       await this.claim(db, current, {
         planId: plan.id,
         status: "ACTIVE",
-        startsAt: ended ? now : current.startsAt,
+        startsAt: ended ? start : current.startsAt,
         endsAt,
         graceEndsAt: null,
+        priceAmount,
       });
       await db.subscriptionChange.create({
         data: {
@@ -152,6 +183,8 @@ export class ClientSubscriptionsService {
           toPlanId: plan.id,
           changedById: actor.id,
           effectiveAt: start,
+          periodEndsAt: endsAt,
+          priceAmount,
         },
       });
       await this.audit.record(
@@ -167,6 +200,7 @@ export class ClientSubscriptionsService {
             periodStart: start.toISOString(),
             periodEnd: endsAt?.toISOString() ?? null,
             afterExpiry: ended,
+            priceAmount,
           },
         },
         db,
@@ -184,6 +218,7 @@ export class ClientSubscriptionsService {
     clientId: string,
     planId: string,
     reason: string,
+    priceAmount: number | null | undefined,
     meta: RequestMeta,
   ): Promise<void> {
     const { previous, next } = await this.prisma.$transaction(async (db) => {
@@ -202,7 +237,9 @@ export class ClientSubscriptionsService {
       const plan = await this.activePlan(db, planId);
       await this.checkCameraLimit(db, clientId, plan);
 
-      await this.claim(db, current, { planId: plan.id });
+      // Montant absent : inchangé.
+      const price = priceAmount !== undefined ? priceAmount : current.priceAmount;
+      await this.claim(db, current, { planId: plan.id, priceAmount: price });
       await db.subscriptionChange.create({
         data: {
           subscriptionId: current.id,
@@ -210,6 +247,8 @@ export class ClientSubscriptionsService {
           toPlanId: plan.id,
           changedById: actor.id,
           effectiveAt: now,
+          periodEndsAt: current.endsAt,
+          priceAmount: price,
           reason,
         },
       });
@@ -220,7 +259,12 @@ export class ClientSubscriptionsService {
           meta,
           target: { type: "subscription", id: current.id, label: `${client.code} · ${plan.name}` },
           clientId,
-          metadata: { fromPlan: current.plan.code, toPlan: plan.code, reason },
+          metadata: {
+            fromPlan: current.plan.code,
+            toPlan: plan.code,
+            reason,
+            priceAmount: price,
+          },
         },
         db,
       );
@@ -318,8 +362,52 @@ export class ClientSubscriptionsService {
   }
 }
 
-function periodEnd(start: Date, plan: Pick<Plan, "validityDays">): Date | null {
-  return plan.validityDays ? new Date(start.getTime() + plan.validityDays * DAY_MS) : null;
+/** Jour calendaire à Douala (AAAA-MM-JJ). */
+function doualaDay(date: Date): string {
+  return new Date(date.getTime() + DOUALA_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Début de période : maintenant si le jour choisi est aujourd'hui (ou absent), sinon minuit
+ * (heure de Douala) du jour choisi, à un an au plus d'aujourd'hui.
+ */
+export function periodStart(startsOn: string | undefined, now: Date): Date {
+  if (startsOn === undefined || startsOn === doualaDay(now)) return now;
+  const midnightUtc = new Date(`${startsOn}T00:00:00.000Z`);
+  // Refuse les dates inexistantes (31/02…), que Date reporterait sur le mois suivant.
+  if (Number.isNaN(midnightUtc.getTime()) || midnightUtc.toISOString().slice(0, 10) !== startsOn) {
+    throw unprocessable("SUBSCRIPTION_START_INVALID", "Date de début invalide.");
+  }
+  const start = new Date(midnightUtc.getTime() - DOUALA_OFFSET_MS);
+  if (Math.abs(start.getTime() - now.getTime()) > MAX_START_SHIFT_DAYS * DAY_MS) {
+    throw unprocessable(
+      "SUBSCRIPTION_START_RANGE",
+      "La date de début doit se situer à moins d'un an d'aujourd'hui.",
+    );
+  }
+  return start;
+}
+
+/**
+ * Échéance : début + durée choisie (par défaut celle de l'offre ; null = sans échéance).
+ * Une période déjà terminée est refusée.
+ */
+export function periodEnd(
+  start: Date,
+  plan: Pick<Plan, "validityDays">,
+  durationDays: number | null | undefined,
+  now: Date,
+): Date | null {
+  const days = durationDays === undefined ? plan.validityDays : durationDays;
+  if (days === null) return null;
+  const end = new Date(start.getTime() + days * DAY_MS);
+  if (end <= now) {
+    throw unprocessable(
+      "SUBSCRIPTION_PERIOD_PAST",
+      "Avec cette date de début et cette durée, la période serait déjà terminée.",
+    );
+  }
+  return end;
 }
 
 function isEnded(record: Pick<SubscriptionRecord, "status" | "endsAt">, now: Date): boolean {
@@ -346,6 +434,8 @@ export function present(record: SubscriptionRecord, now: Date): ClientSubscripti
     fromPlanName: c.fromPlan?.name ?? null,
     toPlanName: c.toPlan.name,
     effectiveAt: c.effectiveAt.toISOString(),
+    periodEndsAt: c.periodEndsAt?.toISOString() ?? null,
+    priceAmount: c.priceAmount,
     reason: c.reason,
     changedBy: c.changedBy?.fullName ?? null,
   }));
@@ -358,6 +448,8 @@ export function present(record: SubscriptionRecord, now: Date): ClientSubscripti
     startsAt: record.startsAt.toISOString(),
     endsAt: record.endsAt?.toISOString() ?? null,
     ended: isEnded(record, now),
+    priceAmount: record.priceAmount,
+    currency: record.currency,
     history,
   };
 }

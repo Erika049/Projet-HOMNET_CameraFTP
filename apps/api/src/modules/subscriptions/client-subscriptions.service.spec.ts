@@ -95,7 +95,7 @@ describe("ClientSubscriptionsService.assign", () => {
     const { service, db, audit } = setup();
     const before = Date.now();
 
-    await service.assign(ADMIN, CLIENT_ID, STANDARD.id, META);
+    await service.assign(ADMIN, CLIENT_ID, STANDARD.id, {}, META);
 
     const data = db.subscription.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ clientId: CLIENT_ID, planId: STANDARD.id, status: "ACTIVE" });
@@ -112,7 +112,7 @@ describe("ClientSubscriptionsService.assign", () => {
     const entreprise = plan("ENTREPRISE", { validityDays: null, maxCameras: null });
     const { service, db } = setup({ plans: [entreprise] });
 
-    await service.assign(ADMIN, CLIENT_ID, entreprise.id, META);
+    await service.assign(ADMIN, CLIENT_ID, entreprise.id, {}, META);
 
     expect(db.subscription.create.mock.calls[0][0].data.endsAt).toBeNull();
   });
@@ -120,7 +120,7 @@ describe("ClientSubscriptionsService.assign", () => {
   it("refuse (409) si le client a déjà un abonnement", async () => {
     const { service, db } = setup({ sub: subscription() });
     await expectHttpError(
-      service.assign(ADMIN, CLIENT_ID, PREMIUM.id, META),
+      service.assign(ADMIN, CLIENT_ID, PREMIUM.id, {}, META),
       HttpStatus.CONFLICT,
       "SUBSCRIPTION_EXISTS",
     );
@@ -131,12 +131,12 @@ describe("ClientSubscriptionsService.assign", () => {
     const retired = plan("ANCIENNE", { isActive: false });
     const { service } = setup({ plans: [retired] });
     await expectHttpError(
-      service.assign(ADMIN, CLIENT_ID, retired.id, META),
+      service.assign(ADMIN, CLIENT_ID, retired.id, {}, META),
       HttpStatus.UNPROCESSABLE_ENTITY,
       "PLAN_UNAVAILABLE",
     );
     await expectHttpError(
-      service.assign(ADMIN, CLIENT_ID, "plan-inconnue", META),
+      service.assign(ADMIN, CLIENT_ID, "plan-inconnue", {}, META),
       HttpStatus.UNPROCESSABLE_ENTITY,
       "PLAN_UNAVAILABLE",
     );
@@ -145,7 +145,7 @@ describe("ClientSubscriptionsService.assign", () => {
   it("refuse (422) un client en résiliation", async () => {
     const { service } = setup({ status: "TERMINATING" });
     await expectHttpError(
-      service.assign(ADMIN, CLIENT_ID, STANDARD.id, META),
+      service.assign(ADMIN, CLIENT_ID, STANDARD.id, {}, META),
       HttpStatus.UNPROCESSABLE_ENTITY,
       "CLIENT_TERMINATION",
     );
@@ -157,7 +157,7 @@ describe("ClientSubscriptionsService.renew", () => {
     const sub = subscription();
     const { service, db, audit } = setup({ sub });
 
-    await service.renew(ADMIN, CLIENT_ID, STANDARD.id, META);
+    await service.renew(ADMIN, CLIENT_ID, STANDARD.id, {}, META);
 
     const update = db.subscription.updateMany.mock.calls[0][0];
     expect(update.where).toEqual({ id: sub.id, updatedAt: sub.updatedAt });
@@ -177,7 +177,7 @@ describe("ClientSubscriptionsService.renew", () => {
   it("avant l'échéance : refuse (422) une autre offre", async () => {
     const { service } = setup({ sub: subscription() });
     await expectHttpError(
-      service.renew(ADMIN, CLIENT_ID, PREMIUM.id, META),
+      service.renew(ADMIN, CLIENT_ID, PREMIUM.id, {}, META),
       HttpStatus.UNPROCESSABLE_ENTITY,
       "SUBSCRIPTION_RENEW_SAME_PLAN",
     );
@@ -188,7 +188,7 @@ describe("ClientSubscriptionsService.renew", () => {
     const { service, db } = setup({ sub });
     const before = Date.now();
 
-    await service.renew(ADMIN, CLIENT_ID, PREMIUM.id, META);
+    await service.renew(ADMIN, CLIENT_ID, PREMIUM.id, {}, META);
 
     const data = db.subscription.updateMany.mock.calls[0][0].data;
     expect(data).toMatchObject({ planId: PREMIUM.id, status: "ACTIVE", graceEndsAt: null });
@@ -203,14 +203,14 @@ describe("ClientSubscriptionsService.renew", () => {
   it("statut expiré : renouvellement possible même si l'échéance n'est pas renseignée", async () => {
     const sub = subscription({ status: "EXPIRED", endsAt: null });
     const { service, db } = setup({ sub });
-    await service.renew(ADMIN, CLIENT_ID, STANDARD.id, META);
+    await service.renew(ADMIN, CLIENT_ID, STANDARD.id, {}, META);
     expect(db.subscription.updateMany).toHaveBeenCalled();
   });
 
   it("refuse (409) de renouveler un abonnement sans échéance en cours", async () => {
     const { service } = setup({ sub: subscription({ endsAt: null }) });
     await expectHttpError(
-      service.renew(ADMIN, CLIENT_ID, STANDARD.id, META),
+      service.renew(ADMIN, CLIENT_ID, STANDARD.id, {}, META),
       HttpStatus.CONFLICT,
       "SUBSCRIPTION_NOT_RENEWABLE",
     );
@@ -219,7 +219,7 @@ describe("ClientSubscriptionsService.renew", () => {
   it("refuse (404) sans abonnement", async () => {
     const { service } = setup();
     await expectHttpError(
-      service.renew(ADMIN, CLIENT_ID, STANDARD.id, META),
+      service.renew(ADMIN, CLIENT_ID, STANDARD.id, {}, META),
       HttpStatus.NOT_FOUND,
       "SUBSCRIPTION_NOT_FOUND",
     );
@@ -229,7 +229,7 @@ describe("ClientSubscriptionsService.renew", () => {
     const { service, db } = setup({ sub: subscription() });
     db.subscription.updateMany.mockResolvedValue({ count: 0 });
     await expectHttpError(
-      service.renew(ADMIN, CLIENT_ID, STANDARD.id, META),
+      service.renew(ADMIN, CLIENT_ID, STANDARD.id, {}, META),
       HttpStatus.CONFLICT,
       "SUBSCRIPTION_CONFLICT",
     );
@@ -242,7 +242,7 @@ describe("ClientSubscriptionsService.change", () => {
     const sub = subscription({ plan: PREMIUM, planId: PREMIUM.id });
     const { service, db, audit, notifications } = setup({ sub, cameras: 2 });
 
-    await service.change(ADMIN, CLIENT_ID, STANDARD.id, "Demande du client", META);
+    await service.change(ADMIN, CLIENT_ID, STANDARD.id, "Demande du client", undefined, META);
 
     expect(db.subscription.updateMany.mock.calls[0][0].data).toEqual({ planId: STANDARD.id });
     expect(db.subscriptionChange.create.mock.calls[0][0].data).toMatchObject({
@@ -269,7 +269,7 @@ describe("ClientSubscriptionsService.change", () => {
     const sub = subscription({ plan: PREMIUM, planId: PREMIUM.id });
     const { service, db } = setup({ sub, cameras: 6 });
     await expectHttpError(
-      service.change(ADMIN, CLIENT_ID, STANDARD.id, "Demande du client", META),
+      service.change(ADMIN, CLIENT_ID, STANDARD.id, "Demande du client", undefined, META),
       HttpStatus.UNPROCESSABLE_ENTITY,
       "PLAN_CAMERA_LIMIT",
     );
@@ -279,7 +279,7 @@ describe("ClientSubscriptionsService.change", () => {
   it("refuse (422) après l'échéance : il faut renouveler", async () => {
     const { service } = setup({ sub: subscription({ endsAt: new Date(Date.now() - DAY_MS) }) });
     await expectHttpError(
-      service.change(ADMIN, CLIENT_ID, PREMIUM.id, "Montée en gamme", META),
+      service.change(ADMIN, CLIENT_ID, PREMIUM.id, "Montée en gamme", undefined, META),
       HttpStatus.UNPROCESSABLE_ENTITY,
       "SUBSCRIPTION_ENDED",
     );
@@ -288,9 +288,126 @@ describe("ClientSubscriptionsService.change", () => {
   it("refuse (422) la même offre", async () => {
     const { service } = setup({ sub: subscription() });
     await expectHttpError(
-      service.change(ADMIN, CLIENT_ID, STANDARD.id, "Rien", META),
+      service.change(ADMIN, CLIENT_ID, STANDARD.id, "Rien", undefined, META),
       HttpStatus.UNPROCESSABLE_ENTITY,
       "SUBSCRIPTION_SAME_PLAN",
     );
+  });
+});
+
+describe("Conditions de la période (date de début, durée, montant)", () => {
+  const doualaDay = (offsetDays: number) =>
+    new Date(Date.now() + 60 * 60 * 1000 + offsetDays * DAY_MS).toISOString().slice(0, 10);
+
+  it("attribution : date de début, durée et montant choisis sont enregistrés et historisés", async () => {
+    const { service, db, audit } = setup();
+    const startsOn = doualaDay(-10);
+
+    await service.assign(
+      ADMIN,
+      CLIENT_ID,
+      STANDARD.id,
+      { startsOn, durationDays: 180, priceAmount: 150000 },
+      META,
+    );
+
+    const data = db.subscription.create.mock.calls[0][0].data;
+    // Minuit à Douala (UTC+1) du jour choisi.
+    expect(data.startsAt.getTime()).toBe(new Date(`${startsOn}T00:00:00.000Z`).getTime() - 3600000);
+    expect(data.endsAt.getTime() - data.startsAt.getTime()).toBe(180 * DAY_MS);
+    expect(data.priceAmount).toBe(150000);
+    expect(data.changes.create).toMatchObject({
+      effectiveAt: data.startsAt,
+      periodEndsAt: data.endsAt,
+      priceAmount: 150000,
+    });
+    expect(audit.record.mock.calls[0][0].metadata).toMatchObject({ priceAmount: 150000 });
+  });
+
+  it("attribution : début aujourd'hui = maintenant ; durée null = sans échéance", async () => {
+    const { service, db } = setup();
+    const before = Date.now();
+    await service.assign(
+      ADMIN,
+      CLIENT_ID,
+      STANDARD.id,
+      { startsOn: doualaDay(0), durationDays: null },
+      META,
+    );
+    const data = db.subscription.create.mock.calls[0][0].data;
+    expect(data.startsAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(data.endsAt).toBeNull();
+    expect(data.priceAmount).toBeNull();
+  });
+
+  it.each([
+    ["date inexistante", { startsOn: "2026-02-30" }, "SUBSCRIPTION_START_INVALID"],
+    ["début à plus d'un an", { startsOn: doualaDay(400) }, "SUBSCRIPTION_START_RANGE"],
+    [
+      "période déjà terminée",
+      { startsOn: doualaDay(-40), durationDays: 30 },
+      "SUBSCRIPTION_PERIOD_PAST",
+    ],
+  ])("attribution : refuse (422) %s", async (_label, terms, code) => {
+    const { service, db } = setup();
+    await expectHttpError(
+      service.assign(ADMIN, CLIENT_ID, STANDARD.id, terms, META),
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      code,
+    );
+    expect(db.subscription.create).not.toHaveBeenCalled();
+  });
+
+  it("renouvellement avant l'échéance : durée et montant choisis, début imposé", async () => {
+    const sub = subscription({ priceAmount: 100000 });
+    const { service, db } = setup({ sub });
+
+    await service.renew(
+      ADMIN,
+      CLIENT_ID,
+      STANDARD.id,
+      { durationDays: 90, priceAmount: 120000 },
+      META,
+    );
+
+    const data = db.subscription.updateMany.mock.calls[0][0].data;
+    expect(data.endsAt.getTime()).toBe(sub.endsAt.getTime() + 90 * DAY_MS);
+    expect(data.priceAmount).toBe(120000);
+    expect(db.subscriptionChange.create.mock.calls[0][0].data).toMatchObject({
+      periodEndsAt: data.endsAt,
+      priceAmount: 120000,
+    });
+  });
+
+  it("renouvellement avant l'échéance : refuse (422) une date de début", async () => {
+    const { service } = setup({ sub: subscription() });
+    await expectHttpError(
+      service.renew(ADMIN, CLIENT_ID, STANDARD.id, { startsOn: doualaDay(0) }, META),
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      "SUBSCRIPTION_START_FIXED",
+    );
+  });
+
+  it("renouvellement sans montant : même offre = montant repris ; autre offre = non renseigné", async () => {
+    const same = setup({ sub: subscription({ priceAmount: 100000 }) });
+    await same.service.renew(ADMIN, CLIENT_ID, STANDARD.id, {}, META);
+    expect(same.db.subscription.updateMany.mock.calls[0][0].data.priceAmount).toBe(100000);
+
+    const other = setup({
+      sub: subscription({ priceAmount: 100000, endsAt: new Date(Date.now() - DAY_MS) }),
+    });
+    await other.service.renew(ADMIN, CLIENT_ID, PREMIUM.id, { startsOn: doualaDay(0) }, META);
+    expect(other.db.subscription.updateMany.mock.calls[0][0].data.priceAmount).toBeNull();
+  });
+
+  it("changement d'offre : montant inchangé si absent, remplacé sinon", async () => {
+    const kept = setup({ sub: subscription({ priceAmount: 100000 }) });
+    await kept.service.change(ADMIN, CLIENT_ID, PREMIUM.id, "Montée en gamme", undefined, META);
+    expect(kept.db.subscription.updateMany.mock.calls[0][0].data.priceAmount).toBe(100000);
+
+    const replaced = setup({ sub: subscription({ priceAmount: 100000 }) });
+    await replaced.service.change(ADMIN, CLIENT_ID, PREMIUM.id, "Montée en gamme", 250000, META);
+    expect(replaced.db.subscription.updateMany.mock.calls[0][0].data.priceAmount).toBe(250000);
+    expect(replaced.db.subscriptionChange.create.mock.calls[0][0].data.priceAmount).toBe(250000);
   });
 });
