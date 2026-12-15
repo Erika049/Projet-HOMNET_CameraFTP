@@ -23,6 +23,7 @@ import { formatDate, formatDateTime, formatPhone, formatShort } from "../../../l
 import { can, useSession } from "../../../lib/session";
 import { DisableClientModal, EditClientModal, TerminateClientModal } from "./ClientActionModals";
 import { ResetPasswordModal } from "./ResetPasswordModal";
+import { SubscriptionCard } from "./SubscriptionCard";
 
 type ModalName = "edit" | "disable" | "reset" | "terminate" | null;
 
@@ -142,6 +143,7 @@ export function ClientDetailPage() {
               <Info label="E-mail" value={c.email} />
               <Info label="Téléphone WhatsApp" value={formatPhone(c.phone)} />
               <Info label="Adresse" value={c.address ?? "-"} />
+              <Info label="Offre" value={c.offerName ?? "Standard"} />
               <Info label="Espace de stockage" value={c.storagePrefix} mono />
               <Info label="Client depuis" value={formatDate(c.createdAt)} />
               {c.adminComment && <Info label="Commentaire" value={c.adminComment} />}
@@ -230,6 +232,10 @@ export function ClientDetailPage() {
                   Aucun compte de connexion.
                 </Text>
               )}
+            </Card>
+
+            <Card title="Abonnement">
+              <SubscriptionCard clientId={c.id} canManage={can(user, "clients.update")} />
             </Card>
 
             {can(user, "audit.read") && (

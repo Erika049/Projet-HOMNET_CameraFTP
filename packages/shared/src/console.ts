@@ -229,3 +229,60 @@ export const settingUpdateSchema = z.object({
   value: z.unknown(),
 });
 export type SettingUpdateInput = z.infer<typeof settingUpdateSchema>;
+
+// --- Abonnements client (ABO-02, §13.2-13.3) -------------------------------------
+
+export const SUBSCRIPTION_STATUSES = [
+  "ACTIVE",
+  "GRACE_PERIOD",
+  "EXPIRED",
+  "SUSPENDED",
+  "TERMINATED",
+] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
+  ACTIVE: "Actif",
+  GRACE_PERIOD: "Période de grâce",
+  EXPIRED: "Expiré",
+  SUSPENDED: "Suspendu",
+  TERMINATED: "Résilié",
+};
+
+/** Offre souscrite par un client, avec historique des changements (§13.3). */
+export interface ClientSubscription {
+  id: string;
+  status: SubscriptionStatus;
+  startsAt: string;
+  endsAt: string | null;
+  graceEndsAt: string | null;
+  terminatedAt: string | null;
+  plan: { id: string; code: string; name: string };
+  changes: {
+    id: string;
+    fromPlanName: string | null;
+    toPlanName: string;
+    effectiveAt: string;
+    reason: string | null;
+    createdAt: string;
+  }[];
+}
+
+export const subscriptionAssignSchema = z.object({
+  planId: z.string().uuid("Offre invalide."),
+  startsAt: z.string().datetime({ offset: true }).optional(),
+  endsAt: z.string().datetime({ offset: true }).optional(),
+});
+export type SubscriptionAssignInput = z.input<typeof subscriptionAssignSchema>;
+
+export const subscriptionChangePlanSchema = z.object({
+  planId: z.string().uuid("Offre invalide."),
+  effectiveAt: z.string().datetime({ offset: true }).optional(),
+  reason: z.string().trim().max(500).optional(),
+});
+export type SubscriptionChangePlanInput = z.input<typeof subscriptionChangePlanSchema>;
+
+export const subscriptionActionSchema = z.object({
+  reason: z.string().trim().min(3, "Motif requis.").max(500),
+});
+export type SubscriptionActionInput = z.input<typeof subscriptionActionSchema>;

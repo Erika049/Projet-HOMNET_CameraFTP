@@ -9,14 +9,22 @@ import {
 import {
   planCreateSchema,
   planUpdateSchema,
+  subscriptionActionSchema,
+  subscriptionAssignSchema,
+  subscriptionChangePlanSchema,
+  type ClientSubscription,
   type PlanCreateInput,
   type PlanSummary,
   type PlanUpdateInput,
+  type SubscriptionActionInput,
+  type SubscriptionAssignInput,
+  type SubscriptionChangePlanInput,
 } from "@camera-ftp/shared";
 import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { ReqMeta, type RequestMeta } from "../../common/request-meta";
 import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth.decorators";
+import { ClientSubscriptionsService } from "./client-subscriptions.service";
 import { SubscriptionsAdminService } from "./subscriptions.service";
 
 @ApiTags("admin/plans")
@@ -74,5 +82,85 @@ export class SubscriptionsAdminController {
     @ReqMeta() meta: RequestMeta,
   ): Promise<PlanSummary> {
     return this.subscriptions.updatePlan(user, id, body, meta);
+  }
+}
+
+@ApiTags("admin/client-subscriptions")
+@Controller("admin/clients/:clientId/subscription")
+export class ClientSubscriptionController {
+  constructor(private readonly subscriptions: ClientSubscriptionsService) {}
+
+  @Get()
+  @RequirePermissions("clients.read")
+  @ApiOperation({ summary: "Abonnement du client avec l'historique des changements d'offre" })
+  @ApiParam({ name: "clientId", format: "uuid" })
+  @ApiOkResponse({ description: "Abonnement courant, ou null si le client n'en a pas." })
+  get(@Param("clientId", ParseUUIDPipe) clientId: string): Promise<ClientSubscription | null> {
+    return this.subscriptions.getForClient(clientId);
+  }
+
+  @Post()
+  @HttpCode(201)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Attribue une offre au client" })
+  @ApiParam({ name: "clientId", format: "uuid" })
+  @ApiOkResponse({ description: "Abonnement créé." })
+  @ApiUnprocessableEntityResponse({ description: "Offre indisponible ou dates invalides." })
+  assign(
+    @CurrentUser() user: AuthUser,
+    @Param("clientId", ParseUUIDPipe) clientId: string,
+    @Body(new ZodValidationPipe(subscriptionAssignSchema)) body: SubscriptionAssignInput,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientSubscription> {
+    return this.subscriptions.assign(user, clientId, body, meta);
+  }
+}
+
+@ApiTags("admin/subscriptions")
+@Controller("admin/subscriptions")
+export class SubscriptionActionsController {
+  constructor(private readonly subscriptions: ClientSubscriptionsService) {}
+
+  @Post(":id/change-plan")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Change l'offre de l'abonnement (historisé, §13.3)" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiOkResponse({ description: "Abonnement mis à jour." })
+  changePlan(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionChangePlanSchema)) body: SubscriptionChangePlanInput,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientSubscription> {
+    return this.subscriptions.changePlan(user, id, body, meta);
+  }
+
+  @Post(":id/suspend")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Suspend l'abonnement" })
+  @ApiParam({ name: "id", format: "uuid" })
+  suspend(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionActionSchema)) body: SubscriptionActionInput,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientSubscription> {
+    return this.subscriptions.setStatus(user, id, "suspend", body, meta);
+  }
+
+  @Post(":id/reactivate")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Réactive un abonnement suspendu" })
+  @ApiParam({ name: "id", format: "uuid" })
+  reactivate(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionActionSchema)) body: SubscriptionActionInput,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientSubscription> {
+    return this.subscriptions.setStatus(user, id, "reactivate", body, meta);
   }
 }

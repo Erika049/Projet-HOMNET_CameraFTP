@@ -342,6 +342,7 @@ export interface ClientSummary {
   phone: string;
   status: ClientStatus;
   accessEndsAt: string | null;
+  offerName: string | null;
   createdAt: string;
 }
 

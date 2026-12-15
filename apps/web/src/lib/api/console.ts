@@ -16,7 +16,11 @@ import type {
   PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
+  ClientSubscription,
   SettingItem,
+  SubscriptionActionInput,
+  SubscriptionAssignInput,
+  SubscriptionChangePlanInput,
   SupervisionResponse,
 } from "@camera-ftp/shared";
 import { api } from "../api-client";
@@ -61,6 +65,29 @@ export const consoleApi = {
     api<PlanSummary>(`/admin/plans/${id}/duplicate`, { method: "POST" }),
   updatePlan: (id: string, body: PlanUpdateInput) =>
     api<PlanSummary>(`/admin/plans/${id}`, { method: "PATCH", body }),
+
+  clientSubscription: (clientId: string) =>
+    api<ClientSubscription | null>(`/admin/clients/${clientId}/subscription`),
+  assignSubscription: (clientId: string, body: SubscriptionAssignInput) =>
+    api<ClientSubscription>(`/admin/clients/${clientId}/subscription`, {
+      method: "POST",
+      body,
+    }),
+  changePlan: (subscriptionId: string, body: SubscriptionChangePlanInput) =>
+    api<ClientSubscription>(`/admin/subscriptions/${subscriptionId}/change-plan`, {
+      method: "POST",
+      body,
+    }),
+  suspendSubscription: (subscriptionId: string, body: SubscriptionActionInput) =>
+    api<ClientSubscription>(`/admin/subscriptions/${subscriptionId}/suspend`, {
+      method: "POST",
+      body,
+    }),
+  reactivateSubscription: (subscriptionId: string, body: SubscriptionActionInput) =>
+    api<ClientSubscription>(`/admin/subscriptions/${subscriptionId}/reactivate`, {
+      method: "POST",
+      body,
+    }),
 
   folders: (params: ArchiveFolderQuery) =>
     api<ArchiveFolderPage>("/admin/archives/folders", {
