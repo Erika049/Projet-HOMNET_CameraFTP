@@ -8,15 +8,27 @@ Ce dossier centralise la configuration GitHub du projet.
 | `pull_request_template.md` | Modèle commun des pull requests                                 |
 | `workflows/ci.yml`         | Intégration continue : installation, Prisma, lint, tests, build |
 
-## CODEOWNERS
+## CODEOWNERS et protection des branches
 
-Le fichier utilise les identifiants GitHub de l'équipe : `@Erika049`, `@wilDjems` et
-`@lionel-youassa`. L'identifiant d'Yvan n'étant pas encore connu, ses dossiers (`prisma/`,
-`retention`, `subscriptions`, `admin`, `audit`) sont confiés à `@Erika049` en attendant : les remplacer
-par son identifiant dès qu'il est connu et qu'il a accès au dépôt.
+`@Erika049` est la seule propriétaire du code dans `CODEOWNERS`. Avec les rulesets ci-dessous,
+toute fusion dans `develop` ou `main` demande donc son approbation. Les responsables de chaque
+domaine (listés en commentaire dans `CODEOWNERS`) sont ajoutés à la main comme relecteurs de la PR.
 
-Pour que ces relectures soient **obligatoires**, activer dans les réglages de la branche `develop`
-(Settings › Branches) l'option « Require review from Code Owners ».
+Rulesets (Settings › Rules › Rulesets), un pour `develop` et un pour `main` :
+
+| Réglage                               | Valeur                                                   |
+| ------------------------------------- | -------------------------------------------------------- |
+| Enforcement status                    | Active                                                   |
+| Bypass list                           | Repository admin (permet à Erika de fusionner ses PR)    |
+| Target branches                       | `develop` (ou `main`)                                    |
+| Restrict deletions                    | Oui                                                      |
+| Block force pushes                    | Oui                                                      |
+| Require a pull request before merging | 1 approbation, « Require review from Code Owners » coché |
+| Allowed merge methods                 | Squash                                                   |
+| Require status checks to pass         | `build-test`                                             |
+
+Les branches de travail (`feature/...`, `fix/...`, `chore/...`, `docs/...`) ne sont pas protégées :
+chacun y pousse librement, puis ouvre une PR vers `develop`.
 
 ## CI
 

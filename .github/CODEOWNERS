@@ -1,34 +1,14 @@
-# Relecteurs demandés automatiquement par GitHub, par dossier (la dernière règle qui correspond l'emporte).
-# Yvan TCHAKAM : identifiant GitHub pas encore connu. Ses dossiers sont confiés à @Erika049
-# en attendant : remplacer @Erika049 par son identifiant dans la section « Yvan » ci-dessous
-# (et sur la ligne /packages/shared/).
+# Relecteurs obligatoires (voir .github/README.md, section CODEOWNERS).
+#
+# Erika DZEMAZO, responsable du dépôt, est la seule propriétaire du code : avec la règle
+# « Require review from Code Owners » activée sur develop et main, chaque pull request doit
+# être approuvée par elle avant la fusion.
+#
+# Les responsables par domaine restent les relecteurs naturels de leur code : les ajouter à la
+# main comme relecteurs de la PR (leur avis est attendu mais pas bloquant).
+#   Erika    @Erika049         caméras, réception des images, deploy/, .github/, tools/fake-camera
+#   Wilfried @wilDjems         identity, notifications, écrans auth / identity / notifications
+#   Lionel   @lionel-youassa   portail client, vidéos timelapse, apps/web, worker timelapse
+#   Yvan     @tchakamyvan2023  prisma/, retention, subscriptions, admin, audit, console admin
 
-*                                    @Erika049 @wilDjems @lionel-youassa
-
-# Erika DZEMAZO – caméras, réception des images, infrastructure
-/apps/api/src/modules/cameras/       @Erika049
-/apps/api/src/modules/clients/       @Erika049
-/apps/api/src/modules/ingestion/     @Erika049
-/apps/api/src/modules/images/        @Erika049
-/deploy/                             @Erika049
-/tools/fake-camera/                  @Erika049
-/.github/                            @Erika049
-
-# Wilfried DJEGUE-TANAWA – comptes, sécurité, notifications
-/apps/api/src/modules/identity/      @wilDjems
-/apps/api/src/modules/notifications/ @wilDjems
-
-# Lionel YOUASSA – portail client, vidéos timelapse
-/apps/web/                           @lionel-youassa
-/apps/api/src/modules/portal/        @lionel-youassa
-/apps/api/src/modules/video/         @lionel-youassa
-/apps/worker/src/queues/timelapse/   @lionel-youassa
-
-# Yvan TCHAKAM – administration, conservation, abonnements, base de données
-/apps/api/src/modules/retention/     @Erika049
-/apps/api/src/modules/subscriptions/ @Erika049
-/apps/api/src/modules/admin/         @Erika049
-/apps/api/src/modules/audit/         @Erika049
-/prisma/                             @Erika049
-
-/packages/shared/                    @lionel-youassa @Erika049
+*   @Erika049
