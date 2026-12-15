@@ -141,6 +141,11 @@ async function upsertSettings(): Promise<void> {
       value: true,
       description: "Vérifier les exports et preuves avant suppression",
     },
+    {
+      key: "subscription.grace_days",
+      value: 30,
+      description: "Durée de la période de grâce après la fin d'un abonnement (jours)",
+    },
   ];
   for (const s of settings) {
     await prisma.setting.upsert({

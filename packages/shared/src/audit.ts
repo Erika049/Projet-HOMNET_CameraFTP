@@ -72,6 +72,35 @@ export const AUDIT_ACTIONS = {
     category: "DATA",
   },
   "audit.exported": { label: "Export du journal d'audit", category: "SECURITY" },
+  // Offres et abonnements (ABO-*)
+  "plan.created": { label: "Création d'une offre", category: "CONFIGURATION" },
+  "plan.updated": { label: "Modification d'une offre", category: "CONFIGURATION" },
+  "plan.duplicated": { label: "Duplication d'une offre", category: "CONFIGURATION" },
+  "subscription.assigned": { label: "Attribution d'une offre", category: "DATA" },
+  "subscription.plan_changed": { label: "Changement d'offre", category: "DATA" },
+  "subscription.suspended": { label: "Suspension d'abonnement", category: "DATA" },
+  "subscription.reactivated": { label: "Réactivation d'abonnement", category: "DATA" },
+  "subscription.lifecycle_changed": {
+    label: "Transition de cycle de vie d'abonnement",
+    category: "DATA",
+  },
+  // Conservation et archivage (CON-*, ARCH-*)
+  "archive.folder.hide": { label: "Dossier masqué", category: "DATA" },
+  "archive.folder.show": { label: "Dossier rendu visible", category: "DATA" },
+  "archive.folder.archive": { label: "Dossier archivé", category: "DATA" },
+  "archive.folder.restore": { label: "Dossier restauré", category: "DATA" },
+  "retention.stage.current": { label: "Dossier en conservation courante", category: "DATA" },
+  "retention.stage.extended": { label: "Dossier en conservation prolongée", category: "DATA" },
+  "retention.stage.end_of_retention": {
+    label: "Dossier en fin de conservation",
+    category: "DATA",
+  },
+  "retention.stage.grace": { label: "Dossier en délai de grâce", category: "DATA" },
+  "retention.folder.deleted": { label: "Suppression logique d'un dossier", category: "DATA" },
+  "retention.delete_blocked": {
+    label: "Suppression suspendue (export ou preuve)",
+    category: "DATA",
+  },
 } as const satisfies Record<string, { label: string; category: AuditCategory }>;
 
 export type KnownAuditAction = keyof typeof AUDIT_ACTIONS;
