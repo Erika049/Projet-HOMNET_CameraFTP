@@ -61,6 +61,9 @@ services:
       SFTPGO_FTPD__BINDINGS__0__PORT: "2121"
       SFTPGO_FTPD__PASSIVE_PORT_RANGE__START: "50000"
       SFTPGO_FTPD__PASSIVE_PORT_RANGE__END: "50009"
+      # Adresse annoncée en mode passif (PASV). Vide : détection automatique,
+      # qui renvoie l'IP interne du conteneur, injoignable par une vraie caméra.
+      SFTPGO_FTPD__BINDINGS__0__FORCE_PASSIVE_IP: "${SFTPGO_FTP_PASSIVE_IP:-}"
       SFTPGO_SFTPD__BINDINGS__0__PORT: "2022"
     ports:
       - "${SFTPGO_HTTP_PORT:-8080}:8080"
