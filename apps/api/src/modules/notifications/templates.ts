@@ -161,6 +161,18 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
       text: `Votre offre ${v(p.offer)} a expiré le ${v(p.expiredOn)}. Contactez HOMNET pour la renouveler.`,
     }),
   },
+  "subscription.changed": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: "Votre offre Camera FTP a changé",
+      text:
+        `Votre offre passe de ${v(p.previousOffer)} à ${v(p.offer)}, avec effet immédiat.` +
+        (v(p.retentionNotice) ? ` ${v(p.retentionNotice)}` : "") +
+        " Le détail des droits de l'offre est disponible dans votre espace, rubrique « Mon offre »." +
+        SIGNATURE,
+    }),
+  },
   "termination.requested": {
     clientChannels: ["EMAIL", "PORTAL"],
     console: true,

@@ -23,6 +23,7 @@ import { formatDate, formatDateTime, formatPhone, formatShort } from "../../../l
 import { can, useSession } from "../../../lib/session";
 import { DisableClientModal, EditClientModal, TerminateClientModal } from "./ClientActionModals";
 import { ResetPasswordModal } from "./ResetPasswordModal";
+import { SubscriptionPanel } from "./SubscriptionPanel";
 
 type ModalName = "edit" | "disable" | "reset" | "terminate" | null;
 
@@ -146,6 +147,7 @@ export function ClientDetailPage() {
               <Info label="Client depuis" value={formatDate(c.createdAt)} />
               {c.adminComment && <Info label="Commentaire" value={c.adminComment} />}
             </Card>
+            <SubscriptionPanel client={c} canManage={can(user, "clients.update")} />
             <Card title="Caméras">
               <Text size="sm" c="dimmed">
                 La liste des caméras du client s'affichera ici (module Caméras).

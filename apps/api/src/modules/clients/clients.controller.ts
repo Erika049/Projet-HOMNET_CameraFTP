@@ -23,6 +23,9 @@ import {
   clientUpdateSchema,
   type MyAccount,
   type Paginated,
+  subscriptionAssignSchema,
+  subscriptionChangeSchema,
+  subscriptionRenewSchema,
   terminationSchema,
 } from "@camera-ftp/shared";
 import type { z } from "zod";
@@ -34,12 +37,16 @@ import {
   CurrentUser,
   RequirePermissions,
 } from "../identity/auth.decorators";
+import { ClientSubscriptionsService } from "../subscriptions/client-subscriptions.service";
 import { ClientsService } from "./clients.service";
 
 @ApiTags("Clients (console HOMNET)")
 @Controller("admin/clients")
 export class ClientsAdminController {
-  constructor(private readonly clients: ClientsService) {}
+  constructor(
+    private readonly clients: ClientsService,
+    private readonly subscriptions: ClientSubscriptionsService,
+  ) {}
 
   @Get()
   @RequirePermissions("clients.read")
@@ -166,6 +173,56 @@ export class ClientsAdminController {
     @ReqMeta() meta: RequestMeta,
   ): Promise<ClientDetail> {
     return this.clients.cancelTermination(actorOf(user), id, meta);
+  }
+
+  // Abonnement (§13.2, §13.3) : chaque opération renvoie la fiche à jour.
+
+  @Post(":id/subscription")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Attribue une offre à un client qui n'a pas d'abonnement" })
+  async assignSubscription(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionAssignSchema))
+    body: z.output<typeof subscriptionAssignSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientDetail> {
+    await this.subscriptions.assign(user, id, body.planId, meta);
+    return this.clients.detail(id);
+  }
+
+  @Post(":id/subscription/renew")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({
+    summary:
+      "Renouvelle l'abonnement : prolonge la même offre avant l'échéance, ou ouvre une nouvelle période (même offre ou autre) après",
+  })
+  async renewSubscription(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionRenewSchema))
+    body: z.output<typeof subscriptionRenewSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientDetail> {
+    await this.subscriptions.renew(user, id, body.planId, meta);
+    return this.clients.detail(id);
+  }
+
+  @Post(":id/subscription/change")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Change d'offre en cours de période (effet immédiat, motif requis)" })
+  async changeSubscription(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionChangeSchema))
+    body: z.output<typeof subscriptionChangeSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientDetail> {
+    await this.subscriptions.change(user, id, body.planId, body.reason, meta);
+    return this.clients.detail(id);
   }
 }
 

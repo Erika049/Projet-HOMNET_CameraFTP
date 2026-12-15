@@ -529,7 +529,7 @@ export function ExportsPage() {
         subtitle="Récupérez des archives ou demandez à conserver une période au-delà de la durée prévue."
       />
 
-      <Tabs defaultValue="export">
+      <Tabs defaultValue="export" keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="export">Demander un export</Tabs.Tab>
           <Tabs.Tab value="protection">Protection des preuves</Tabs.Tab>
