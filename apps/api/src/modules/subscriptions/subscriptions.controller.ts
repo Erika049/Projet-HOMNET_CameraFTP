@@ -16,6 +16,7 @@ import {
   type PlanCreateInput,
   type PlanSummary,
   type PlanUpdateInput,
+  type QuotaReport,
   type SubscriptionActionInput,
   type SubscriptionAssignInput,
   type SubscriptionChangePlanInput,
@@ -26,6 +27,7 @@ import { ReqMeta, type RequestMeta } from "../../common/request-meta";
 import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth.decorators";
 import { ClientSubscriptionsService } from "./client-subscriptions.service";
 import { SubscriptionsAdminService } from "./subscriptions.service";
+import { QuotasService } from "./quotas.service";
 
 @ApiTags("admin/plans")
 @Controller("admin/plans")
@@ -162,5 +164,21 @@ export class SubscriptionActionsController {
     @ReqMeta() meta: RequestMeta,
   ): Promise<ClientSubscription> {
     return this.subscriptions.setStatus(user, id, "reactivate", body, meta);
+  }
+}
+
+@ApiTags("admin/quotas")
+@Controller("admin/quotas")
+export class QuotasController {
+  constructor(private readonly quotas: QuotasService) {}
+
+  @Get("exceedances")
+  @RequirePermissions("clients.read")
+  @ApiOperation({
+    summary: "Dépassements de quotas constatés sur les abonnements actifs (ABO-03, §13.4)",
+  })
+  @ApiOkResponse({ description: "Liste des dépassements par client et métrique." })
+  exceedances(): Promise<QuotaReport> {
+    return this.quotas.report();
   }
 }

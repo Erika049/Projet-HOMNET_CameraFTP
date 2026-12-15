@@ -286,3 +286,30 @@ export const subscriptionActionSchema = z.object({
   reason: z.string().trim().min(3, "Motif requis.").max(500),
 });
 export type SubscriptionActionInput = z.input<typeof subscriptionActionSchema>;
+
+// --- Dépassements de quotas (ABO-03, §13.4) --------------------------------------
+
+export const QUOTA_METRICS = ["CAMERAS", "STORAGE", "VIDEOS", "EXPORTS"] as const;
+export type QuotaMetric = (typeof QUOTA_METRICS)[number];
+
+export const QUOTA_METRIC_LABELS: Record<QuotaMetric, string> = {
+  CAMERAS: "Nombre de caméras",
+  STORAGE: "Stockage",
+  VIDEOS: "Vidéos stockées",
+  EXPORTS: "Exports par mois",
+};
+
+export interface QuotaExceedance {
+  clientId: string;
+  clientName: string;
+  planName: string;
+  metric: QuotaMetric;
+  used: number;
+  limit: number;
+}
+
+export interface QuotaReport {
+  checkedAt: string;
+  clientsChecked: number;
+  exceedances: QuotaExceedance[];
+}

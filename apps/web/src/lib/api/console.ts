@@ -17,6 +17,7 @@ import type {
   PlanSummary,
   PlanUpdateInput,
   ClientSubscription,
+  QuotaReport,
   SettingItem,
   SubscriptionActionInput,
   SubscriptionAssignInput,
@@ -88,6 +89,7 @@ export const consoleApi = {
       method: "POST",
       body,
     }),
+  quotaExceedances: () => api<QuotaReport>("/admin/quotas/exceedances"),
 
   folders: (params: ArchiveFolderQuery) =>
     api<ArchiveFolderPage>("/admin/archives/folders", {

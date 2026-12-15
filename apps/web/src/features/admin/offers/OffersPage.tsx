@@ -19,7 +19,9 @@ import type {
   PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
+  QuotaExceedance,
 } from "@camera-ftp/shared";
+import { QUOTA_METRIC_LABELS } from "@camera-ftp/shared";
 import { IconAlert, IconCopy, IconPlus } from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatNumber } from "../../../lib/format";
@@ -173,6 +175,11 @@ export function OffersPage() {
     queryFn: consoleApi.plans,
   });
 
+  const { data: quotas } = useQuery({
+    queryKey: ["admin", "quotas"],
+    queryFn: consoleApi.quotaExceedances,
+  });
+
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["admin", "plans"] });
 
   const onError = (e: Error) => notifications.show({ color: "red", message: e.message });
@@ -264,6 +271,11 @@ export function OffersPage() {
       allowDecimal={false}
     />
   );
+
+  const formatUsage = (e: QuotaExceedance): string =>
+    e.metric === "STORAGE"
+      ? `${formatBytes(e.used)} / ${formatBytes(e.limit)}`
+      : `${formatNumber(e.used)} / ${formatNumber(e.limit)}`;
 
   const formFields = (isCreate: boolean) => (
     <>
@@ -455,6 +467,49 @@ export function OffersPage() {
             </Text>
           )}
         </SimpleGrid>
+      )}
+
+      {quotas && quotas.exceedances.length > 0 && (
+        <Card withBorder radius={10} padding="lg">
+          <Group gap={8} mb="sm">
+            <IconAlert size={18} color="#B45309" />
+            <Text fw={700} fz={15}>
+              Dépassements de quotas constatés
+            </Text>
+          </Group>
+          <Text size="xs" c="#64748B" mb="md">
+            Clients dont la consommation dépasse les limites de leur offre active ou en période
+            de grâce.
+          </Text>
+          <Stack gap={0}>
+            {quotas.exceedances.map((e, i) => (
+              <div
+                key={`${e.clientId}-${e.metric}-${i}`}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  fontSize: 13,
+                  padding: "10px 0",
+                  borderBottom:
+                    i < quotas.exceedances.length - 1 ? "1px solid #F1F5F9" : "none",
+                }}
+              >
+                <div>
+                  <Text fw={500} size="sm" c="#1E293B">
+                    {e.clientName}
+                  </Text>
+                  <Text size="xs" c="#94A3B8">
+                    {e.planName} · {QUOTA_METRIC_LABELS[e.metric]}
+                  </Text>
+                </div>
+                <Text fw={600} size="sm" c="#B45309">
+                  {formatUsage(e)}
+                </Text>
+              </div>
+            ))}
+          </Stack>
+        </Card>
       )}
 
       <div
