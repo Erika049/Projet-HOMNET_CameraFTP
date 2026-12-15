@@ -23,3 +23,52 @@ input[type="checkbox"] {
 .mantine-Switch-root[data-checked="false"] .mantine-Switch-track {
   background-color: #cbd5e1;
 }
+
+/* =====================================================================
+   Charte HOMNET — harmonisation globale des composants Mantine
+   Palette : #2563EB primaire · #1D4ED8 hover · #E2E8F0/#F1F5F9 bordures
+   textes : #1E293B / #64748B / #94A3B8 · radius : boutons/champs 6px,
+   cartes 10px (maquettes HTML).
+   ===================================================================== */
+:root {
+  /* Textes atténués : gris charte au lieu du gris Mantine par défaut */
+  --mantine-color-dimmed: #64748b;
+
+  /* Échelle de rayons alignée sur les maquettes */
+  --mantine-radius-sm: 6px;
+  --mantine-radius-lg: 10px;
+  --mantine-radius-xl: 999px;
+
+  /* Champs de saisie : bordure et focus charte */
+  --input-bd: #e2e8f0;
+  --input-bd-focus: #2563eb;
+  --input-radius: 6px;
+
+  /* Surfaces : Paper, Popover, menus déroulants */
+  --paper-border-color: #e2e8f0;
+  --popover-border-color: #e2e8f0;
+  --control-border: #e2e8f0;
+
+  /* Cartes : border-color est scopé par composant, on cible la variable
+     dont héritent Card.withBorder et apparentés */
+  --border-color: #e2e8f0;
+}
+
+/* Boutons secondaires : blanc + bordure charte (maquette .btn-outline),
+   survol gris très clair — remplace le fond gris Mantine par défaut. */
+.mantine-Button-root[data-variant="default"] {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+.mantine-Button-root[data-variant="default"]:hover {
+  background-color: #f8fafc;
+}
+.mantine-Button-root[data-variant="default"]:active {
+  background-color: #f1f5f9;
+}
+
+/* Boutons : rayon 6px comme les maquettes (.btn) */
+:root {
+  --button-radius: 6px;
+}

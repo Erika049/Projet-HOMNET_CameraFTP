@@ -140,7 +140,7 @@ export function RequestsPage() {
   return (
     <Stack gap="lg">
       <div>
-        <Title order={1} fz={24} fw={700}>
+        <Title order={1} fz={24} fw={700} c="#1E293B">
           Demandes
         </Title>
         <Text size="sm" c="#94A3B8">
