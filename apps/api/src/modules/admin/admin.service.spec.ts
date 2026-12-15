@@ -55,11 +55,13 @@ function createService(prisma: ReturnType<typeof createPrismaMock>) {
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const notifications = { notify: jest.fn() };
   const settings = { get: jest.fn(), list: jest.fn() };
+  const exportJobs = { enqueue: jest.fn().mockResolvedValue(undefined) };
   const service = new AdminConsoleService(
     prisma as unknown as PrismaService,
     audit as unknown as AuditService,
     notifications as unknown as NotificationsService,
     settings as unknown as PlatformSettingsService,
+    exportJobs,
   );
   return { service, audit };
 }
