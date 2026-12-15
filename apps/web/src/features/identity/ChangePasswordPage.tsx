@@ -5,7 +5,7 @@ import { AuthLayout } from "../../components/AuthLayout";
 import { IconLock } from "../../components/ui-icons";
 import { errorMessage } from "../../lib/api-client";
 import { authApi } from "../../lib/api/identity";
-import { homeFor, useSession, useSetSession } from "../../lib/session";
+import { AUTH_ROUTES, homeFor, useSession, useSetSession } from "../../lib/session";
 import { NewPasswordFields, passwordReady } from "./NewPasswordFields";
 
 /** Changement obligatoire après un mot de passe temporaire remis par HOMNET (IAM-06). */
@@ -19,7 +19,7 @@ export function ChangePasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  if (session.isSuccess && !session.data) return <Navigate to="/admin/connexion" replace />;
+  if (session.isSuccess && !session.data) return <Navigate to={AUTH_ROUTES.LOGIN} replace />;
   const temporary = session.data?.mustChangePassword !== false;
 
   async function submit(event: FormEvent) {

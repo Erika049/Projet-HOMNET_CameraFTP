@@ -8,7 +8,6 @@ import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import "./styles/global.css";
 import { App } from "./App";
-import { AuthProvider } from "./features/auth/AuthContext";
 import { theme } from "./styles/theme";
 
 const queryClient = new QueryClient();
@@ -23,11 +22,9 @@ createRoot(rootElement).render(
     <MantineProvider theme={theme} defaultColorScheme="light">
       <Notifications position="top-right" />
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-        </AuthProvider>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
       </QueryClientProvider>
     </MantineProvider>
   </StrictMode>,

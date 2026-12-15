@@ -1,6 +1,6 @@
 import { Box, Group, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
-import { Brand } from "./Brand";
+import { Brand, HomnetLogoCard } from "./Brand";
 import { IconPlay, IconShield, IconVideo } from "./ui-icons";
 import classes from "./AuthLayout.module.css";
 
@@ -10,12 +10,15 @@ const FEATURES = [
   { icon: IconShield, label: "Images protégées et conservées selon votre offre" },
 ];
 
-/** Mise en page des écrans publics : panneau HOMNET à gauche, formulaire à droite. */
+/**
+ * Mise en page des écrans d'authentification, communs à tous les profils : panneau HOMNET à
+ * gauche (logo officiel en carte blanche), formulaire à droite.
+ */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className={classes.root}>
       <aside className={classes.panel}>
-        <Brand inverted />
+        <HomnetLogoCard width={170} />
         <Stack gap="md" className={classes.pitch}>
           <Title order={1} c="white" className={classes.headline}>
             Vos caméras, vos images, vos timelapses.

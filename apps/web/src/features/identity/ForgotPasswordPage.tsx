@@ -14,6 +14,7 @@ import {
 import type { OtpChallengeResponse, OtpChannel } from "@camera-ftp/shared";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
+import { AUTH_ROUTES } from "../../lib/session";
 import { AuthLayout } from "../../components/AuthLayout";
 import { IconCheckCircle, IconChevronLeft } from "../../components/ui-icons";
 import { errorMessage } from "../../lib/api-client";
@@ -81,7 +82,7 @@ export function ForgotPasswordPage() {
     <AuthLayout>
       <Stack gap="lg">
         {step === 0 && (
-          <Anchor component={Link} to="/admin/connexion" size="sm" fw={500}>
+          <Anchor component={Link} to={AUTH_ROUTES.LOGIN} size="sm" fw={500}>
             <Group gap={4}>
               <IconChevronLeft size={16} /> Retour à la connexion
             </Group>
@@ -231,7 +232,7 @@ export function PasswordChangedCard({
           />
         </Stack>
       </Paper>
-      <Button component={Link} to="/admin/connexion" size="md">
+      <Button component={Link} to={AUTH_ROUTES.LOGIN} size="md">
         Se connecter
       </Button>
       <Alert color="gray" variant="light">

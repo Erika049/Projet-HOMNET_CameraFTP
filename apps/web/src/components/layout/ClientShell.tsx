@@ -13,8 +13,9 @@ import {
 } from "@mantine/core";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../../features/auth/AuthContext";
+import { NavLink, useLocation } from "react-router-dom";
+import { useClientProfile } from "../../features/portal/hooks";
+import { useSignOut } from "../../lib/session";
 import {
   IconBell,
   IconCamera,
@@ -39,16 +40,15 @@ const NAV_ITEMS = [
 ];
 
 export function ClientShell({ children }: { children: ReactNode }) {
-  const { session, signOut } = useAuth();
+  const { data: profile } = useClientProfile();
+  const signOut = useSignOut();
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const [opened, setOpened] = useState(false);
 
   const isActive = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
 
   const handleSignOut = () => {
     void signOut();
-    navigate("/login", { replace: true });
   };
 
   return (
@@ -165,14 +165,14 @@ export function ClientShell({ children }: { children: ReactNode }) {
           <UnstyledButton onClick={handleSignOut} aria-label="Se déconnecter du compte" w="100%">
             <Group gap="sm" wrap="nowrap">
               <Avatar color="blue" radius="xl" size={36}>
-                {session?.profile.initials ?? "AK"}
+                {profile?.initials ?? "AK"}
               </Avatar>
               <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
                 <Text size="sm" fw={600} truncate>
-                  {session?.profile.clientName ?? "BTP Ndjock"}
+                  {profile?.clientName ?? "BTP Ndjock"}
                 </Text>
                 <Text size="xs" c="dimmed" truncate>
-                  {session?.profile.displayName ?? "Awa Kamga"}
+                  {profile?.displayName ?? "Awa Kamga"}
                 </Text>
               </div>
               <IconLogout size={18} />

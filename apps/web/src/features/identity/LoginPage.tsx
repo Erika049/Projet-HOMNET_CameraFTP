@@ -17,7 +17,7 @@ import { AuthLayout } from "../../components/AuthLayout";
 import { IconInfo } from "../../components/ui-icons";
 import { errorMessage } from "../../lib/api-client";
 import { authApi } from "../../lib/api/identity";
-import { homeFor, useSetSession } from "../../lib/session";
+import { AUTH_ROUTES, homeFor, useSetSession } from "../../lib/session";
 import { OtpCodeStep } from "./OtpCodeStep";
 
 /** Connexion en deux étapes : identifiant et mot de passe, puis code OTP (REC-011). */
@@ -66,7 +66,7 @@ export function LoginPage() {
             setSession(user);
             const from = (location.state as { from?: string } | null)?.from;
             navigate(
-              user.mustChangePassword ? "/admin/changer-mot-de-passe" : (from ?? homeFor(user)),
+              user.mustChangePassword ? AUTH_ROUTES.CHANGE_PASSWORD : (from ?? homeFor(user)),
               {
                 replace: true,
               },
@@ -102,7 +102,7 @@ export function LoginPage() {
                 <Text component="label" htmlFor="password" size="sm" fw={500}>
                   Mot de passe
                 </Text>
-                <Anchor component={Link} to="/admin/mot-de-passe-oublie" size="xs" fw={600}>
+                <Anchor component={Link} to={AUTH_ROUTES.FORGOT_PASSWORD} size="xs" fw={600}>
                   Mot de passe oublié ?
                 </Anchor>
               </Group>
