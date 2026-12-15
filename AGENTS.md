@@ -107,7 +107,8 @@ Après chaque modification : les fonctionnalités précédemment opérationnelle
 - Comptes de dev : `admin / Admin123!` (tél. +237 672 747 688),
   `support / Support123!`, `client-demo / Demo123!`.
 - OTP mocké en dev : `devCode` dans la réponse et bandeau orange à l'écran OTP.
-- Branche de travail : `develop`, poussée sur `origin/develop`.
+- Branches : `develop` et `main` sont protégées — aucun commit ni push direct.
+  Voir §12 pour le workflow Git obligatoire.
 
 ## 8. Vérifications techniques avant push
 
@@ -149,3 +150,20 @@ Distinguer clairement : réussi, échoué, non exécuté, bloqué.
 - Jamais de dépendance incompatible introduite.
 - Jamais de problème masqué.
 - Jamais de test déclaré réussi sans preuve d'exécution.
+
+## 12. Workflow Git (guide du projet — obligatoire)
+
+- **Jamais de commit ni push direct sur `develop` ou `main`** (branches
+  protégées, approbation Erika requise). Tout travail se fait sur une branche
+  dédiée, mergée par PR avec squash.
+- Nommage des branches : `feature/PH-xx-description` ou `fix/PH-xx-description`
+  pour les stories Jira ; `style/`, `chore/`, `docs/` pour les chantiers sans
+  clé Jira (nom validé avec le porteur de projet).
+- Messages de commit : `type(module): PH-xx description` quand une clé Jira
+  existe, sinon `type(portee): description`.
+- Pendant le travail : `git fetch origin && git rebase origin/develop`
+  quotidiennement ; `--force-with-lease` uniquement, jamais `--force` sur une
+  branche partagée.
+- Une seule migration Prisma par PR ; le schéma est relu par Yvan.
+- Ne jamais committer de secrets, `.env`, images, vidéos ou exports.
+- `CODEOWNERS` dans `.github/` définit les relecteurs obligatoires.
