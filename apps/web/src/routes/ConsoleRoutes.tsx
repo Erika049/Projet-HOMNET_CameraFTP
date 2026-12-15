@@ -1,7 +1,7 @@
 import { Paper, Stack, Text, Title } from "@mantine/core";
 import type { Permission } from "@camera-ftp/shared";
 import type { ReactNode } from "react";
-import { Navigate, Outlet, Route, useLocation } from "react-router-dom";
+import { Navigate, Outlet, Route, useLocation, useNavigate } from "react-router-dom";
 import { AppShellLayout, type NavItem } from "../components/AppShellLayout";
 import {
   IconArchive,
@@ -127,13 +127,31 @@ function Guard({ permission, children }: { permission: Permission; children: Rea
 
 function AdminShell() {
   const { data: user } = useSession();
+  const navigate = useNavigate();
+  // Le menu ne propose que les écrans que le profil peut ouvrir (mêmes permissions que les Guard
+  // ci-dessus et que l'API) : le support garde les écrans de l'admin, sans les entrées refusées.
   const nav: NavItem[] = [
     { to: "/admin/tableau-de-bord", label: "Tableau de bord", icon: IconGrid },
     { to: "/admin/clients", label: "Clients", icon: IconUsers, hidden: !can(user, "clients.read") },
-    { to: "/admin/cameras", label: "Caméras", icon: IconVideo },
-    { to: "/admin/offres", label: "Offres", icon: IconStar },
-    { to: "/admin/archivage", label: "Archivage", icon: IconArchive },
-    { to: "/admin/demandes", label: "Demandes", icon: IconInbox },
+    {
+      to: "/admin/cameras",
+      label: "Caméras",
+      icon: IconVideo,
+      hidden: !can(user, "cameras.read"),
+    },
+    { to: "/admin/offres", label: "Offres", icon: IconStar, hidden: !can(user, "settings.manage") },
+    {
+      to: "/admin/archivage",
+      label: "Archivage",
+      icon: IconArchive,
+      hidden: !can(user, "archives.manage"),
+    },
+    {
+      to: "/admin/demandes",
+      label: "Demandes",
+      icon: IconInbox,
+      hidden: !can(user, "exports.validate"),
+    },
     { to: "/admin/supervision", label: "Supervision", icon: IconPulse },
     {
       to: "/admin/journal",
@@ -148,11 +166,25 @@ function AdminShell() {
       hidden: !can(user, "staff.manage"),
     },
   ];
+  // Mobile : quatre écrans de suivi en onglets, les autres dans le menu « Plus » (filtrés pareil).
+  const mobileTabs = nav
+    .filter((item) =>
+      ["/admin/tableau-de-bord", "/admin/clients", "/admin/cameras", "/admin/supervision"].includes(
+        item.to,
+      ),
+    )
+    .map((item) => (item.to === "/admin/tableau-de-bord" ? { ...item, label: "Accueil" } : item));
   return (
     <AppShellLayout
       section="Administration"
       nav={nav}
-      searchPlaceholder="Rechercher un client, une caméra, une demande…"
+      mobileTabs={mobileTabs}
+      searchPlaceholder="Rechercher un client…"
+      onSearch={
+        can(user, "clients.read")
+          ? (q) => navigate(`/admin/clients${q ? `?q=${encodeURIComponent(q)}` : ""}`)
+          : undefined
+      }
     >
       <Outlet />
     </AppShellLayout>

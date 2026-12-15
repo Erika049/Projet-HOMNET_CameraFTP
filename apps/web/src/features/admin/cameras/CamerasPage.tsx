@@ -19,7 +19,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   CAMERA_MANAGED_STATUSES,
   CAMERA_MANUFACTURERS,
@@ -97,7 +97,18 @@ export function CamerasPage() {
   const [filter, setFilter] = useState<Filter>("ALL");
   const [page, setPage] = useState(1);
   const [credentials, setCredentials] = useState<CameraTransferCredentials | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  // ?nouveau=1 vient du bouton « Nouvelle caméra » du tableau de bord.
+  const [createOpen, setCreateOpen] = useState(
+    () => params.get("nouveau") === "1" && can(user, "cameras.manage"),
+  );
+  useEffect(() => {
+    if (params.has("nouveau")) {
+      const next = new URLSearchParams(params);
+      next.delete("nouveau");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
   const [form, setForm] = useState(EMPTY_FORM);
 
   useEffect(() => {
