@@ -1,6 +1,7 @@
 ﻿import { ConflictException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { CameraItem } from "@camera-ftp/shared";
+import type { PrismaService } from "../../database/prisma.service";
 import type { CamerasPresenter } from "./cameras.presenter";
 import type { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
 import type { CamerasRepository } from "./cameras.repository";
@@ -66,6 +67,10 @@ describe("CamerasService", () => {
     synchronize: jest.fn(),
     remove: jest.fn(),
   };
+  const prisma = {
+    subscription: { findFirst: jest.fn().mockResolvedValue(null) },
+    camera: { count: jest.fn().mockResolvedValue(0) },
+  };
   const transferAccount = {
     username: "cam-0123456789abcdef01234567",
     password: "secret",
@@ -79,8 +84,11 @@ describe("CamerasService", () => {
       repository as unknown as CamerasRepository,
       presenter as unknown as CamerasPresenter,
       transferAccounts as unknown as CameraTransferAccountsService,
+      prisma as unknown as PrismaService,
     );
     presenter.present.mockReturnValue(ITEM);
+    prisma.subscription.findFirst.mockResolvedValue(null);
+    prisma.camera.count.mockResolvedValue(0);
     repository.findClient.mockResolvedValue({
       id: CLIENT_ID,
       name: "Client dÃ©mo",
@@ -215,5 +223,60 @@ describe("CamerasService", () => {
         resolutionHeight: 1440,
       }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("refuse la création quand le nombre de caméras de l'offre est atteint", async () => {
+    prisma.subscription.findFirst.mockResolvedValue({
+      plan: { name: "Standard", maxCameras: 2, minCaptureIntervalSec: 3 },
+    });
+    prisma.camera.count.mockResolvedValue(2);
+
+    const error = await service
+      .create({
+        clientId: CLIENT_ID,
+        name: "EntrÃ©e",
+        serialNumber: "DEMO-CAM-04",
+        manufacturer: "HIKVISION",
+        location: "Portail",
+        resolutionWidth: 1920,
+        resolutionHeight: 1080,
+      })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "CAMERA_COUNT_QUOTA_EXCEEDED" });
+    expect(transferAccounts.provision).not.toHaveBeenCalled();
+  });
+
+  it("refuse un intervalle de capture inférieur au minimum de l'offre", async () => {
+    prisma.subscription.findFirst.mockResolvedValue({
+      plan: { name: "Premium", maxCameras: null, minCaptureIntervalSec: 5 },
+    });
+
+    const error = await service
+      .create({
+        clientId: CLIENT_ID,
+        name: "EntrÃ©e",
+        serialNumber: "DEMO-CAM-05",
+        manufacturer: "HIKVISION",
+        location: "Portail",
+        resolutionWidth: 1920,
+        resolutionHeight: 1080,
+        captureIntervalSeconds: 1,
+      })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "CAMERA_INTERVAL_QUOTA_EXCEEDED" });
+    expect(transferAccounts.provision).not.toHaveBeenCalled();
+  });
+
+  it("applique la même limite d'intervalle à la modification", async () => {
+    prisma.subscription.findFirst.mockResolvedValue({
+      plan: { name: "Premium", maxCameras: null, minCaptureIntervalSec: 5 },
+    });
+    repository.findDetail.mockResolvedValue(RECORD);
+
+    const error = await service
+      .update(CAMERA_ID, { captureIntervalSeconds: 2 })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "CAMERA_INTERVAL_QUOTA_EXCEEDED" });
+    expect(repository.update).not.toHaveBeenCalled();
   });
 });

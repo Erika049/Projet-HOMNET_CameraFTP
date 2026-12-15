@@ -16,6 +16,7 @@ import type {
   PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
+  QuotaReport,
   SettingItem,
   SupervisionResponse,
 } from "@camera-ftp/shared";
@@ -61,6 +62,8 @@ export const consoleApi = {
     api<PlanSummary>(`/admin/plans/${id}/duplicate`, { method: "POST" }),
   updatePlan: (id: string, body: PlanUpdateInput) =>
     api<PlanSummary>(`/admin/plans/${id}`, { method: "PATCH", body }),
+
+  quotaExceedances: () => api<QuotaReport>("/admin/quotas/exceedances"),
 
   folders: (params: ArchiveFolderQuery) =>
     api<ArchiveFolderPage>("/admin/archives/folders", {

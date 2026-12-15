@@ -229,3 +229,30 @@ export const settingUpdateSchema = z.object({
   value: z.unknown(),
 });
 export type SettingUpdateInput = z.infer<typeof settingUpdateSchema>;
+
+// --- Dépassements de quotas (ABO-03, §13.4) --------------------------------------
+
+export const QUOTA_METRICS = ["CAMERAS", "STORAGE", "VIDEOS", "EXPORTS"] as const;
+export type QuotaMetric = (typeof QUOTA_METRICS)[number];
+
+export const QUOTA_METRIC_LABELS: Record<QuotaMetric, string> = {
+  CAMERAS: "Nombre de caméras",
+  STORAGE: "Stockage",
+  VIDEOS: "Vidéos stockées",
+  EXPORTS: "Exports par mois",
+};
+
+export interface QuotaExceedance {
+  clientId: string;
+  clientName: string;
+  planName: string;
+  metric: QuotaMetric;
+  used: number;
+  limit: number;
+}
+
+export interface QuotaReport {
+  checkedAt: string;
+  clientsChecked: number;
+  exceedances: QuotaExceedance[];
+}
