@@ -1,10 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
+import { resolveE2eDatabaseUrl } from "./e2e/database-url";
 
 const ROOT = resolve(__dirname, "../..");
-const E2E_DATABASE_URL =
-  process.env.E2E_DATABASE_URL ??
-  "postgresql://cameraftp:cameraftp@localhost:5433/cameraftp_e2e?schema=public";
+const E2E_DATABASE_URL = resolveE2eDatabaseUrl();
 const API_PORT = process.env.E2E_API_PORT ?? "3310";
 const WEB_PORT = process.env.E2E_WEB_PORT ?? "5174";
 const API_URL = `http://localhost:${API_PORT}`;

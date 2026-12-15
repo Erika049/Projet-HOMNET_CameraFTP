@@ -5,6 +5,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { config } from "dotenv";
+import { resolveE2eDatabaseUrl } from "./database-url";
 
 const ROOT = resolve(__dirname, "../../..");
 const AUTH_FILE = resolve(__dirname, ".auth/portal.json");
@@ -12,16 +13,6 @@ const ACCESS_SECRET = "e2e-access-secret-not-for-prod";
 const REFRESH_SECRET = "e2e-refresh-secret-not-for-prod";
 
 config({ path: resolve(ROOT, ".env"), quiet: true });
-
-function e2eDatabaseUrl(): string {
-  const base =
-    process.env.E2E_DATABASE_URL ??
-    process.env.DATABASE_URL ??
-    "postgresql://cameraftp:cameraftp@localhost:5432/cameraftp";
-  const url = new URL(base);
-  if (!url.pathname.endsWith("_e2e")) url.pathname = `${url.pathname}_e2e`;
-  return url.toString();
-}
 
 function adminDatabaseUrl(databaseUrl: string): string {
   if (process.env.DATABASE_URL_ADMIN) return process.env.DATABASE_URL_ADMIN;
@@ -43,7 +34,7 @@ function signAccessToken(userId: string, sessionVersion: number): string {
 }
 
 export default async function globalSetup(): Promise<void> {
-  const databaseUrl = e2eDatabaseUrl();
+  const databaseUrl = resolveE2eDatabaseUrl();
   const admin = new PrismaClient({ datasources: { db: { url: adminDatabaseUrl(databaseUrl) } } });
   try {
     const name = new URL(databaseUrl).pathname.slice(1);
