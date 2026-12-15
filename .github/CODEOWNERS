@@ -1,9 +1,6 @@
 # Relecteurs demandés automatiquement par GitHub, par dossier (la dernière règle qui correspond l'emporte).
-# Yvan TCHAKAM : identifiant GitHub pas encore connu. Ses dossiers sont confiés à @Erika049
-# en attendant : remplacer @Erika049 par son identifiant dans la section « Yvan » ci-dessous
-# (et sur la ligne /packages/shared/).
 
-*                                    @Erika049 @wilDjems @lionel-youassa
+*                                    @Erika049 @wilDjems @lionel-youassa @tchakamyvan2023
 
 # Erika DZEMAZO – caméras, réception des images, infrastructure
 /apps/api/src/modules/cameras/       @Erika049
@@ -24,11 +21,17 @@
 /apps/api/src/modules/video/         @lionel-youassa
 /apps/worker/src/queues/timelapse/   @lionel-youassa
 
-# Yvan TCHAKAM – administration, conservation, abonnements, base de données
-/apps/api/src/modules/retention/     @Erika049
-/apps/api/src/modules/subscriptions/ @Erika049
-/apps/api/src/modules/admin/         @Erika049
-/apps/api/src/modules/audit/         @Erika049
-/prisma/                             @Erika049
+# Wilfried DJEGUE-TANAWA – écrans de connexion et de compte
+/apps/web/src/features/auth/         @wilDjems
+/apps/web/src/features/identity/     @wilDjems
+/apps/web/src/features/notifications/ @wilDjems
 
-/packages/shared/                    @lionel-youassa @Erika049
+# Yvan TCHAKAM – administration, conservation, abonnements, base de données
+/apps/api/src/modules/retention/     @tchakamyvan2023
+/apps/api/src/modules/subscriptions/ @tchakamyvan2023
+/apps/api/src/modules/admin/         @tchakamyvan2023
+/apps/api/src/modules/audit/         @tchakamyvan2023
+/prisma/                             @tchakamyvan2023
+/apps/web/src/features/admin/        @tchakamyvan2023
+
+/packages/shared/                    @lionel-youassa @tchakamyvan2023

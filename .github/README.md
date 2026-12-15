@@ -10,10 +10,9 @@ Ce dossier centralise la configuration GitHub du projet.
 
 ## CODEOWNERS
 
-Le fichier utilise les identifiants GitHub de l'équipe : `@Erika049`, `@wilDjems` et
-`@lionel-youassa`. L'identifiant d'Yvan n'étant pas encore connu, ses dossiers (`prisma/`,
-`retention`, `subscriptions`, `admin`, `audit`) sont confiés à `@Erika049` en attendant : les remplacer
-par son identifiant dès qu'il est connu et qu'il a accès au dépôt.
+Le fichier utilise les identifiants GitHub de l'équipe : `@Erika049` (Erika), `@wilDjems`
+(Wilfried), `@lionel-youassa` (Lionel) et `@tchakamyvan2023` (Yvan). Chaque dossier est confié à
+son responsable ; les fichiers sans règle particulière sont relus par toute l'équipe.
 
 Pour que ces relectures soient **obligatoires**, activer dans les réglages de la branche `develop`
 (Settings › Branches) l'option « Require review from Code Owners ».
