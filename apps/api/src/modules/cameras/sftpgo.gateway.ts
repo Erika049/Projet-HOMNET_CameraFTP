@@ -21,6 +21,8 @@ export type CreateSftpgoUserInput = {
   password: string;
   homeDir: string;
   enabled: boolean;
+  /** Taille maximale d'un fichier déposé, en octets (filtre SFTPGo, premier rempart). */
+  maxUploadFileSize: number;
 };
 
 export class SftpgoError extends Error {
@@ -52,6 +54,7 @@ export class SftpgoGateway {
         status: input.enabled ? 1 : 0,
         home_dir: input.homeDir,
         permissions: { "/": CAMERA_PERMISSIONS },
+        filters: { max_upload_file_size: input.maxUploadFileSize },
       },
       parseResponse: false,
     });
@@ -59,6 +62,22 @@ export class SftpgoGateway {
 
   async setUserEnabled(username: string, enabled: boolean): Promise<void> {
     await this.updateUser(username, { status: enabled ? 1 : 0 }, "mise à jour du statut");
+  }
+
+  /**
+   * Applique la taille maximale de dépôt au compte. Les autres filtres du compte sont conservés.
+   * Retourne false si le compte n'existe pas (rien à appliquer).
+   */
+  async setMaxUploadFileSize(username: string, bytes: number): Promise<boolean> {
+    const user = await this.getUser(username);
+    if (!user) return false;
+    const filters = (user.filters as Record<string, unknown> | undefined) ?? {};
+    if (filters.max_upload_file_size === bytes) return true;
+    await this.request(`/api/v2/users/${encodeURIComponent(username)}`, "limite de taille", {
+      method: "PUT",
+      body: { ...user, filters: { ...filters, max_upload_file_size: bytes } },
+    });
+    return true;
   }
 
   async resetPassword(username: string, password: string): Promise<void> {

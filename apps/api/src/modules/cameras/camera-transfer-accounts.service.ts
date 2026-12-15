@@ -1,7 +1,15 @@
-import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnModuleInit,
+  type OnApplicationBootstrap,
+} from "@nestjs/common";
 import type { CameraStatus, ClientStatus, TransferAccountStatus } from "@prisma/client";
 import { randomInt } from "node:crypto";
 import type { CameraTransferCredentials } from "@camera-ftp/shared";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
+import { readReceptionSettings } from "../../common/settings/reception-settings";
 import { ClientLifecycleHooks } from "../clients/client-lifecycle.hooks";
 import { CamerasRepository } from "./cameras.repository";
 import type { CameraRecord, CreateTransferAccountRecord } from "./cameras.types";
@@ -42,7 +50,7 @@ export function isTransferAccountEnabled(
 }
 
 @Injectable()
-export class CameraTransferAccountsService implements OnModuleInit {
+export class CameraTransferAccountsService implements OnModuleInit, OnApplicationBootstrap {
   private readonly logger = new Logger(CameraTransferAccountsService.name);
 
   constructor(
@@ -50,6 +58,7 @@ export class CameraTransferAccountsService implements OnModuleInit {
     private readonly gateway: SftpgoGateway,
     private readonly repository: CamerasRepository,
     private readonly hooks: ClientLifecycleHooks,
+    private readonly settings: PlatformSettingsService,
   ) {}
 
   onModuleInit(): void {
@@ -75,8 +84,13 @@ export class CameraTransferAccountsService implements OnModuleInit {
       homeDir: `${this.config.cameraHomePrefix}/${cameraId}`,
     };
     const enabled = isTransferAccountEnabled(cameraStatus, clientStatus);
+    const { maxFileSizeBytes } = await readReceptionSettings(this.settings);
 
-    await this.gateway.createCameraUser({ ...credentials, enabled });
+    await this.gateway.createCameraUser({
+      ...credentials,
+      enabled,
+      maxUploadFileSize: maxFileSizeBytes,
+    });
 
     return {
       record: {
@@ -97,6 +111,36 @@ export class CameraTransferAccountsService implements OnModuleInit {
     const enabled = isTransferAccountEnabled(cameraStatus, record.client?.status ?? null);
     await this.gateway.setUserEnabled(record.transferAccount.username, enabled);
     return enabled ? "ACTIVE" : "BLOCKED";
+  }
+
+  /**
+   * Au démarrage, réaligne les comptes existants sur la taille maximale en vigueur (comptes
+   * créés avant le réglage, ou mise à jour précédente interrompue). Sans effet bloquant.
+   */
+  onApplicationBootstrap(): void {
+    void this.applyUploadLimit().then(
+      ({ failed }) => {
+        if (failed > 0)
+          this.logger.warn(`Limite de taille non appliquée à ${failed} compte(s) SFTPGo.`);
+      },
+      () => this.logger.warn("Limite de taille SFTPGo non vérifiée au démarrage."),
+    );
+  }
+
+  /** Applique la taille maximale de réception en vigueur à tous les comptes de transfert. */
+  async applyUploadLimit(): Promise<{ updated: number; failed: number }> {
+    const { maxFileSizeBytes } = await readReceptionSettings(this.settings);
+    const usernames = await this.repository.listTransferAccountUsernames();
+    let updated = 0;
+    let failed = 0;
+    for (const username of usernames) {
+      try {
+        if (await this.gateway.setMaxUploadFileSize(username, maxFileSizeBytes)) updated += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    return { updated, failed };
   }
 
   async synchronizeClient(clientId: string, clientStatus: ClientStatus): Promise<void> {

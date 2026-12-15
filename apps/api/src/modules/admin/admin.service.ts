@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import type {
   DashboardResponse,
   DemandeItem,
@@ -11,13 +11,15 @@ import type {
   SupervisionCamera,
   SupervisionResponse,
 } from "@camera-ftp/shared";
+import { RECEPTION_SETTINGS, SETTING_VALUE_SCHEMAS } from "@camera-ftp/shared";
 import { Prisma } from "@prisma/client";
-import { notFound, unprocessable } from "../../common/errors";
+import { AppException, notFound, unprocessable } from "../../common/errors";
 import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import type { RequestMeta } from "../../common/request-meta";
 import { PrismaService } from "../../database/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
+import { CameraTransferAccountsService } from "../cameras/camera-transfer-accounts.service";
 import { NotificationsService } from "../notifications/notifications.service";
 
 const DAY_MS = 86_400_000;
@@ -47,7 +49,10 @@ export class AdminConsoleService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly settings: PlatformSettingsService,
+    private readonly transferAccounts: CameraTransferAccountsService,
   ) {}
+
+  private readonly logger = new Logger(AdminConsoleService.name);
 
   // -------------------------------------------------------------------------
   // Tableau de bord
@@ -188,50 +193,59 @@ export class AdminConsoleService {
     const since24h = new Date(now - DAY_MS);
     const offlineThreshold = new Date(now - OFFLINE_THRESHOLD_MS);
 
-    const [images5min, rejected24h, rejectedByReason, videos, storageAgg, offlineRows, failedVideos] =
-      await Promise.all([
-        this.prisma.image.count({ where: { receivedAt: { gte: since5min } } }),
-        this.prisma.receptionLog.count({
-          where: { receivedAt: { gte: since24h }, outcome: { not: "ACCEPTED" } },
-        }),
-        this.prisma.receptionLog.groupBy({
-          by: ["reason"],
-          where: { receivedAt: { gte: since24h }, outcome: { not: "ACCEPTED" } },
-          _count: { _all: true },
-          orderBy: { _count: { reason: "desc" } },
-          take: 5,
-        }),
-        this.prisma.timelapseVideo.groupBy({
-          by: ["status"],
-          _count: { _all: true },
-        }),
-        this.prisma.image.aggregate({ _sum: { sizeBytes: true } }),
-        this.prisma.camera.findMany({
-          where: {
-            status: { in: ["ACTIVE", "OFFLINE"] },
-            OR: [{ lastImageAt: null }, { lastImageAt: { lt: offlineThreshold } }],
-          },
-          select: {
-            id: true,
-            name: true,
-            lastImageAt: true,
-            captureIntervalSeconds: true,
-            client: { select: { name: true } },
-          },
-          orderBy: { lastImageAt: "asc" },
-          take: 8,
-        }),
-        this.prisma.timelapseVideo.count({
-          where: { status: "FAILED", updatedAt: { gte: since24h } },
-        }),
-      ]);
+    const [
+      images5min,
+      rejected24h,
+      rejectedByReason,
+      videos,
+      storageAgg,
+      offlineRows,
+      failedVideos,
+    ] = await Promise.all([
+      this.prisma.image.count({ where: { receivedAt: { gte: since5min } } }),
+      this.prisma.receptionLog.count({
+        where: { receivedAt: { gte: since24h }, outcome: { not: "ACCEPTED" } },
+      }),
+      this.prisma.receptionLog.groupBy({
+        by: ["reason"],
+        where: { receivedAt: { gte: since24h }, outcome: { not: "ACCEPTED" } },
+        _count: { _all: true },
+        orderBy: { _count: { reason: "desc" } },
+        take: 5,
+      }),
+      this.prisma.timelapseVideo.groupBy({
+        by: ["status"],
+        _count: { _all: true },
+      }),
+      this.prisma.image.aggregate({ _sum: { sizeBytes: true } }),
+      this.prisma.camera.findMany({
+        where: {
+          status: { in: ["ACTIVE", "OFFLINE"] },
+          OR: [{ lastImageAt: null }, { lastImageAt: { lt: offlineThreshold } }],
+        },
+        select: {
+          id: true,
+          name: true,
+          lastImageAt: true,
+          captureIntervalSeconds: true,
+          client: { select: { name: true } },
+        },
+        orderBy: { lastImageAt: "asc" },
+        take: 8,
+      }),
+      this.prisma.timelapseVideo.count({
+        where: { status: "FAILED", updatedAt: { gte: since24h } },
+      }),
+    ]);
 
     const imagesReceived24h = await this.prisma.image.count({
       where: { receivedAt: { gte: since24h } },
     });
     const videoCounts = Object.fromEntries(videos.map((v) => [v.status, v._count._all]));
     const usedBytes = Number(storageAgg._sum.sizeBytes ?? 0);
-    const quotaBytes = await this.prisma.setting.findUnique({ where: { key: "storage.quota_bytes" } });
+    const quotaBytes = await this.prisma.setting.findUnique({
+      where: { key: "storage.quota_bytes" },
+    });
     const quota = quotaBytes?.value != null ? Number(quotaBytes.value) : null;
 
     const offlineCameras = offlineRows.map((c) => this.toSupervisionCamera(c));
@@ -280,7 +294,8 @@ export class AdminConsoleService {
       },
       rejected24h: {
         count: rejected24h,
-        ratio: imagesReceived24h + rejected24h > 0 ? rejected24h / (imagesReceived24h + rejected24h) : 0,
+        ratio:
+          imagesReceived24h + rejected24h > 0 ? rejected24h / (imagesReceived24h + rejected24h) : 0,
       },
       rejectedByReason: rejectedByReason.map((r) => ({
         reason: r.reason ?? "Autre",
@@ -316,7 +331,11 @@ export class AdminConsoleService {
     const limit = query.limit ?? 15;
     const kinds: DemandeKind[] = query.kind ? [query.kind] : ["EXPORT", "EVIDENCE"];
     // `status` accepte une liste séparée par des virgules (ex. « REQUESTED,APPROVED »).
-    const statuses = query.status?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
+    const statuses =
+      query.status
+        ?.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean) ?? [];
     // Les ongets de la page Demandes regroupent des statuts différents selon le type de demande.
     const tabStatuses: Record<
       NonNullable<DemandeQuery["tab"]>,
@@ -324,7 +343,10 @@ export class AdminConsoleService {
     > = {
       pending: { export: ["REQUESTED"], evidence: ["REQUESTED"] },
       ongoing: { export: ["APPROVED", "PROCESSING", "READY"], evidence: ["ACTIVE"] },
-      history: { export: ["REJECTED", "EXPIRED", "FAILED"], evidence: ["REJECTED", "EXPIRED", "LIFTED"] },
+      history: {
+        export: ["REJECTED", "EXPIRED", "FAILED"],
+        evidence: ["REJECTED", "EXPIRED", "LIFTED"],
+      },
     };
     const tabbed = query.tab ? tabStatuses[query.tab] : null;
     const exportWhere = tabbed
@@ -466,7 +488,11 @@ export class AdminConsoleService {
       action: status === "APPROVED" ? "export.approved" : "export.rejected",
       actor: actorOf(actor),
       meta,
-      target: { type: "export_request", id, label: `${request.periodStart.toISOString().slice(0, 10)}` },
+      target: {
+        type: "export_request",
+        id,
+        label: `${request.periodStart.toISOString().slice(0, 10)}`,
+      },
       clientId: request.clientId,
       reason,
     });
@@ -558,6 +584,23 @@ export class AdminConsoleService {
   ): Promise<SettingItem> {
     const existing = await this.prisma.setting.findUnique({ where: { key } });
     if (!existing) throw notFound("SETTING_NOT_FOUND", "Paramètre introuvable.");
+    const schema = SETTING_VALUE_SCHEMAS[key];
+    if (schema) {
+      const parsed = schema.safeParse(value);
+      if (!parsed.success) {
+        const fields = parsed.error.issues.map((issue) => ({
+          field: ["value", ...issue.path].join("."),
+          message: issue.message,
+        }));
+        throw new AppException(
+          "VALIDATION_ERROR",
+          fields[0]?.message ?? "Valeur invalide.",
+          HttpStatus.BAD_REQUEST,
+          { fields },
+        );
+      }
+      value = parsed.data;
+    }
     const updated = await this.prisma.setting.update({
       where: { key },
       data: { value: value as Prisma.InputJsonValue, updatedById: actor.id },
@@ -570,12 +613,32 @@ export class AdminConsoleService {
       target: { type: "setting", id: key, label: key },
       metadata: { from: existing.value, to: value },
     });
+    const warning = await this.applySetting(key);
     return {
       key: updated.key,
       value: updated.value,
       description: updated.description,
       updatedAt: updated.updatedAt.toISOString(),
+      ...(warning ? { warning } : {}),
     };
+  }
+
+  /**
+   * Effets immédiats d'un paramètre en dehors de la base. La taille maximale de réception est
+   * aussi un filtre SFTPGo sur chaque compte caméra : un échec n'annule pas le réglage (l'API
+   * contrôle aussi la taille à la réception) mais il est signalé et réessayé au démarrage.
+   */
+  private async applySetting(key: string): Promise<string | null> {
+    if (key !== RECEPTION_SETTINGS.maxFileSizeMb) return null;
+    try {
+      const { failed } = await this.transferAccounts.applyUploadLimit();
+      if (failed === 0) return null;
+      this.logger.warn(`Limite de taille non appliquée à ${failed} compte(s) SFTPGo.`);
+      return `Taille enregistrée, mais non appliquée à ${failed} compte(s) caméra sur le serveur de transfert. Nouvel essai au prochain démarrage.`;
+    } catch {
+      this.logger.warn("Serveur de transfert injoignable : limite de taille non appliquée.");
+      return "Taille enregistrée, mais le serveur de transfert est injoignable : elle y sera appliquée au prochain démarrage.";
+    }
   }
 
   // -------------------------------------------------------------------------
