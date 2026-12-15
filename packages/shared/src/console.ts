@@ -150,6 +150,8 @@ export interface DemandeItem {
   detailLines: { label: string; value: string }[];
   incidentReference: string | null;
   reason: string | null;
+  /** Protection des preuves : renouvellement demandé par le client en attente de décision. */
+  renewalRequested?: boolean;
 }
 
 export interface DemandePage {
@@ -173,6 +175,26 @@ export const demandeActionSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 export type DemandeActionInput = z.infer<typeof demandeActionSchema>;
+
+/** Validation d'une Protection des preuves : durée fixée par HOMNET, statut de paiement. */
+export const evidenceValidateSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+  protectedDays: z.number().int().min(1).max(3650).default(30),
+  isPaid: z.boolean().default(false),
+});
+export type EvidenceValidateInput = z.infer<typeof evidenceValidateSchema>;
+
+/** Renouvellement d'une protection active : prolongation en jours. */
+export const evidenceRenewSchema = z.object({
+  protectedDays: z.number().int().min(1).max(3650).default(30),
+});
+export type EvidenceRenewInput = z.infer<typeof evidenceRenewSchema>;
+
+/** Levée anticipée d'une protection : motif obligatoire. */
+export const evidenceLiftSchema = z.object({
+  reason: z.string().trim().min(1).max(500),
+});
+export type EvidenceLiftInput = z.infer<typeof evidenceLiftSchema>;
 
 // --- Supervision ---------------------------------------------------------------
 
