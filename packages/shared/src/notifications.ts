@@ -21,6 +21,7 @@ export const NOTIFICATION_EVENTS = [
   "storage.threshold",
   "subscription.expiring",
   "subscription.expired",
+  "subscription.changed",
   // Résiliation et conservation (Dév. 2 / Dév. 4)
   "termination.requested",
   "termination.access_closed",

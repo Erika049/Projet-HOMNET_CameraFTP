@@ -60,6 +60,10 @@ export const AUDIT_ACTIONS = {
   "staff.role_changed": { label: "Modification de droits", category: "CONFIGURATION" },
   "staff.disabled": { label: "Désactivation d'un compte HOMNET", category: "CONFIGURATION" },
   "staff.reactivated": { label: "Réactivation d'un compte HOMNET", category: "CONFIGURATION" },
+  // Abonnements (§13.2, §13.3)
+  "subscription.assigned": { label: "Attribution d'une offre", category: "DATA" },
+  "subscription.renewed": { label: "Renouvellement d'abonnement", category: "DATA" },
+  "subscription.changed": { label: "Changement d'offre", category: "DATA" },
   // Accès aux fichiers (IAM-08)
   "file.link_issued": { label: "Lien de téléchargement émis", category: "DATA" },
   "file.download": { label: "Téléchargement", category: "DATA" },

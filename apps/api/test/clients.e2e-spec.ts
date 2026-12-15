@@ -20,6 +20,9 @@ describe("Clients et comptes (e2e)", () => {
   let ctx: TestContext;
   let admin: TestAgent;
   const hookCalls: string[] = [];
+  /** Offres propres au test : 2 caméras / 365 jours et 10 caméras / 365 jours. */
+  let smallPlanId: string;
+  let largePlanId: string;
 
   beforeAll(async () => {
     ctx = await createTestApp();
@@ -29,6 +32,31 @@ describe("Clients et comptes (e2e)", () => {
       onClientReactivated: async (id) => void hookCalls.push(`reactivated:${id}`),
       onClientTerminated: async (id) => void hookCalls.push(`terminated:${id}`),
     });
+    const suffix = uid().toUpperCase();
+    const small = await ctx.prisma.plan.create({
+      data: {
+        code: `E2E-S-${suffix}`,
+        name: `Petite ${suffix}`,
+        maxCameras: 2,
+        retentionDays: 7,
+        extendedRetentionDays: 30,
+        validityDays: 365,
+        supportChannels: ["EMAIL"],
+      },
+    });
+    const large = await ctx.prisma.plan.create({
+      data: {
+        code: `E2E-L-${suffix}`,
+        name: `Grande ${suffix}`,
+        maxCameras: 10,
+        retentionDays: 7,
+        extendedRetentionDays: 0,
+        validityDays: 365,
+        supportChannels: ["EMAIL"],
+      },
+    });
+    smallPlanId = small.id;
+    largePlanId = large.id;
     const a = await createUser(ctx.prisma, "ADMIN");
     admin = await signIn(ctx, a.login, a.password, a.phone);
   });
@@ -49,6 +77,7 @@ describe("Clients et comptes (e2e)", () => {
         email: `${login}@example.cm`,
         phone,
         login,
+        planId: smallPlanId,
       })
       .expect(201);
     const token = lastLink(ctx, phone);
@@ -71,6 +100,7 @@ describe("Clients et comptes (e2e)", () => {
         email: `${login}@lafalaise.cm`,
         phone: "+237 6" + phone.slice(5),
         login,
+        planId: smallPlanId,
       })
       .expect(201);
 
@@ -83,6 +113,18 @@ describe("Clients et comptes (e2e)", () => {
     expect(res.body.code).toMatch(/^CLI-\d{4}$/);
     expect(res.body.activation).toMatchObject({ sentByWhatsApp: true });
     expect(res.body.account).toMatchObject({ login, activationPending: true });
+    // Offre attribuée dans la même opération, sur la durée de l'offre, et historisée.
+    expect(res.body.subscription).toMatchObject({
+      planId: smallPlanId,
+      status: "ACTIVE",
+      ended: false,
+      history: [expect.objectContaining({ kind: "ASSIGNED", fromPlanName: null })],
+    });
+    const days =
+      (new Date(res.body.subscription.endsAt).getTime() -
+        new Date(res.body.subscription.startsAt).getTime()) /
+      86_400_000;
+    expect(Math.round(days)).toBe(365);
 
     // Le lien d'activation n'est jamais historisé en clair.
     const stored = await ctx.prisma.notification.findMany({
@@ -106,6 +148,7 @@ describe("Clients et comptes (e2e)", () => {
         email: "doublon@example.cm",
         phone: uniquePhone(),
         login,
+        planId: smallPlanId,
       })
       .expect(409);
     expect(res.body.code).toBe("LOGIN_TAKEN");
@@ -117,6 +160,7 @@ describe("Clients et comptes (e2e)", () => {
         email: "d2@example.cm",
         phone: uniquePhone(),
         login: staffLogin,
+        planId: smallPlanId,
       })
       .expect(409);
   });
@@ -128,7 +172,7 @@ describe("Clients et comptes (e2e)", () => {
       .expect(400);
     expect(res.body.code).toBe("VALIDATION_ERROR");
     const fields = res.body.details.fields.map((f: { field: string }) => f.field);
-    expect(fields).toEqual(expect.arrayContaining(["email", "phone", "login"]));
+    expect(fields).toEqual(expect.arrayContaining(["email", "phone", "login", "planId"]));
   });
 
   it("le client activé se connecte avec OTP et voit son compte", async () => {
@@ -171,6 +215,7 @@ describe("Clients et comptes (e2e)", () => {
         email: "y@example.cm",
         phone: uniquePhone(),
         login: `y-${uid()}`,
+        planId: smallPlanId,
       })
       .expect(403);
     await agent
@@ -427,6 +472,12 @@ describe("Clients et comptes (e2e)", () => {
 
     const detail = await admin.get(`/api/v1/admin/clients/${client.id}`).expect(200);
     expect(detail.body.status).toBe("TERMINATED");
+    // L'offre n'est plus active une fois l'accès fermé (§13.2).
+    expect(detail.body.subscription).toBeNull();
+    const closedSub = await ctx.prisma.subscription.findFirstOrThrow({
+      where: { clientId: client.id },
+    });
+    expect(closedSub.status).toBe("TERMINATED");
     const exportDays =
       (new Date(detail.body.exportEndsAt).getTime() -
         new Date(detail.body.accessEndsAt).getTime()) /
@@ -501,5 +552,166 @@ describe("Clients et comptes (e2e)", () => {
     await agent.patch(`/api/v1/admin/staff/${created.body.id}`).send({ role: "ADMIN" }).expect(200);
     await agent.post(`/api/v1/admin/staff/${superAdmin.id}/disable`).expect(422);
     await admin.get("/api/v1/admin/staff").expect(403);
+  });
+
+  describe("Abonnement (§13.2, §13.3)", () => {
+    it("une offre inconnue ou inactive bloque la création : aucun client créé", async () => {
+      const retired = await ctx.prisma.plan.create({
+        data: { code: `E2E-OFF-${uid().toUpperCase()}`, name: "Retirée", isActive: false },
+      });
+      const login = `sans-offre-${uid()}`;
+      const res = await admin
+        .post("/api/v1/admin/clients")
+        .send({
+          companyName: "Sans Offre SARL",
+          email: `${login}@example.cm`,
+          phone: uniquePhone(),
+          login,
+          planId: retired.id,
+        })
+        .expect(422);
+      expect(res.body.code).toBe("PLAN_UNAVAILABLE");
+      expect(await ctx.prisma.client.count({ where: { login } })).toBe(0);
+    });
+
+    it("change d'offre en cours de période, avec motif, puis refuse la même offre", async () => {
+      const client = await createActiveClient();
+      const before = client.body.subscription.endsAt;
+      const res = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
+        .send({ planId: largePlanId, reason: "Montée en gamme demandée" })
+        .expect(200);
+      expect(res.body.subscription).toMatchObject({ planId: largePlanId, endsAt: before });
+      expect(res.body.subscription.history[0]).toMatchObject({
+        kind: "CHANGED",
+        reason: "Montée en gamme demandée",
+      });
+      const audit = await ctx.prisma.auditLog.count({
+        where: { clientId: client.id, action: "subscription.changed" },
+      });
+      expect(audit).toBe(1);
+
+      // Retour à la petite offre : la conservation baisse, le client en est informé.
+      await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
+        .send({ planId: smallPlanId, reason: "Retour" })
+        .expect(200);
+      const notes = await ctx.prisma.notification.findMany({
+        where: { clientId: client.id, event: "subscription.changed" },
+      });
+      expect(notes.length).toBeGreaterThan(0);
+
+      const same = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
+        .send({ planId: smallPlanId, reason: "Rien" })
+        .expect(422);
+      expect(same.body.code).toBe("SUBSCRIPTION_SAME_PLAN");
+      await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
+        .send({ planId: largePlanId })
+        .expect(400);
+    });
+
+    it("refuse une offre qui ne couvre pas les caméras du client", async () => {
+      const client = await createActiveClient();
+      await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
+        .send({ planId: largePlanId, reason: "Montée en gamme" })
+        .expect(200);
+      for (let i = 0; i < 3; i += 1) {
+        await ctx.prisma.camera.create({
+          data: {
+            clientId: client.id,
+            name: `Cam ${i}`,
+            serialNumber: `E2E-${uid()}`,
+            manufacturer: "HIKVISION",
+            location: "Test",
+          },
+        });
+      }
+      const res = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
+        .send({ planId: smallPlanId, reason: "Baisse" })
+        .expect(422);
+      expect(res.body.code).toBe("PLAN_CAMERA_LIMIT");
+    });
+
+    it("renouvelle avant l'échéance (même offre), puis après l'échéance avec une autre offre", async () => {
+      const client = await createActiveClient();
+      const end1 = new Date(client.body.subscription.endsAt).getTime();
+
+      const early = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/renew`)
+        .send({ planId: largePlanId })
+        .expect(422);
+      expect(early.body.code).toBe("SUBSCRIPTION_RENEW_SAME_PLAN");
+
+      const renewed = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/renew`)
+        .send({ planId: smallPlanId })
+        .expect(200);
+      expect(new Date(renewed.body.subscription.endsAt).getTime() - end1).toBe(365 * 86_400_000);
+      expect(renewed.body.subscription.history[0]).toMatchObject({ kind: "RENEWED" });
+
+      // Échéance dépassée : nouvelle période dès maintenant, avec l'autre offre.
+      await ctx.prisma.subscription.updateMany({
+        where: { clientId: client.id },
+        data: { endsAt: new Date(Date.now() - 86_400_000) },
+      });
+      const expired = await admin.get(`/api/v1/admin/clients/${client.id}`).expect(200);
+      expect(expired.body.subscription.ended).toBe(true);
+      const blocked = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
+        .send({ planId: largePlanId, reason: "Trop tard" })
+        .expect(422);
+      expect(blocked.body.code).toBe("SUBSCRIPTION_ENDED");
+
+      const after = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/renew`)
+        .send({ planId: largePlanId })
+        .expect(200);
+      expect(after.body.subscription).toMatchObject({
+        planId: largePlanId,
+        status: "ACTIVE",
+        ended: false,
+      });
+      expect(after.body.subscription.history[0]).toMatchObject({ kind: "CHANGED" });
+
+      // Le portail du client voit la nouvelle offre.
+      const agent = await signIn(ctx, client.login, client.password, client.phone);
+      const offer = await agent.get("/api/v1/portal/offer").expect(200);
+      expect(offer.body.status).toBe("active");
+    });
+
+    it("attribue une offre à un client qui n'en a pas, une seule fois", async () => {
+      const client = await createActiveClient();
+      await ctx.prisma.subscription.deleteMany({ where: { clientId: client.id } });
+      const res = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription`)
+        .send({ planId: largePlanId })
+        .expect(200);
+      expect(res.body.subscription).toMatchObject({ planId: largePlanId, status: "ACTIVE" });
+      const again = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription`)
+        .send({ planId: smallPlanId })
+        .expect(409);
+      expect(again.body.code).toBe("SUBSCRIPTION_EXISTS");
+    });
+
+    it("IAM-01 : le support voit l'abonnement mais ne peut pas le modifier", async () => {
+      const client = await createActiveClient();
+      const support = await createUser(ctx.prisma, "SUPPORT");
+      const agent = await signIn(ctx, support.login, support.password, support.phone);
+      const detail = await agent.get(`/api/v1/admin/clients/${client.id}`).expect(200);
+      expect(detail.body.subscription.planId).toBe(smallPlanId);
+      await agent
+        .post(`/api/v1/admin/clients/${client.id}/subscription/renew`)
+        .send({ planId: smallPlanId })
+        .expect(403);
+      await agent
+        .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
+        .send({ planId: largePlanId, reason: "Essai" })
+        .expect(403);
+    });
   });
 });

@@ -5,8 +5,17 @@ import { type FormEvent, useState } from "react";
 import { IconInfo } from "../../../components/ui-icons";
 import { ApiError, errorMessage } from "../../../lib/api-client";
 import { clientsApi } from "../../../lib/api/identity";
+import { PlanSelect } from "./PlanSelect";
 
-const EMPTY = { companyName: "", contactName: "", email: "", phone: "", login: "", address: "" };
+const EMPTY = {
+  companyName: "",
+  contactName: "",
+  email: "",
+  phone: "",
+  login: "",
+  planId: "",
+  address: "",
+};
 type Form = typeof EMPTY;
 
 /** Fenêtre « Nouveau client » (IAM-02) : espace isolé créé et accès envoyés automatiquement. */
@@ -34,6 +43,8 @@ export function ClientCreateModal({
     },
     onError: (e) => {
       if (e instanceof ApiError && e.code === "LOGIN_TAKEN") setErrors({ login: e.message });
+      else if (e instanceof ApiError && e.code === "PLAN_UNAVAILABLE")
+        setErrors({ planId: e.message });
       else if (e instanceof ApiError && e.code === "VALIDATION_ERROR") setErrors(fieldErrors(e));
       else setError(errorMessage(e));
     },
@@ -116,6 +127,18 @@ export function ClientCreateModal({
               onChange={set("login")}
               error={errors.login}
               autoCapitalize="none"
+            />
+            <PlanSelect
+              label="Offre"
+              required
+              description="Abonnement ouvert dès la création"
+              inputWrapperOrder={["label", "input", "description", "error"]}
+              value={form.planId || null}
+              onChange={(planId) => {
+                setForm((f) => ({ ...f, planId: planId ?? "" }));
+                setErrors((er) => ({ ...er, planId: undefined }));
+              }}
+              error={errors.planId}
             />
           </SimpleGrid>
           <TextInput

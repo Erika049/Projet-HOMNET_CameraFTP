@@ -229,10 +229,12 @@ export const clientCreateSchema = z.object({
   login: loginSchema,
   address: z.string().trim().max(255).optional(),
   adminComment: z.string().trim().max(1000).optional(),
+  /** Offre attribuée dès la création (maquette « Nouveau client », §13.2). */
+  planId: z.uuid("Choisissez une offre."),
 });
 export type ClientCreateInput = z.input<typeof clientCreateSchema>;
 
-export const clientUpdateSchema = clientCreateSchema.omit({ login: true }).partial();
+export const clientUpdateSchema = clientCreateSchema.omit({ login: true, planId: true }).partial();
 export type ClientUpdateInput = z.input<typeof clientUpdateSchema>;
 
 export const clientDisableSchema = z.object({
@@ -345,6 +347,84 @@ export interface ClientSummary {
   createdAt: string;
 }
 
+// ---------------------------------------------------------------------------
+// Abonnement d'un client (§13.2 états, §13.3 changements historisés)
+// ---------------------------------------------------------------------------
+
+export const SUBSCRIPTION_STATUSES = [
+  "ACTIVE",
+  "GRACE_PERIOD",
+  "EXPIRED",
+  "SUSPENDED",
+  "TERMINATED",
+] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
+  ACTIVE: "Actif",
+  GRACE_PERIOD: "Période de grâce",
+  EXPIRED: "Expiré",
+  SUSPENDED: "Suspendu",
+  TERMINATED: "Résilié",
+};
+
+/**
+ * Nature d'une ligne d'historique, déduite des offres d'origine et d'arrivée : sans offre
+ * d'origine = attribution ; même offre = renouvellement ; offre différente = changement.
+ */
+export type SubscriptionEventKind = "ASSIGNED" | "RENEWED" | "CHANGED";
+
+export const SUBSCRIPTION_EVENT_LABELS: Record<SubscriptionEventKind, string> = {
+  ASSIGNED: "Attribution",
+  RENEWED: "Renouvellement",
+  CHANGED: "Changement d'offre",
+};
+
+export interface SubscriptionHistoryEntry {
+  id: string;
+  kind: SubscriptionEventKind;
+  fromPlanName: string | null;
+  toPlanName: string;
+  effectiveAt: string;
+  reason: string | null;
+  changedBy: string | null;
+}
+
+export interface ClientSubscription {
+  id: string;
+  planId: string;
+  planCode: string;
+  planName: string;
+  status: SubscriptionStatus;
+  startsAt: string;
+  /** Fin de la période en cours ; null = sans échéance (offre sur devis). */
+  endsAt: string | null;
+  /** La période en cours est terminée (échéance passée ou statut expiré / en grâce). */
+  ended: boolean;
+  history: SubscriptionHistoryEntry[];
+}
+
+export const subscriptionAssignSchema = z.object({
+  planId: z.uuid("Choisissez une offre."),
+});
+export type SubscriptionAssignInput = z.input<typeof subscriptionAssignSchema>;
+
+/**
+ * Renouvellement : avant l'échéance, prolonge la même offre d'une période ; après l'échéance,
+ * ouvre une nouvelle période, avec la même offre ou une autre.
+ */
+export const subscriptionRenewSchema = z.object({
+  planId: z.uuid("Choisissez une offre."),
+});
+export type SubscriptionRenewInput = z.input<typeof subscriptionRenewSchema>;
+
+/** Changement d'offre en cours de période : effet immédiat, échéance conservée, motif obligatoire. */
+export const subscriptionChangeSchema = z.object({
+  planId: z.uuid("Choisissez une offre."),
+  reason: z.string().trim().min(3, "Motif requis.").max(500),
+});
+export type SubscriptionChangeInput = z.input<typeof subscriptionChangeSchema>;
+
 export interface ClientDetail extends ClientSummary {
   address: string | null;
   adminComment: string | null;
@@ -365,6 +445,8 @@ export interface ClientDetail extends ClientSummary {
     mustChangePassword: boolean;
     activationPending: boolean;
   } | null;
+  /** Abonnement en cours (non résilié), ou null si aucune offre n'est attribuée. */
+  subscription: ClientSubscription | null;
 }
 
 export interface ClientCreated extends ClientDetail {
