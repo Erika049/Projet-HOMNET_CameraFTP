@@ -23,6 +23,7 @@ describe("MinioStorageService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     delete process.env.MINIO_BUCKET;
+    delete process.env.MINIO_REGION;
   });
 
   afterEach(() => {
@@ -74,5 +75,18 @@ describe("MinioStorageService", () => {
     await service.playbackUrl("video.mp4");
 
     expect(client.presignedGetObject).toHaveBeenCalledWith("bucket-recette", "video.mp4", 3_600);
+  });
+
+  it("déclare la région pour signer les URL sans interroger MinIO", () => {
+    createService();
+
+    expect(Client).toHaveBeenLastCalledWith(expect.objectContaining({ region: "us-east-1" }));
+  });
+
+  it("utilise la région configurée", () => {
+    process.env.MINIO_REGION = "eu-west-1";
+    createService();
+
+    expect(Client).toHaveBeenLastCalledWith(expect.objectContaining({ region: "eu-west-1" }));
   });
 });
