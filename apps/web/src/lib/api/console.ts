@@ -7,12 +7,14 @@ import type {
   CameraListPage,
   CameraManagedStatus,
   CameraTransferCredentials,
+  ClientStorageSummary,
   CreateCameraInput,
   CreateCameraResult,
   DashboardResponse,
   DemandeKind,
   DemandePage,
   DemandeQuery,
+  GlobalSearchResults,
   PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
@@ -33,6 +35,11 @@ export interface CameraListParams {
 
 export const consoleApi = {
   dashboard: () => api<DashboardResponse>("/admin/dashboard"),
+
+  search: (q: string) =>
+    api<GlobalSearchResults>("/admin/search", { query: { q } }),
+  clientStorage: (clientId: string) =>
+    api<ClientStorageSummary>(`/admin/clients/${clientId}/storage`),
 
   cameras: (params: CameraListParams) =>
     api<CameraListPage>("/admin/cameras", {

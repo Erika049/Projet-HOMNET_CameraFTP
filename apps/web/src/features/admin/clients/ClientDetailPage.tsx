@@ -11,14 +11,17 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { auditActionLabel, type ClientDetail } from "@camera-ftp/shared";
+import { auditActionLabel, type CameraItem, type ClientDetail } from "@camera-ftp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
 import { IconFile, IconLock, IconShield, IconX } from "../../../components/ui-icons";
 import { ClientStatusBadge } from "../../../components/StatusBadge";
 import { errorMessage } from "../../../lib/api-client";
+import { consoleApi } from "../../../lib/api/console";
 import { clientsApi } from "../../../lib/api/identity";
+import { formatBytes, formatNumber } from "../../../lib/format";
 import { formatDate, formatDateTime, formatPhone, formatShort } from "../../../lib/identity-format";
 import { can, useSession } from "../../../lib/session";
 import { DisableClientModal, EditClientModal, TerminateClientModal } from "./ClientActionModals";
@@ -37,6 +40,15 @@ export function ClientDetailPage() {
     queryKey: ["client-activity", id],
     queryFn: () => clientsApi.activity(id),
     enabled: can(user, "audit.read"),
+  });
+  const cameras = useQuery({
+    queryKey: ["client-cameras", id],
+    queryFn: () => consoleApi.cameras({ page: 1, limit: 50, clientId: id }),
+    enabled: can(user, "cameras.read"),
+  });
+  const storage = useQuery({
+    queryKey: ["client-storage", id],
+    queryFn: () => consoleApi.clientStorage(id),
   });
 
   const refresh = () =>
@@ -146,10 +158,43 @@ export function ClientDetailPage() {
               <Info label="Client depuis" value={formatDate(c.createdAt)} />
               {c.adminComment && <Info label="Commentaire" value={c.adminComment} />}
             </Card>
-            <Card title="Caméras">
-              <Text size="sm" c="dimmed">
-                La liste des caméras du client s'affichera ici (module Caméras).
-              </Text>
+            {can(user, "cameras.read") && (
+              <Card
+                title="Caméras"
+                action={
+                  <Anchor
+                    component={Link}
+                    to={`/admin/cameras?clientId=${c.id}`}
+                    size="sm"
+                    fw={600}
+                  >
+                    Toutes
+                  </Anchor>
+                }
+              >
+                {cameras.data?.items.length ? (
+                  cameras.data.items.map((cam) => (
+                    <CameraRow key={cam.id} camera={cam} />
+                  ))
+                ) : (
+                  <Text size="sm" c="dimmed">
+                    {cameras.isLoading ? "Chargement…" : "Aucune caméra associée."}
+                  </Text>
+                )}
+              </Card>
+            )}
+            <Card title="Volumes">
+              {storage.data ? (
+                <>
+                  <Info label="Dossiers" value={formatNumber(storage.data.folderCount)} />
+                  <Info label="Images conservées" value={formatNumber(storage.data.imageCount)} />
+                  <Info label="Volume total" value={formatBytes(storage.data.storageBytes)} />
+                </>
+              ) : (
+                <Text size="sm" c="dimmed">
+                  {storage.isLoading ? "Chargement…" : "Volumes indisponibles."}
+                </Text>
+              )}
             </Card>
           </Stack>
         </Grid.Col>
@@ -394,6 +439,37 @@ function Card({
       </Group>
       <Stack gap={8}>{children}</Stack>
     </Paper>
+  );
+}
+
+const CAMERA_STATUS: Record<string, { label: string; tone: StatusPillTone }> = {
+  PENDING: { label: "En attente", tone: "warning" },
+  ACTIVE: { label: "Active", tone: "protected" },
+  OFFLINE: { label: "Hors ligne", tone: "danger" },
+  SUSPENDED: { label: "Suspendue", tone: "warning" },
+  DETACHED: { label: "Détachée", tone: "masked" },
+};
+
+function CameraRow({ camera }: { camera: CameraItem }) {
+  const status = CAMERA_STATUS[camera.status] ?? { label: camera.status, tone: "masked" as StatusPillTone };
+  return (
+    <Group justify="space-between" wrap="nowrap" gap="md" py={6}>
+      <div style={{ minWidth: 0 }}>
+        <Text size="sm" fw={600} truncate>
+          {camera.name}
+        </Text>
+        <Text size="xs" c="dimmed" truncate>
+          {camera.serialNumber}
+          {camera.location ? ` · ${camera.location}` : ""}
+        </Text>
+      </div>
+      <Group gap="sm" wrap="nowrap" style={{ flexShrink: 0 }}>
+        <Text size="xs" c="dimmed">
+          {formatNumber(camera.imagesCount)} img.
+        </Text>
+        <StatusPill tone={status.tone}>{status.label}</StatusPill>
+      </Group>
+    </Group>
   );
 }
 
