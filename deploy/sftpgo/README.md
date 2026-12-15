@@ -24,6 +24,27 @@ avec le mot de passe `SFTPGO_DEMO_PASSWORD` (par défaut `Demo123!`) et les perm
 Le test `sftpgo-transfer.integration.e2e-spec.ts` valide la création, la suspension, la
 réactivation, la réinitialisation et la suppression d'un compte sur une instance réelle.
 
+## Brancher une vraie caméra en FTP
+
+En mode passif classique (`PASV`), SFTPGo communique au client l'adresse à laquelle ouvrir la
+connexion de données. Dans Docker, l'adresse détectée automatiquement est celle du conteneur
+(par exemple `172.18.0.6`), injoignable depuis le réseau de la caméra : la connexion s'ouvre
+mais l'envoi d'image échoue. Les clients récents (curl, FileZilla) contournent le problème avec
+`EPSV`, pas les caméras.
+
+1. Renseigner dans `.env` l'IP du poste sur le réseau de la caméra :
+   `SFTPGO_FTP_PASSIVE_IP=192.168.1.10`.
+2. Recréer le conteneur : `docker compose --env-file .env -f deploy/docker-compose.dev.yml up -d sftpgo`.
+3. Vérifier : `curl -v --disable-epsv ftp://127.0.0.1:2121/ --user <compte>:<mot de passe> -l`
+   doit afficher `227 Entering Passive Mode (192,168,1,10,…)`.
+4. Autoriser dans le pare-feu du poste les ports 2121 et 50000-50009 depuis le sous-réseau de la
+   caméra uniquement.
+
+Caméra de référence testée : Hikvision DS-2CD2135F-IS, firmware V5.3.6 build 151103. Ce
+firmware ne propose que le FTP simple (ni FTPS ni SFTP). Dans la page FTP de la caméra :
+décocher « Anonyme », port `2121`, structure « répertoire racine » (la caméra est identifiée
+par son compte de transfert, pas par le chemin).
+
 ## Comptes de transfert
 
 - Un compte par caméra.
