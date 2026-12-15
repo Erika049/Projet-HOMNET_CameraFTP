@@ -1,0 +1,367 @@
+import { Injectable } from "@nestjs/common";
+import {
+  PORTAL_ARCHIVE_MAX_DAYS,
+  PORTAL_DOWNLOAD_MAX_BYTES,
+  PORTAL_RETENTION_STANDARD_DAYS,
+  type PortalArchiveRequest,
+  type PortalDownloadLink,
+  type PortalEvidenceProtection,
+  type PortalExportRequest,
+  type PortalImagePage,
+  type PortalImageQueryOutput,
+  type PortalOffer,
+  type PortalProfile,
+  type PortalSummary,
+} from "@camera-ftp/shared";
+import { randomUUID } from "node:crypto";
+import type { RequestMeta } from "../../common/request-meta";
+import { forbidden, notFound, unprocessable } from "../../common/errors";
+import { MinioStorageService } from "../../storage/minio-storage.service";
+import { actorOf, type AuthUser } from "../identity/auth.decorators";
+import { AuditService } from "../audit/audit.service";
+import { createImagesArchive } from "./portal.archive";
+import { PortalPresenter } from "./portal.presenter";
+import { PortalRepository, type PortalExportRecord } from "./portal.repository";
+
+const DOUALA_OFFSET_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+const MAX_BIGINT = 9_223_372_036_854_775_807n;
+
+@Injectable()
+export class PortalService {
+  constructor(
+    private readonly repository: PortalRepository,
+    private readonly presenter: PortalPresenter,
+    private readonly storage: MinioStorageService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async profile(user: AuthUser): Promise<PortalProfile> {
+    const record = await this.repository.findProfile(user.id);
+    if (!record?.clientId || !record.client) {
+      throw forbidden("PORTAL_ACCESS_DENIED", "Ce compte n'est pas rattaché à un espace client.");
+    }
+    return this.presenter.presentProfile(record);
+  }
+
+  async summary(clientId: string): Promise<PortalSummary> {
+    const retentionDays = await this.retentionDays(clientId);
+    const now = new Date();
+    const todayStart = startOfDoualaDay(now);
+    const yesterdayStart = new Date(todayStart.getTime() - DAY_MS);
+    const retentionStart = new Date(startOfDoualaDay(now).getTime() - retentionDays * DAY_MS);
+    const record = await this.repository.summary(
+      clientId,
+      retentionStart,
+      todayStart,
+      yesterdayStart,
+    );
+    return this.presenter.presentSummary(record);
+  }
+
+  async offer(clientId: string): Promise<PortalOffer> {
+    const subscription = await this.repository.findLatestSubscription(clientId);
+    if (!subscription) {
+      throw notFound("PORTAL_OFFER_NOT_FOUND", "Aucune offre n'est associée à cet espace client.");
+    }
+    return this.presenter.presentOffer(subscription);
+  }
+
+  async images(clientId: string, query: PortalImageQueryOutput): Promise<PortalImagePage> {
+    if (query.cameraId) await this.assertCamera(clientId, query.cameraId);
+    const retentionDays = await this.retentionDays(clientId);
+    const retentionStart = new Date(Date.now() - retentionDays * DAY_MS);
+    const record = await this.repository.listImages({
+      clientId,
+      cameraId: query.cameraId,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+      retentionStart,
+      page: query.page,
+      pageSize: query.pageSize,
+      order: query.order,
+    });
+    return this.presenter.presentImagePage(record, retentionDays, query.page, query.pageSize);
+  }
+
+  async downloadImages(
+    clientId: string,
+    userId: string,
+    meta: RequestMeta,
+    imageIds: string[],
+  ): Promise<PortalDownloadLink> {
+    const uniqueIds = [...new Set(imageIds)];
+    const numericIds = parseImageIds(uniqueIds);
+    const retentionDays = await this.retentionDays(clientId);
+    const images = await this.repository.findImagesForDownload(
+      clientId,
+      numericIds,
+      new Date(Date.now() - retentionDays * DAY_MS),
+    );
+    if (images.length !== uniqueIds.length) {
+      throw notFound(
+        "IMAGE_NOT_FOUND",
+        "Certaines images sont introuvables ou ne sont plus conservées.",
+      );
+    }
+
+    const totalBytes = images.reduce((total, image) => total + image.sizeBytes, 0);
+    if (totalBytes > PORTAL_DOWNLOAD_MAX_BYTES) {
+      throw unprocessable(
+        "DOWNLOAD_TOO_LARGE",
+        "La sélection est trop volumineuse. Téléchargez les images par lots plus petits.",
+      );
+    }
+
+    let link: PortalDownloadLink;
+    if (images.length === 1) {
+      const image = images[0];
+      if (!image) throw notFound("IMAGE_NOT_FOUND", "Cette image est introuvable.");
+      link = await this.storage.downloadLink(image.objectKey, this.presenter.imageFileName(image));
+    } else {
+      const archive = await createImagesArchive(images, this.storage);
+      const storageKey = `clients/${clientId}/downloads/${randomUUID()}.zip`;
+      await this.storage.putObject(storageKey, archive, "application/zip");
+      link = await this.storage.downloadLink(storageKey, this.presenter.archiveFileName(images));
+    }
+
+    await this.audit.recordSafely({
+      action: "file.link_issued",
+      actor: { userId, role: "CLIENT", label: "Client" },
+      meta,
+      clientId,
+      metadata: { kind: "image", count: images.length },
+    });
+
+    return link;
+  }
+
+  async exports(clientId: string): Promise<PortalExportRequest[]> {
+    const records = await this.repository.listExports(clientId);
+    return Promise.all(
+      records.map(async (record) =>
+        this.presenter.presentExport(record, await this.exportUrl(record)),
+      ),
+    );
+  }
+
+  async createExport(
+    clientId: string,
+    user: AuthUser,
+    meta: RequestMeta,
+    input: PortalArchiveRequest,
+  ): Promise<PortalExportRequest> {
+    const camera = await this.assertCamera(clientId, input.cameraId);
+    await this.assertImagesInPeriod(clientId, input);
+    const record = await this.repository.createExport({
+      clientId,
+      cameraId: input.cameraId,
+      requestedById: user.id,
+      periodStart: new Date(input.from),
+      periodEnd: new Date(input.to),
+      reason: input.reason,
+    });
+
+    await this.audit.recordSafely({
+      action: "export.requested",
+      actor: actorOf(user),
+      meta,
+      clientId,
+      target: { type: "export_request", id: record.id, label: camera.name },
+      reason: input.reason,
+      metadata: {
+        from: record.periodStart.toISOString(),
+        to: record.periodEnd.toISOString(),
+      },
+    });
+
+    return this.presenter.presentExport(record, null);
+  }
+
+  async downloadExport(
+    clientId: string,
+    id: string,
+    userId: string,
+    meta: RequestMeta,
+  ): Promise<PortalDownloadLink> {
+    const record = await this.repository.findExport(clientId, id);
+    if (!record) throw notFound("EXPORT_NOT_FOUND", "Cette demande d'export est introuvable.");
+    if (!isDownloadable(record)) {
+      throw notFound("EXPORT_NOT_READY", "Cette archive n'est pas encore disponible.");
+    }
+    const link = await this.storage.downloadLink(
+      record.objectKey!,
+      this.presenter.exportFileName(record),
+    );
+    await this.audit.recordSafely({
+      action: "file.link_issued",
+      actor: { userId, role: "CLIENT", label: "Client" },
+      meta,
+      clientId,
+      target: { type: "export_request", id: record.id },
+      metadata: { kind: "export" },
+    });
+    return link;
+  }
+
+  async protections(clientId: string): Promise<PortalEvidenceProtection[]> {
+    const records = await this.repository.listProtections(clientId);
+    return records.map((record) => this.presenter.presentProtection(record));
+  }
+
+  async createProtection(
+    clientId: string,
+    user: AuthUser,
+    meta: RequestMeta,
+    input: PortalArchiveRequest,
+  ): Promise<PortalEvidenceProtection> {
+    const camera = await this.assertCamera(clientId, input.cameraId);
+    await this.assertImagesInPeriod(clientId, input);
+    const record = await this.repository.createProtection({
+      clientId,
+      cameraId: input.cameraId,
+      requestedById: user.id,
+      periodStart: new Date(input.from),
+      periodEnd: new Date(input.to),
+      reason: input.reason,
+    });
+
+    await this.audit.recordSafely({
+      action: "evidence.protection_requested",
+      actor: actorOf(user),
+      meta,
+      clientId,
+      target: { type: "evidence_protection", id: record.id, label: camera.name },
+      reason: input.reason,
+      metadata: {
+        from: record.periodStart.toISOString(),
+        to: record.periodEnd.toISOString(),
+      },
+    });
+
+    return this.presenter.presentProtection(record);
+  }
+
+  async renewProtection(
+    clientId: string,
+    id: string,
+    user: AuthUser,
+    meta: RequestMeta,
+  ): Promise<PortalEvidenceProtection> {
+    const current = await this.repository.findProtection(clientId, id);
+    if (!current) {
+      throw notFound("PROTECTION_NOT_FOUND", "Cette protection est introuvable.");
+    }
+    if (current.status !== "ACTIVE" || current.renewalRequested) {
+      throw unprocessable(
+        "PROTECTION_NOT_RENEWABLE",
+        "Cette protection ne peut pas être renouvelée dans son état actuel.",
+      );
+    }
+
+    const updated = await this.repository.requestProtectionRenewal(clientId, id);
+    if (!updated) {
+      throw unprocessable(
+        "PROTECTION_NOT_RENEWABLE",
+        "Cette protection ne peut pas être renouvelée dans son état actuel.",
+      );
+    }
+
+    await this.audit.recordSafely({
+      action: "evidence.renewal_requested",
+      actor: actorOf(user),
+      meta,
+      clientId,
+      target: { type: "evidence_protection", id: updated.id, label: updated.camera.name },
+    });
+
+    return this.presenter.presentProtection(updated);
+  }
+
+  private async retentionDays(clientId: string): Promise<number> {
+    const subscription = await this.repository.findLatestSubscription(clientId);
+    if (!subscription) return PORTAL_RETENTION_STANDARD_DAYS;
+    return Math.max(0, subscription.plan.retentionDays + subscription.plan.extendedRetentionDays);
+  }
+
+  private async assertCamera(clientId: string, cameraId: string): Promise<{ name: string }> {
+    const camera = await this.repository.findCamera(clientId, cameraId);
+    if (!camera) {
+      throw notFound("CAMERA_NOT_FOUND", "Cette caméra est introuvable.");
+    }
+    return camera;
+  }
+
+  private async assertImagesInPeriod(clientId: string, input: PortalArchiveRequest): Promise<void> {
+    const from = new Date(input.from);
+    const to = new Date(input.to);
+    const now = new Date();
+    const earliest = startOfDoualaDay(new Date(now.getTime() - PORTAL_ARCHIVE_MAX_DAYS * DAY_MS));
+    const latest = endOfDoualaDay(now);
+    if (from < earliest || to > latest) {
+      throw unprocessable(
+        "PERIOD_OUT_OF_RANGE",
+        "La période demandée doit rester dans les 90 derniers jours.",
+      );
+    }
+
+    const retentionDays = await this.retentionDays(clientId);
+    const count = await this.repository.countImagesInPeriod(
+      clientId,
+      input.cameraId,
+      from,
+      to,
+      new Date(now.getTime() - retentionDays * DAY_MS),
+    );
+    if (count === 0) {
+      throw unprocessable(
+        "NO_IMAGES_IN_PERIOD",
+        "Aucune image n'est disponible sur cette période pour cette caméra.",
+      );
+    }
+  }
+
+  private async exportUrl(record: PortalExportRecord): Promise<string | null> {
+    if (!isDownloadable(record)) return null;
+    try {
+      const link = await this.storage.downloadLink(
+        record.objectKey!,
+        this.presenter.exportFileName(record),
+      );
+      return link.url;
+    } catch {
+      return null;
+    }
+  }
+}
+
+function isDownloadable(record: PortalExportRecord): boolean {
+  if (record.status !== "READY" || !record.objectKey) return false;
+  return !record.downloadUntil || record.downloadUntil.getTime() > Date.now();
+}
+
+function parseImageIds(ids: string[]): bigint[] {
+  try {
+    return ids.map((id) => {
+      const value = BigInt(id);
+      if (value <= 0n || value > MAX_BIGINT) throw new RangeError("Image id out of range");
+      return value;
+    });
+  } catch {
+    throw notFound(
+      "IMAGE_NOT_FOUND",
+      "Certaines images sont introuvables ou ne sont plus conservées.",
+    );
+  }
+}
+
+function startOfDoualaDay(value: Date): Date {
+  const local = new Date(value.getTime() + DOUALA_OFFSET_MS);
+  return new Date(
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - DOUALA_OFFSET_MS,
+  );
+}
+
+function endOfDoualaDay(value: Date): Date {
+  return new Date(startOfDoualaDay(value).getTime() + DAY_MS - 1);
+}

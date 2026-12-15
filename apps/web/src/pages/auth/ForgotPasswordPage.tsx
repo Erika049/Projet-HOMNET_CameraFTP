@@ -3,7 +3,6 @@ import {
   Anchor,
   Box,
   Button,
-  Checkbox,
   Group,
   Radio,
   Stack,
@@ -26,10 +25,12 @@ import {
 } from "../../features/auth/constants";
 import { isPasswordValid } from "../../features/auth/password";
 import { formatClock } from "../../features/auth/time";
+import { ApiError, errorMessage } from "../../lib/api-client";
 import { isMockModeEnabled } from "../../lib/api/client";
+import { authApi } from "../../lib/api/identity";
 
 type Step = "identify" | "code" | "password" | "done";
-type RecoveryChannel = "whatsapp" | "sms" | "email";
+type RecoveryChannel = "whatsapp" | "sms";
 
 const STEP_ORDER: Step[] = ["identify", "code", "password", "done"];
 const STEP_LABELS: Record<Step, string> = {
@@ -41,7 +42,6 @@ const STEP_LABELS: Record<Step, string> = {
 const CHANNEL_LABELS: Record<RecoveryChannel, string> = {
   whatsapp: "WhatsApp",
   sms: "SMS",
-  email: "e-mail",
 };
 
 function StepProgress({ active }: { active: number }) {
@@ -73,15 +73,18 @@ export function ForgotPasswordPage() {
   const [identifier, setIdentifier] = useState("");
   const [channel, setChannel] = useState<RecoveryChannel>("whatsapp");
   const [code, setCode] = useState("");
+  const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState<string | null>(null);
+  const [destination, setDestination] = useState<string | null>(null);
   const [attemptsLeft, setAttemptsLeft] = useState(OTP_MAX_ATTEMPTS);
   const [expiresAt, setExpiresAt] = useState(() => Date.now() + OTP_TTL_SECONDS * 1000);
   const [resendAt, setResendAt] = useState(() => Date.now() + OTP_RESEND_DELAY_SECONDS * 1000);
   const [now, setNow] = useState(() => Date.now());
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [logoutOthers, setLogoutOthers] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
@@ -93,6 +96,22 @@ export function ForgotPasswordPage() {
   const activeStep = STEP_ORDER.indexOf(step);
   const channelLabel = CHANNEL_LABELS[channel];
 
+  const applyChallenge = (challenge: {
+    challengeId: string;
+    expiresAt: string;
+    resendAvailableAt: string;
+    attemptsRemaining: number;
+    maskedPhone?: string;
+  }) => {
+    setChallengeId(challenge.challengeId);
+    setExpiresAt(Date.parse(challenge.expiresAt));
+    setResendAt(Date.parse(challenge.resendAvailableAt));
+    setAttemptsLeft(challenge.attemptsRemaining);
+    if (challenge.maskedPhone) setDestination(challenge.maskedPhone);
+    setCode("");
+    setError(null);
+  };
+
   const resetOtp = () => {
     setExpiresAt(Date.now() + OTP_TTL_SECONDS * 1000);
     setResendAt(Date.now() + OTP_RESEND_DELAY_SECONDS * 1000);
@@ -101,18 +120,37 @@ export function ForgotPasswordPage() {
     setError(null);
   };
 
-  const handleIdentify = (event: FormEvent<HTMLFormElement>) => {
+  const handleIdentify = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!identifier.trim()) {
       setError("Saisissez votre identifiant ou votre adresse e-mail.");
       return;
     }
-    resetOtp();
+
+    setError(null);
     setInfo(null);
-    setStep("code");
+    setSubmitting(true);
+    try {
+      if (isMockModeEnabled()) {
+        resetOtp();
+        setChallengeId("00000000-0000-4000-8000-000000000000");
+        setDestination("+237 6 •• •• •• 42");
+      } else {
+        const challenge = await authApi.forgot(
+          identifier.trim(),
+          channel.toUpperCase() as "WHATSAPP" | "SMS",
+        );
+        applyChallenge(challenge);
+      }
+      setStep("code");
+    } catch (submitError) {
+      setError(errorMessage(submitError));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleCode = (event: FormEvent<HTMLFormElement>) => {
+  const handleCode = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (remaining <= 0) {
       setError("Le code a expiré. Demandez un nouveau code.");
@@ -126,34 +164,74 @@ export function ForgotPasswordPage() {
       setError("Saisissez les 6 chiffres du code de vérification.");
       return;
     }
-    if (code !== MOCK_OTP_CODE) {
-      const left = Math.max(0, attemptsLeft - 1);
-      setAttemptsLeft(left);
-      setError(
-        left > 0
-          ? `Code incorrect. Il vous reste ${left} tentative${left > 1 ? "s" : ""}.`
-          : "Trop de tentatives incorrectes. Demandez un nouveau code.",
-      );
-      return;
-    }
+
     setError(null);
-    setInfo(null);
-    setStep("password");
+    setSubmitting(true);
+    try {
+      if (isMockModeEnabled()) {
+        if (code !== MOCK_OTP_CODE) {
+          const left = Math.max(0, attemptsLeft - 1);
+          setAttemptsLeft(left);
+          setError(
+            left > 0
+              ? `Code incorrect. Il vous reste ${left} tentative${left > 1 ? "s" : ""}.`
+              : "Trop de tentatives incorrectes. Demandez un nouveau code.",
+          );
+          return;
+        }
+        setResetToken("mock-reset-token");
+      } else {
+        if (!challengeId) throw new Error("Challenge manquant");
+        const result = await authApi.forgotVerify(challengeId, code);
+        setResetToken(result.token);
+      }
+      setInfo(null);
+      setStep("password");
+    } catch (submitError) {
+      if (submitError instanceof ApiError) {
+        const details = submitError.details as { attemptsRemaining?: number } | null;
+        if (typeof details?.attemptsRemaining === "number") {
+          setAttemptsLeft(details.attemptsRemaining);
+        }
+      }
+      setError(errorMessage(submitError));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (resendRemaining > 0) return;
-    resetOtp();
-    setInfo(`Un nouveau code a été envoyé par ${channelLabel}.`);
+    setError(null);
+    setSubmitting(true);
+    try {
+      if (isMockModeEnabled()) {
+        resetOtp();
+      } else {
+        if (!challengeId) throw new Error("Challenge manquant");
+        const challenge = await authApi.forgotResend(
+          challengeId,
+          channel.toUpperCase() as "WHATSAPP" | "SMS",
+        );
+        applyChallenge(challenge);
+      }
+      setInfo(`Un nouveau code a été envoyé par ${channelLabel}.`);
+    } catch (resendError) {
+      setError(errorMessage(resendError));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleChangeChannel = () => {
     setStep("identify");
+    setChallengeId(null);
+    setResetToken(null);
     setError(null);
     setInfo(null);
   };
 
-  const handlePassword = (event: FormEvent<HTMLFormElement>) => {
+  const handlePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!isPasswordValid(password)) {
       setError("Le mot de passe ne respecte pas toutes les règles de sécurité.");
@@ -163,8 +241,20 @@ export function ForgotPasswordPage() {
       setError("Les deux mots de passe ne correspondent pas.");
       return;
     }
+
     setError(null);
-    setStep("done");
+    setSubmitting(true);
+    try {
+      if (!isMockModeEnabled()) {
+        if (!resetToken) throw new Error("Jeton de réinitialisation manquant");
+        await authApi.reset(resetToken, password);
+      }
+      setStep("done");
+    } catch (submitError) {
+      setError(errorMessage(submitError));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -204,7 +294,7 @@ export function ForgotPasswordPage() {
               <Stack gap="md">
                 <TextInput
                   label="Identifiant ou e-mail"
-                  placeholder="awa.kamga"
+                  placeholder="client-demo"
                   autoComplete="username"
                   value={identifier}
                   onChange={(event) => setIdentifier(event.currentTarget.value)}
@@ -213,7 +303,7 @@ export function ForgotPasswordPage() {
                 <Radio.Group
                   value={channel}
                   onChange={(value) => {
-                    if (value === "whatsapp" || value === "sms" || value === "email") {
+                    if (value === "whatsapp" || value === "sms") {
                       setChannel(value);
                     }
                   }}
@@ -230,17 +320,12 @@ export function ForgotPasswordPage() {
                       label="SMS"
                       description="Au même numéro, si WhatsApp n'est pas disponible"
                     />
-                    <Radio
-                      value="email"
-                      label="E-mail"
-                      description="À l'adresse associée à votre compte"
-                    />
                   </Stack>
                 </Radio.Group>
                 <Alert color="gray" variant="light" icon={<IconHelp size={18} />}>
                   Par sécurité, le même message s'affiche que l'identifiant existe ou non.
                 </Alert>
-                <Button type="submit" size="md" fullWidth>
+                <Button type="submit" size="md" fullWidth loading={submitting}>
                   Envoyer le code
                 </Button>
               </Stack>
@@ -256,7 +341,8 @@ export function ForgotPasswordPage() {
               </Title>
               <Text c="dimmed" mt={4}>
                 Si un compte correspond à {identifier}, un code à 6 chiffres a été envoyé par{" "}
-                {channelLabel}.
+                {channelLabel}
+                {destination ? ` au ${destination}` : ""}.
               </Text>
             </div>
             {isMockModeEnabled() ? (
@@ -285,18 +371,22 @@ export function ForgotPasswordPage() {
                     Tentatives restantes : {attemptsLeft}
                   </Text>
                 </Group>
-                <Button type="submit" size="md" fullWidth>
+                <Button type="submit" size="md" fullWidth loading={submitting}>
                   Vérifier le code
                 </Button>
               </Stack>
             </form>
             <Stack gap="xs">
-              <Button variant="subtle" onClick={handleResend} disabled={resendRemaining > 0}>
+              <Button
+                variant="subtle"
+                onClick={() => void handleResend()}
+                disabled={resendRemaining > 0 || submitting}
+              >
                 {resendRemaining > 0
                   ? `Renvoyer le code (dans ${resendRemaining} s)`
                   : "Renvoyer le code"}
               </Button>
-              <Button variant="default" onClick={handleChangeChannel}>
+              <Button variant="default" onClick={handleChangeChannel} disabled={submitting}>
                 Choisir un autre moyen de réception
               </Button>
             </Stack>
@@ -321,12 +411,7 @@ export function ForgotPasswordPage() {
                   onPasswordChange={setPassword}
                   onConfirmationChange={setConfirmation}
                 />
-                <Checkbox
-                  label="Me déconnecter de tous les autres appareils"
-                  checked={logoutOthers}
-                  onChange={(event) => setLogoutOthers(event.currentTarget.checked)}
-                />
-                <Button type="submit" size="md" fullWidth>
+                <Button type="submit" size="md" fullWidth loading={submitting}>
                   Enregistrer le mot de passe
                 </Button>
               </Stack>

@@ -133,7 +133,7 @@ const downloadLinkSchema = {
 };
 
 @ApiTags("Vidéos")
-@ApiCookieAuth("session")
+@ApiCookieAuth("cftp_at")
 @ApiUnauthorizedResponse({ description: "Session absente ou invalide." })
 @Controller("portal/videos")
 @UseGuards(ClientAuthGuard)

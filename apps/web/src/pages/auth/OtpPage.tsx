@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { IconHelp } from "../../components/icons";
-import { useAuth } from "../../features/auth/AuthContext";
+import { authErrorMessage, useAuth } from "../../features/auth/AuthContext";
 import { AuthLayout } from "../../features/auth/components/AuthLayout";
 import {
   MOCK_OTP_CODE,
@@ -12,6 +12,7 @@ import {
   OTP_TTL_SECONDS,
 } from "../../features/auth/constants";
 import { formatClock } from "../../features/auth/time";
+import { ApiError } from "../../lib/api-client";
 import { isMockModeEnabled } from "../../lib/api/client";
 
 export function OtpPage() {
@@ -19,12 +20,23 @@ export function OtpPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [code, setCode] = useState("");
-  const [attemptsLeft, setAttemptsLeft] = useState(OTP_MAX_ATTEMPTS);
-  const [expiresAt, setExpiresAt] = useState(() => Date.now() + OTP_TTL_SECONDS * 1000);
-  const [resendAt, setResendAt] = useState(() => Date.now() + OTP_RESEND_DELAY_SECONDS * 1000);
+  const [attemptsLeft, setAttemptsLeft] = useState(
+    pendingLogin?.attemptsRemaining ?? OTP_MAX_ATTEMPTS,
+  );
+  const [expiresAt, setExpiresAt] = useState(() =>
+    pendingLogin?.expiresAt
+      ? Date.parse(pendingLogin.expiresAt)
+      : Date.now() + OTP_TTL_SECONDS * 1000,
+  );
+  const [resendAt, setResendAt] = useState(() =>
+    pendingLogin?.resendAvailableAt
+      ? Date.parse(pendingLogin.resendAvailableAt)
+      : Date.now() + OTP_RESEND_DELAY_SECONDS * 1000,
+  );
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
@@ -47,7 +59,7 @@ export function OtpPage() {
     setError(null);
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (remaining <= 0) {
       setError("Le code a expiré. Demandez un nouveau code.");
@@ -61,7 +73,7 @@ export function OtpPage() {
       setError("Saisissez les 6 chiffres du code de vérification.");
       return;
     }
-    if (code !== MOCK_OTP_CODE) {
+    if (isMockModeEnabled() && code !== MOCK_OTP_CODE) {
       const left = Math.max(0, attemptsLeft - 1);
       setAttemptsLeft(left);
       setError(
@@ -71,22 +83,48 @@ export function OtpPage() {
       );
       return;
     }
-    signIn();
-    const from = (location.state as { from?: string } | null)?.from ?? "/";
-    navigate(from, { replace: true });
+
+    setError(null);
+    setSubmitting(true);
+    try {
+      await signIn(code);
+      const from = (location.state as { from?: string } | null)?.from ?? "/";
+      navigate(from, { replace: true });
+    } catch (submitError) {
+      if (submitError instanceof ApiError) {
+        const details = submitError.details as { attemptsRemaining?: number } | null;
+        if (typeof details?.attemptsRemaining === "number") {
+          setAttemptsLeft(details.attemptsRemaining);
+        }
+      }
+      setError(authErrorMessage(submitError));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (resendRemaining > 0) return;
-    resetCodeLifetime();
-    setInfo(`Un nouveau code a été envoyé par ${channelLabel}.`);
+    setError(null);
+    try {
+      await switchChannel(pendingLogin.channel);
+      resetCodeLifetime();
+      setInfo(`Un nouveau code a été envoyé par ${channelLabel}.`);
+    } catch (resendError) {
+      setError(authErrorMessage(resendError));
+    }
   };
 
-  const handleSmsFallback = () => {
+  const handleSmsFallback = async () => {
     if (pendingLogin.channel === "sms") return;
-    switchChannel("sms");
-    resetCodeLifetime();
-    setInfo("Un code a été envoyé par SMS.");
+    setError(null);
+    try {
+      await switchChannel("sms");
+      resetCodeLifetime();
+      setInfo("Un code a été envoyé par SMS.");
+    } catch (fallbackError) {
+      setError(authErrorMessage(fallbackError));
+    }
   };
 
   return (
@@ -147,7 +185,7 @@ export function OtpPage() {
                 Tentatives restantes : {attemptsLeft}
               </Text>
             </Group>
-            <Button type="submit" size="md" fullWidth>
+            <Button type="submit" size="md" fullWidth loading={submitting}>
               Valider
             </Button>
           </Stack>

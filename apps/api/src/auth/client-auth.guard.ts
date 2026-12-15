@@ -8,7 +8,7 @@ import {
 
 export type ClientPrincipal = {
   clientId: string;
-  role: "client";
+  role: "CLIENT" | "client";
 };
 
 export type ClientRequest = {
@@ -20,10 +20,12 @@ export class ClientAuthGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<ClientRequest>();
 
+    const user = request.user;
     if (
-      request.user?.role !== "client" ||
-      typeof request.user.clientId !== "string" ||
-      request.user.clientId.length === 0
+      !user ||
+      (user.role !== "CLIENT" && user.role !== "client") ||
+      typeof user.clientId !== "string" ||
+      user.clientId.length === 0
     ) {
       throw new UnauthorizedException({
         code: "AUTH_REQUIRED",

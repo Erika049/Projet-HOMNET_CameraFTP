@@ -65,6 +65,12 @@ export const AUDIT_ACTIONS = {
   "file.download": { label: "Téléchargement", category: "DATA" },
   "file.access_denied": { label: "Accès refusé à un fichier", category: "SECURITY" },
   "file.links_revoked": { label: "Liens de téléchargement révoqués", category: "SECURITY" },
+  "export.requested": { label: "Demande d'export d'images", category: "DATA" },
+  "evidence.protection_requested": { label: "Demande de protection de preuves", category: "DATA" },
+  "evidence.renewal_requested": {
+    label: "Demande de renouvellement de protection",
+    category: "DATA",
+  },
   "audit.exported": { label: "Export du journal d'audit", category: "SECURITY" },
 } as const satisfies Record<string, { label: string; category: AuditCategory }>;
 

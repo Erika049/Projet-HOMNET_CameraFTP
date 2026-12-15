@@ -13,23 +13,24 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { IconHelp } from "../../components/icons";
-import { useAuth } from "../../features/auth/AuthContext";
+import { authErrorMessage, useAuth } from "../../features/auth/AuthContext";
 import { AuthLayout } from "../../features/auth/components/AuthLayout";
 
 export function LoginPage() {
   const { session, startLogin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [login, setLogin] = useState("awa.kamga");
+  const [login, setLogin] = useState("client-demo");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   if (session) {
     return <Navigate to="/" replace />;
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!login.trim()) {
       setError("Saisissez votre identifiant.");
@@ -39,10 +40,18 @@ export function LoginPage() {
       setError("Saisissez votre mot de passe.");
       return;
     }
+
     setError(null);
-    startLogin(login.trim());
-    const from = (location.state as { from?: string } | null)?.from;
-    navigate("/otp", { state: { from: from ?? "/" } });
+    setSubmitting(true);
+    try {
+      await startLogin(login.trim(), password, remember);
+      const from = (location.state as { from?: string } | null)?.from;
+      navigate("/otp", { state: { from: from ?? "/" } });
+    } catch (submitError) {
+      setError(authErrorMessage(submitError));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -96,7 +105,7 @@ export function LoginPage() {
               checked={remember}
               onChange={(event) => setRemember(event.currentTarget.checked)}
             />
-            <Button type="submit" size="md" fullWidth>
+            <Button type="submit" size="md" fullWidth loading={submitting}>
               Continuer
             </Button>
           </Stack>

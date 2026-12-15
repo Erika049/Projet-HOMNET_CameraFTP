@@ -16,6 +16,10 @@ describe("ClientAuthGuard", () => {
     expect(guard.canActivate(context({ clientId: "client-1", role: "client" }))).toBe(true);
   });
 
+  it("accepte le role global en majuscules", () => {
+    expect(guard.canActivate(context({ clientId: "client-1", role: "CLIENT" }))).toBe(true);
+  });
+
   it("refuse une requête sans identité client", () => {
     try {
       guard.canActivate(context({ clientId: "client-1", role: "admin" }));

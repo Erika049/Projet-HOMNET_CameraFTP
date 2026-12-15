@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { DownloadLink } from "@camera-ftp/shared";
 import { Client } from "minio";
+import type { Readable } from "node:stream";
 
 const DEFAULT_URL_EXPIRY_SECONDS = 3_600;
 
@@ -31,5 +32,15 @@ export class MinioStorageService {
       fileName,
       expiresAt: new Date(Date.now() + this.expirySeconds * 1_000).toISOString(),
     };
+  }
+
+  getObject(storageKey: string): Promise<Readable> {
+    return this.client.getObject(this.bucket, storageKey);
+  }
+
+  async putObject(storageKey: string, content: Buffer, contentType: string): Promise<void> {
+    await this.client.putObject(this.bucket, storageKey, content, content.length, {
+      "Content-Type": contentType,
+    });
   }
 }

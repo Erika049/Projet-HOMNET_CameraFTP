@@ -53,3 +53,8 @@ desktop.ini
 # Divers
 *.local
 *.swp
+
+# Playwright
+/apps/web/test-results/
+/apps/web/playwright-report/
+/apps/web/e2e/.auth/

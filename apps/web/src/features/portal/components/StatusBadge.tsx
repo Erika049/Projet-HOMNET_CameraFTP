@@ -12,7 +12,6 @@ const CAMERA_STATUS: Record<CameraStatus, { label: string; color: string }> = {
   pending: { label: "En attente", color: "gray" },
   offline: { label: "Hors ligne", color: "red" },
   suspended: { label: "Suspendue", color: "orange" },
-  unassigned: { label: "Désassociée", color: "gray" },
 };
 
 const OFFER_STATUS: Record<OfferStatus, { label: string; color: string }> = {
@@ -37,12 +36,15 @@ const EXPORT_STATUS: Record<ExportStatus, { label: string; color: string }> = {
   preparing: { label: "Préparation en cours", color: "blue" },
   ready: { label: "Prêt", color: "green" },
   rejected: { label: "Refusé", color: "red" },
+  expired: { label: "Expiré", color: "gray" },
+  failed: { label: "Échec", color: "red" },
 };
 
 const PROTECTION_STATUS: Record<EvidenceProtectionStatus, { label: string; color: string }> = {
   pending_validation: { label: "En attente de validation", color: "orange" },
   active: { label: "Active", color: "green" },
   renewal_pending: { label: "Renouvellement en attente", color: "blue" },
+  rejected: { label: "Refusée", color: "red" },
   expired: { label: "Expirée", color: "gray" },
   ended: { label: "Terminée", color: "gray" },
 };

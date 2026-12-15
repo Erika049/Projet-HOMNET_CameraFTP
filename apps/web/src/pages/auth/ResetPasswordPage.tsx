@@ -1,5 +1,15 @@
-import { Alert, Anchor, Button, Checkbox, Stack, Text, ThemeIcon, Title } from "@mantine/core";
-import { useState } from "react";
+import {
+  Alert,
+  Anchor,
+  Button,
+  Center,
+  Loader,
+  Stack,
+  Text,
+  ThemeIcon,
+  Title,
+} from "@mantine/core";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { IconCheck } from "../../components/icons";
@@ -7,17 +17,80 @@ import { AuthLayout } from "../../features/auth/components/AuthLayout";
 import { NewPasswordFields } from "../../features/auth/components/NewPasswordFields";
 import { RESET_LINK_TTL_MINUTES } from "../../features/auth/constants";
 import { isPasswordValid } from "../../features/auth/password";
+import { errorMessage } from "../../lib/api-client";
+import { isMockModeEnabled } from "../../lib/api/client";
+import { authApi } from "../../lib/api/identity";
+
+type PageState = "checking" | "valid" | "invalid" | "done";
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
+  const [state, setState] = useState<PageState>(
+    token && isMockModeEnabled() ? "valid" : "checking",
+  );
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [logoutOthers, setLogoutOthers] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  if (!token) {
+  useEffect(() => {
+    if (!token || isMockModeEnabled()) return;
+
+    let active = true;
+    void authApi
+      .inspectReset(token)
+      .then((result) => {
+        if (active) setState(result.valid ? "valid" : "invalid");
+      })
+      .catch(() => {
+        if (active) setState("invalid");
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!isPasswordValid(password)) {
+      setError("Le mot de passe ne respecte pas toutes les règles de sécurité.");
+      return;
+    }
+    if (password !== confirmation) {
+      setError("Les deux mots de passe ne correspondent pas.");
+      return;
+    }
+
+    setError(null);
+    setSubmitting(true);
+    try {
+      if (!isMockModeEnabled()) {
+        if (!token) throw new Error("Jeton manquant");
+        await authApi.reset(token, password);
+      }
+      setState("done");
+    } catch (submitError) {
+      setError(errorMessage(submitError));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (state === "checking") {
+    return (
+      <AuthLayout>
+        <Center py="xl">
+          <Stack align="center" gap="sm">
+            <Loader />
+            <Text c="dimmed">Vérification du lien…</Text>
+          </Stack>
+        </Center>
+      </AuthLayout>
+    );
+  }
+
+  if (state === "invalid") {
     return (
       <AuthLayout>
         <Stack gap="lg">
@@ -38,21 +111,7 @@ export function ResetPasswordPage() {
     );
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!isPasswordValid(password)) {
-      setError("Le mot de passe ne respecte pas toutes les règles de sécurité.");
-      return;
-    }
-    if (password !== confirmation) {
-      setError("Les deux mots de passe ne correspondent pas.");
-      return;
-    }
-    setError(null);
-    setDone(true);
-  };
-
-  if (done) {
+  if (state === "done") {
     return (
       <AuthLayout>
         <Stack gap="lg" align="center">
@@ -106,12 +165,7 @@ export function ResetPasswordPage() {
               onPasswordChange={setPassword}
               onConfirmationChange={setConfirmation}
             />
-            <Checkbox
-              label="Me déconnecter de tous les autres appareils"
-              checked={logoutOthers}
-              onChange={(event) => setLogoutOthers(event.currentTarget.checked)}
-            />
-            <Button type="submit" size="md" fullWidth>
+            <Button type="submit" size="md" fullWidth loading={submitting}>
               Enregistrer le mot de passe
             </Button>
           </Stack>

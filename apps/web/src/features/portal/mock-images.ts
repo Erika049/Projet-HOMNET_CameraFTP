@@ -87,8 +87,8 @@ export const mockImages: PortalImage[] = mockCameras
   );
 
 export function queryMockImages(query: ImageQuery = {}): ImagePage {
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(96, Math.max(1, query.pageSize ?? 24));
+  const page = Math.max(1, Number(query.page ?? 1));
+  const pageSize = Math.min(96, Math.max(1, Number(query.pageSize ?? 24)));
   const from = query.from ? new Date(query.from).getTime() : null;
   const to = query.to ? new Date(query.to).getTime() : null;
 

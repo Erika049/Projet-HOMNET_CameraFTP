@@ -2,7 +2,7 @@ import { Alert, Button, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { useAuth } from "../../features/auth/AuthContext";
+import { authErrorMessage, useAuth } from "../../features/auth/AuthContext";
 import { AuthLayout } from "../../features/auth/components/AuthLayout";
 import { NewPasswordFields } from "../../features/auth/components/NewPasswordFields";
 import { isPasswordValid } from "../../features/auth/password";
@@ -13,6 +13,7 @@ export function ForcedPasswordChangePage() {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!session) {
     return <Navigate to="/login" replace />;
@@ -22,7 +23,7 @@ export function ForcedPasswordChangePage() {
     return <Navigate to="/" replace />;
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!isPasswordValid(password)) {
       setError("Le mot de passe ne respecte pas toutes les règles de sécurité.");
@@ -32,9 +33,17 @@ export function ForcedPasswordChangePage() {
       setError("Les deux mots de passe ne correspondent pas.");
       return;
     }
+
     setError(null);
-    completePasswordChange();
-    navigate("/", { replace: true });
+    setSubmitting(true);
+    try {
+      await completePasswordChange(password);
+      navigate("/", { replace: true });
+    } catch (submitError) {
+      setError(authErrorMessage(submitError));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -68,7 +77,7 @@ export function ForcedPasswordChangePage() {
               onPasswordChange={setPassword}
               onConfirmationChange={setConfirmation}
             />
-            <Button type="submit" size="md" fullWidth>
+            <Button type="submit" size="md" fullWidth loading={submitting}>
               Enregistrer et continuer
             </Button>
           </Stack>

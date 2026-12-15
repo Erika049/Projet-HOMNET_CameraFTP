@@ -13,6 +13,7 @@ import { CamerasModule } from "./modules/cameras/cameras.module";
 import { ClientsModule } from "./modules/clients/clients.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { PortalModule } from "./modules/portal/portal.module";
 import { RetentionModule } from "./modules/retention/retention.module";
 import { SubscriptionsModule } from "./modules/subscriptions/subscriptions.module";
 import { VideoModule } from "./modules/video/video.module";
@@ -30,6 +31,7 @@ import { VideoModule } from "./modules/video/video.module";
     CamerasModule,
     VideoModule,
     AdminModule,
+    PortalModule,
     RetentionModule,
     SubscriptionsModule,
   ],

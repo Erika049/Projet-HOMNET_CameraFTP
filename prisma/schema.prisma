@@ -775,6 +775,7 @@ model EvidenceProtection {
   isPaid            Boolean        @default(false) @map("is_paid") // marquage, sans paiement en ligne (Q-05)
   protectedUntil    DateTime?      @map("protected_until") @db.Timestamptz(6)
   renewalCount      Int            @default(0) @map("renewal_count")
+  renewalRequested  Boolean        @default(false) @map("renewal_requested")
   validatedAt       DateTime?      @map("validated_at") @db.Timestamptz(6)
   liftedAt          DateTime?      @map("lifted_at") @db.Timestamptz(6)
   liftReason        String?        @map("lift_reason") @db.VarChar(255)

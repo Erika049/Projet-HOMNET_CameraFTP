@@ -47,7 +47,7 @@ export function ClientShell({ children }: { children: ReactNode }) {
   const isActive = (to: string) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
 
   const handleSignOut = () => {
-    signOut();
+    void signOut();
     navigate("/login", { replace: true });
   };
 

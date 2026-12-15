@@ -30,7 +30,7 @@ export class ApiError extends Error {
 }
 
 export function isMockModeEnabled(): boolean {
-  return import.meta.env.VITE_USE_MOCKS !== "false";
+  return import.meta.env.VITE_USE_MOCKS === "true";
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
