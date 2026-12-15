@@ -40,10 +40,36 @@ mais l'envoi d'image échoue. Les clients récents (curl, FileZilla) contournent
 4. Autoriser dans le pare-feu du poste les ports 2121 et 50000-50009 depuis le sous-réseau de la
    caméra uniquement.
 
-Caméra de référence testée : Hikvision DS-2CD2135F-IS, firmware V5.3.6 build 151103. Ce
-firmware ne propose que le FTP simple (ni FTPS ni SFTP). Dans la page FTP de la caméra :
-décocher « Anonyme », port `2121`, structure « répertoire racine » (la caméra est identifiée
-par son compte de transfert, pas par le chemin).
+### Caméra de référence (validée le 15/12/2026)
+
+Hikvision DS-2CD2135F-IS, firmware V5.3.6 build 151103. Ce firmware ne propose que le FTP simple
+(ni FTPS ni SFTP), et ses champs FTP sont courts : c'est pourquoi les identifiants de transfert
+font 12 caractères (utilisateur) et 16 caractères (mot de passe), sans symbole.
+
+1. Créer la caméra dans l'administration (protocole **FTP**, intervalle de capture identique à
+   celui de la caméra) et noter les identifiants affichés une seule fois.
+2. Caméra, **Configuration → Réseau → Paramètres avancés → FTP** : adresse du poste
+   (`SFTPGO_FTP_PASSIVE_IP`), port `2121`, utilisateur et mot de passe du compte de transfert,
+   « Anonyme » décoché, structure « répertoire racine » (la caméra est identifiée par son compte,
+   pas par le chemin), « Téléverser l'image » coché. Le bouton **Test** dépose un fichier `test`
+   de quelques octets à la racine du compte.
+3. **Configuration → Stockage → Capture** : capture programmée activée, JPEG 1280×720,
+   intervalle identique à l'administration (ex. 60 000 ms pour 60 s).
+4. **Configuration → Système → Paramètres de l'heure** : fuseau GMT+01:00 et
+   « Synchroniser avec l'heure de l'ordinateur » (pas d'accès NTP sur un réseau isolé). Sans
+   réglage, l'horloge repart au 01/01/1970 et les images sont mal datées.
+
+Contrôle : chaque capture arrive dans `/srv/sftpgo/data/cameras/<id caméra>/` sous la forme
+`<ip>_01_<AAAAMMJJhhmmssmmm>_TIMING.jpg` (heure de la caméra), et le journal SFTPGo trace un
+`Upload` par image avec le nom du compte :
+
+```sh
+docker logs --since 10m camera-ftp-sftpgo 2>&1 | grep '"sender":"Upload"'
+MSYS_NO_PATHCONV=1 docker exec camera-ftp-sftpgo ls -lt /srv/sftpgo/data/cameras/<id caméra>
+```
+
+Le compte de transfert n'a que les droits d'envoi et de liste : un client FTP connecté avec ses
+identifiants ne peut pas télécharger les images.
 
 ## Comptes de transfert
 
