@@ -20,7 +20,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   CAMERA_MANAGED_STATUSES,
   CAMERA_MANUFACTURERS,
@@ -93,9 +93,10 @@ const EMPTY_FORM = {
 export function CamerasPage() {
   const { data: user } = useSession();
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
   const [debounced, setDebounced] = useState("");
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(() => searchParams.get("clientId") ?? "");
   const [filter, setFilter] = useState<Filter>("ALL");
   const [page, setPage] = useState(1);
   const [credentials, setCredentials] = useState<CameraTransferCredentials | null>(null);

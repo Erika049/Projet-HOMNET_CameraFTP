@@ -1,4 +1,7 @@
 import { z } from "zod";
+import type { CameraStatus } from "./camera";
+import type { ClientStatus } from "./identity";
+import type { VideoStatus } from "./video";
 
 // -----------------------------------------------------------------------------
 // Console d'administration : archivage, offres, demandes, supervision, paramètres
@@ -349,8 +352,77 @@ export interface FolderDeletionCheck {
   totalBytes: number;
 }
 
+// --- Recherche globale et volumes client (ADM-03, §11.3, §15.2) -------------------
+
+export interface GlobalSearchClient {
+  id: string;
+  code: string;
+  companyName: string;
+  contactName: string | null;
+  email: string;
+  phone: string;
+  login: string;
+  status: ClientStatus;
+}
+
+export interface GlobalSearchCamera {
+  id: string;
+  name: string;
+  serialNumber: string;
+  clientName: string | null;
+  status: CameraStatus;
+  lastImageAt: string | null;
+}
+
+export interface GlobalSearchFolder {
+  id: string;
+  clientName: string | null;
+  cameraName: string | null;
+  /** Jour du dossier au format AAAA-MM-JJ. */
+  day: string;
+  imageCount: number;
+  totalBytes: number;
+}
+
 export const folderPurgeSchema = z.object({
   /** Motif obligatoire quand la conservation n'est pas échue (dérogation tracée). */
   overrideReason: z.string().trim().min(3).max(500).optional(),
 });
 export type FolderPurgeInput = z.infer<typeof folderPurgeSchema>;
+
+export interface GlobalSearchRequest {
+  id: string;
+  kind: DemandeKind;
+  clientName: string | null;
+  cameraName: string | null;
+  status: string;
+  periodStart: string;
+  periodEnd: string;
+}
+
+export interface GlobalSearchVideo {
+  id: string;
+  name: string;
+  clientId: string | null;
+  clientName: string | null;
+  cameraName: string | null;
+  status: VideoStatus;
+  periodStart: string;
+  periodEnd: string;
+}
+
+/** Résultats groupés de la recherche globale de la console ; chaque groupe est filtré par les droits de l'utilisateur. */
+export interface GlobalSearchResults {
+  clients: GlobalSearchClient[];
+  cameras: GlobalSearchCamera[];
+  folders: GlobalSearchFolder[];
+  requests: GlobalSearchRequest[];
+  videos: GlobalSearchVideo[];
+}
+
+/** Volumes conservés d'un client pour sa fiche consolidée (§11.3). */
+export interface ClientStorageSummary {
+  storageBytes: number;
+  imageCount: number;
+  folderCount: number;
+}

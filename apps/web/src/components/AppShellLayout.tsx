@@ -23,13 +23,15 @@ interface Props {
   nav: NavItem[];
   children: ReactNode;
   searchPlaceholder?: string;
+  /** Remplace le champ de recherche décoratif (ex. recherche globale de la console). */
+  searchSlot?: ReactNode;
 }
 
 /**
  * Cadre commun de la console et de l'espace client (barre latérale, recherche, cloche, profil),
  * fidèle aux maquettes. Le socle front-end (POR-01) peut le reprendre ou le remplacer.
  */
-export function AppShellLayout({ section, nav, children, searchPlaceholder }: Props) {
+export function AppShellLayout({ section, nav, children, searchPlaceholder, searchSlot }: Props) {
   const { data: user } = useSession();
   const navigate = useNavigate();
   const logout = useSignOut();
@@ -83,13 +85,15 @@ export function AppShellLayout({ section, nav, children, searchPlaceholder }: Pr
 
       <div className={classes.main}>
         <header className={classes.header}>
-          <TextInput
-            className={classes.search}
-            placeholder={searchPlaceholder ?? "Rechercher…"}
-            leftSection={<IconSearch size={16} />}
-            aria-label="Recherche"
-            radius="md"
-          />
+          {searchSlot ?? (
+            <TextInput
+              className={classes.search}
+              placeholder={searchPlaceholder ?? "Rechercher…"}
+              leftSection={<IconSearch size={16} />}
+              aria-label="Recherche"
+              radius="md"
+            />
+          )}
           <Group gap="md" wrap="nowrap">
             <NotificationsBell />
             <Box className={classes.divider} />

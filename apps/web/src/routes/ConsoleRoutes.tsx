@@ -22,6 +22,7 @@ import { ClientsListPage } from "../features/admin/clients/ClientsListPage";
 import { DashboardPage } from "../features/admin/dashboard/DashboardPage";
 import { OffersPage } from "../features/admin/offers/OffersPage";
 import { RequestsPage } from "../features/admin/requests/RequestsPage";
+import { GlobalSearch } from "../features/admin/search/GlobalSearch";
 import { ParametresPage } from "../features/admin/settings/ParametresPage";
 import { SupervisionPage } from "../features/admin/supervision/SupervisionPage";
 import { can, useSession } from "../lib/session";
@@ -152,7 +153,7 @@ function AdminShell() {
     <AppShellLayout
       section="Administration"
       nav={nav}
-      searchPlaceholder="Rechercher un client, une caméra, une demande…"
+      searchSlot={<GlobalSearch />}
     >
       <Outlet />
     </AppShellLayout>
