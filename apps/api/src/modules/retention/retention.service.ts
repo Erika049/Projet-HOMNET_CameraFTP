@@ -97,7 +97,11 @@ export class RetentionAdminService {
     const protectedCameraIds = [...new Set(rows.map((f) => f.cameraId))];
     const protections = protectedCameraIds.length
       ? await this.prisma.evidenceProtection.findMany({
-          where: { cameraId: { in: protectedCameraIds }, status: "ACTIVE" },
+          where: {
+            cameraId: { in: protectedCameraIds },
+            status: "ACTIVE",
+            OR: [{ protectedUntil: null }, { protectedUntil: { gt: new Date() } }],
+          },
           select: { cameraId: true, periodStart: true, periodEnd: true },
         })
       : [];
@@ -165,7 +169,11 @@ export class RetentionAdminService {
     });
 
     const protections = await this.prisma.evidenceProtection.findMany({
-      where: { cameraId: folder.cameraId, status: "ACTIVE" },
+      where: {
+        cameraId: folder.cameraId,
+        status: "ACTIVE",
+        OR: [{ protectedUntil: null }, { protectedUntil: { gt: new Date() } }],
+      },
       select: { cameraId: true, periodStart: true, periodEnd: true },
     });
     return this.toFolder({ ...updated, camera: folder.camera, client: folder.client }, protections);

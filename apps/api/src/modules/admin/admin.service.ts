@@ -15,8 +15,9 @@ import { Prisma } from "@prisma/client";
 import { notFound, unprocessable } from "../../common/errors";
 import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import type { RequestMeta } from "../../common/request-meta";
+import { SYSTEM_META } from "../../common/request-meta";
 import { PrismaService } from "../../database/prisma.service";
-import { AuditService } from "../audit/audit.service";
+import { AuditService, SYSTEM_ACTOR } from "../audit/audit.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { NotificationsService } from "../notifications/notifications.service";
 import { EXPORT_JOB_QUEUE, type ExportJobQueue } from "../exports/export-job.queue";
@@ -414,10 +415,18 @@ export class AdminConsoleService {
         detailLines: [
           { label: "Incident", value: ev.incidentReference ?? "-" },
           { label: "Motif", value: ev.reason },
+          {
+            label: "Protégée jusqu'au",
+            value: ev.protectedUntil
+              ? ev.protectedUntil.toLocaleDateString("fr-FR", { timeZone: "Africa/Douala" })
+              : "-",
+          },
+          { label: "Paiement", value: ev.isPaid ? "Réglé" : "En attente" },
           ...(ev.liftReason ? [{ label: "Motif de levée", value: ev.liftReason }] : []),
         ],
         incidentReference: ev.incidentReference,
         reason: ev.reason,
+        renewalRequested: ev.renewalRequested,
       })),
     ]
       .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
@@ -483,6 +492,7 @@ export class AdminConsoleService {
     status: "ACTIVE" | "REJECTED",
     reason: string | null,
     meta: RequestMeta,
+    options?: { protectedDays?: number; isPaid?: boolean },
   ): Promise<void> {
     const protection = await this.prisma.evidenceProtection.findUnique({ where: { id } });
     if (!protection) throw notFound("EVIDENCE_NOT_FOUND", "Demande de protection introuvable.");
@@ -492,11 +502,20 @@ export class AdminConsoleService {
     if (status === "REJECTED" && !reason?.trim()) {
       throw unprocessable("REJECTION_REASON_REQUIRED", "Le motif de refus est requis.");
     }
+    const validatedAt = new Date();
     await this.prisma.evidenceProtection.update({
       where: { id },
       data:
         status === "ACTIVE"
-          ? { status, validatedById: actor.id, validatedAt: new Date() }
+          ? {
+              status,
+              validatedById: actor.id,
+              validatedAt,
+              protectedUntil: new Date(
+                validatedAt.getTime() + (options?.protectedDays ?? 30) * DAY_MS,
+              ),
+              isPaid: options?.isPaid ?? false,
+            }
           : { status, validatedById: actor.id, liftReason: reason },
     });
     await this.audit.record({
@@ -506,7 +525,112 @@ export class AdminConsoleService {
       target: { type: "evidence_protection", id },
       clientId: protection.clientId,
       reason,
+      metadata:
+        status === "ACTIVE"
+          ? {
+              protectedDays: options?.protectedDays ?? 30,
+              protectedUntil: new Date(
+                validatedAt.getTime() + (options?.protectedDays ?? 30) * DAY_MS,
+              ).toISOString(),
+              isPaid: options?.isPaid ?? false,
+            }
+          : undefined,
     });
+  }
+
+  /** Renouvellement accordé par HOMNET : prolonge la protection en cours (CON-06). */
+  async renewEvidence(
+    actor: AuthUser,
+    id: string,
+    protectedDays: number,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const protection = await this.prisma.evidenceProtection.findUnique({ where: { id } });
+    if (!protection) throw notFound("EVIDENCE_NOT_FOUND", "Demande de protection introuvable.");
+    if (protection.status !== "ACTIVE" || !protection.renewalRequested) {
+      throw unprocessable(
+        "EVIDENCE_NOT_RENEWABLE",
+        "Aucun renouvellement n'est demandé pour cette protection.",
+      );
+    }
+    const now = new Date();
+    const base =
+      protection.protectedUntil && protection.protectedUntil.getTime() > now.getTime()
+        ? protection.protectedUntil
+        : now;
+    const protectedUntil = new Date(base.getTime() + protectedDays * DAY_MS);
+    await this.prisma.evidenceProtection.update({
+      where: { id },
+      data: {
+        protectedUntil,
+        renewalRequested: false,
+        renewalCount: { increment: 1 },
+      },
+    });
+    await this.audit.record({
+      action: "evidence.renewed",
+      actor: actorOf(actor),
+      meta,
+      target: { type: "evidence_protection", id },
+      clientId: protection.clientId,
+      metadata: { protectedDays, protectedUntil: protectedUntil.toISOString() },
+    });
+  }
+
+  /** Levée anticipée : la protection ne suspend plus la suppression (CON-06). */
+  async liftEvidence(
+    actor: AuthUser,
+    id: string,
+    reason: string,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const protection = await this.prisma.evidenceProtection.findUnique({ where: { id } });
+    if (!protection) throw notFound("EVIDENCE_NOT_FOUND", "Demande de protection introuvable.");
+    if (protection.status !== "ACTIVE") {
+      throw unprocessable(
+        "EVIDENCE_NOT_ACTIVE",
+        "Seule une protection active peut être levée.",
+      );
+    }
+    await this.prisma.evidenceProtection.update({
+      where: { id },
+      data: { status: "LIFTED", liftedAt: new Date(), liftReason: reason },
+    });
+    await this.audit.record({
+      action: "evidence.lifted",
+      actor: actorOf(actor),
+      meta,
+      target: { type: "evidence_protection", id },
+      clientId: protection.clientId,
+      reason,
+    });
+  }
+
+  /** Tâche planifiée : passe EXPIRED les protections dont la durée est écoulée. */
+  async expireProtections(
+    now = new Date(),
+    meta: RequestMeta = SYSTEM_META,
+  ): Promise<number> {
+    const due = await this.prisma.evidenceProtection.findMany({
+      where: { status: "ACTIVE", protectedUntil: { lte: now } },
+      select: { id: true, clientId: true },
+      take: 200,
+    });
+    for (const protection of due) {
+      const claimed = await this.prisma.evidenceProtection.updateMany({
+        where: { id: protection.id, status: "ACTIVE" },
+        data: { status: "EXPIRED" },
+      });
+      if (claimed.count !== 1) continue;
+      await this.audit.record({
+        action: "evidence.expired",
+        actor: SYSTEM_ACTOR,
+        meta,
+        target: { type: "evidence_protection", id: protection.id },
+        clientId: protection.clientId,
+      });
+    }
+    return due.length;
   }
 
   /** « Prévenir le client » : notification multi-canal pour une caméra hors ligne. */

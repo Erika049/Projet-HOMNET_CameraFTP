@@ -1,8 +1,10 @@
 import {
   Button,
   Card,
+  Checkbox,
   Group,
   Modal,
+  NumberInput,
   Pagination,
   Paper,
   Select,
@@ -101,6 +103,10 @@ export function RequestsPage() {
     to: "",
     reason: "",
   });
+  const [evidenceDays, setEvidenceDays] = useState(30);
+  const [evidencePaid, setEvidencePaid] = useState(false);
+  const [renewDays, setRenewDays] = useState(30);
+  const [liftReason, setLiftReason] = useState("");
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "requests", tab, page],
@@ -122,6 +128,14 @@ export function RequestsPage() {
     void queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
   };
 
+  const resetDecision = () => {
+    setReason("");
+    setEvidenceDays(30);
+    setEvidencePaid(false);
+    setRenewDays(30);
+    setLiftReason("");
+  };
+
   const act = useMutation({
     mutationFn: async ({ item, approve }: { item: DemandeItem; approve: boolean }) => {
       if (item.kind === "EXPORT") {
@@ -129,13 +143,11 @@ export function RequestsPage() {
           ? consoleApi.approveExport(item.id)
           : consoleApi.rejectExport(item.id, reason.trim());
       }
-      return approve
-        ? consoleApi.validateEvidence(item.id)
-        : consoleApi.rejectEvidence(item.id, reason.trim());
+      return consoleApi.rejectEvidence(item.id, reason.trim());
     },
     onSuccess: () => {
       notifications.show({ color: "teal", message: "Demande traitée." });
-      setReason("");
+      resetDecision();
       setSelectedId(null);
       invalidate();
     },
@@ -165,6 +177,41 @@ export function RequestsPage() {
       });
       setCreateOpen(false);
       setExportForm({ clientId: "", cameraId: "", from: "", to: "", reason: "" });
+      invalidate();
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
+  const validateEvidence = useMutation({
+    mutationFn: () =>
+      consoleApi.validateEvidence(selected!.id, {
+        protectedDays: evidenceDays,
+        isPaid: evidencePaid,
+      }),
+    onSuccess: () => {
+      notifications.show({ color: "teal", message: "Protection des preuves activée." });
+      resetDecision();
+      setSelectedId(null);
+      invalidate();
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
+  const renewEvidence = useMutation({
+    mutationFn: () => consoleApi.renewEvidence(selected!.id, renewDays),
+    onSuccess: () => {
+      notifications.show({ color: "teal", message: "Protection renouvelée." });
+      resetDecision();
+      invalidate();
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
+  const liftEvidence = useMutation({
+    mutationFn: () => consoleApi.liftEvidence(selected!.id, liftReason.trim()),
+    onSuccess: () => {
+      notifications.show({ color: "teal", message: "Protection levée." });
+      resetDecision();
       invalidate();
     },
     onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
@@ -212,7 +259,7 @@ export function RequestsPage() {
               setTab(t.value);
               setPage(1);
               setSelectedId(null);
-              setReason("");
+              resetDecision();
             }}
             style={{
               padding: "12px 4px",
@@ -281,7 +328,7 @@ export function RequestsPage() {
                       key={key}
                       onClick={() => {
                         setSelectedId(key);
-                        setReason("");
+                        resetDecision();
                       }}
                       style={{
                         cursor: "pointer",
@@ -390,6 +437,25 @@ export function RequestsPage() {
 
                 {canDecide && decidable && (
                   <>
+                    {selected.kind === "EVIDENCE" && (
+                      <>
+                        <NumberInput
+                          label="Durée de protection (jours)"
+                          description="Période pendant laquelle la suppression est suspendue."
+                          min={1}
+                          max={3650}
+                          value={evidenceDays}
+                          onChange={(v) => setEvidenceDays(Number(v) || 30)}
+                          mb="md"
+                        />
+                        <Checkbox
+                          label="Prestation réglée"
+                          checked={evidencePaid}
+                          onChange={(e) => setEvidencePaid(e.currentTarget.checked)}
+                          mb="md"
+                        />
+                      </>
+                    )}
                     <TextInput
                       label="Motif en cas de refus"
                       placeholder="Obligatoire pour informer le client…"
@@ -415,8 +481,12 @@ export function RequestsPage() {
                       </Button>
                       <Button
                         flex={1}
-                        loading={act.isPending}
-                        onClick={() => act.mutate({ item: selected, approve: true })}
+                        loading={act.isPending || validateEvidence.isPending}
+                        onClick={() =>
+                          selected.kind === "EVIDENCE"
+                            ? validateEvidence.mutate()
+                            : act.mutate({ item: selected, approve: true })
+                        }
                       >
                         {selected.kind === "EXPORT"
                           ? "Valider et préparer l'archive"
@@ -436,7 +506,58 @@ export function RequestsPage() {
                     Télécharger l'archive
                   </Button>
                 )}
-                {(!canDecide || !decidable) && (
+
+                {canDecide && selected.kind === "EVIDENCE" && selected.status === "ACTIVE" && (
+                  <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid #F1F5F9" }}>
+                    {selected.renewalRequested && (
+                      <>
+                        <Text size="xs" fw={600} c="#1E293B" mb={6}>
+                          Renouvellement demandé par le client
+                        </Text>
+                        <Group gap="sm" align="flex-end" mb="md">
+                          <NumberInput
+                            label="Prolongation (jours)"
+                            min={1}
+                            max={3650}
+                            value={renewDays}
+                            onChange={(v) => setRenewDays(Number(v) || 30)}
+                            style={{ flex: 1 }}
+                          />
+                          <Button
+                            loading={renewEvidence.isPending}
+                            onClick={() => renewEvidence.mutate()}
+                          >
+                            Accorder
+                          </Button>
+                        </Group>
+                      </>
+                    )}
+                    <TextInput
+                      label="Motif de levée"
+                      placeholder="Obligatoire pour lever la protection…"
+                      value={liftReason}
+                      onChange={(e) => setLiftReason(e.currentTarget.value)}
+                      mb="md"
+                    />
+                    <Button
+                      variant="default"
+                      fullWidth
+                      styles={{
+                        root: {
+                          borderColor: "#FECACA",
+                          color: "#B91C1C",
+                          "&:hover": { backgroundColor: "#FEF2F2" },
+                        },
+                      }}
+                      disabled={liftEvidence.isPending || !liftReason.trim()}
+                      onClick={() => liftEvidence.mutate()}
+                    >
+                      Lever la protection
+                    </Button>
+                  </div>
+                )}
+
+                {(!canDecide || !decidable) && !(canDecide && selected.kind === "EVIDENCE" && selected.status === "ACTIVE") && (
                   <Text size="xs" c="#94A3B8">
                     {decidable ? "Votre rôle ne permet pas de traiter cette demande." : "Demande déjà traitée."}
                   </Text>
