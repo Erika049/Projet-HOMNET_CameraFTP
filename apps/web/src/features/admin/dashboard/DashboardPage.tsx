@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatDate, formatElapsed, formatNumber } from "../../../lib/format";
 import { IconPlus, IconVideo } from "../../../components/ui-icons";
+import { CHARTE_TABLE_STYLES } from "../../../components/table-styles";
 
 const MAX_BAR = 3_000_000;
 
@@ -74,7 +75,7 @@ export function DashboardPage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={1} fz={26}>
+          <Title order={1} fz={24} fw={700} c="#1E293B">
             Vue d'ensemble
           </Title>
           <Text size="sm" c="dimmed">
@@ -224,7 +225,7 @@ export function DashboardPage() {
             Supervision
           </Button>
         </Group>
-        <Table>
+        <Table styles={CHARTE_TABLE_STYLES}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Caméra</Table.Th>

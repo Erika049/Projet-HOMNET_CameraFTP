@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { IconPlus, IconSearch } from "../../../components/ui-icons";
 import { ClientStatusBadge } from "../../../components/StatusBadge";
+import { CHARTE_TABLE_STYLES } from "../../../components/table-styles";
 import { clientsApi } from "../../../lib/api/identity";
 import { formatPhone } from "../../../lib/identity-format";
 import { can, useSession } from "../../../lib/session";
@@ -60,7 +61,7 @@ export function ClientsListPage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={1} fz={26}>
+          <Title order={1} fz={24} fw={700} c="#1E293B">
             Clients
           </Title>
           <Text size="sm" c="dimmed">
@@ -99,8 +100,13 @@ export function ClientsListPage() {
 
       <Paper withBorder radius="md">
         <Table.ScrollContainer minWidth={760}>
-          <Table verticalSpacing="sm" horizontalSpacing="md" highlightOnHover>
-            <Table.Thead bg="gray.0">
+          <Table
+            verticalSpacing="sm"
+            horizontalSpacing="md"
+            highlightOnHover
+            styles={CHARTE_TABLE_STYLES}
+          >
+            <Table.Thead>
               <Table.Tr>
                 <Table.Th>Code</Table.Th>
                 <Table.Th>Client</Table.Th>

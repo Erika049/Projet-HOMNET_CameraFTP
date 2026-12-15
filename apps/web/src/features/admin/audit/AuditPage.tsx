@@ -17,6 +17,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { IconDownload } from "../../../components/ui-icons";
+import { CHARTE_TABLE_STYLES } from "../../../components/table-styles";
 import { auditApi } from "../../../lib/api/identity";
 import { formatDateTimeSeconds, initials } from "../../../lib/identity-format";
 import { can, useSession } from "../../../lib/session";
@@ -74,7 +75,7 @@ export function AuditPage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={1} fz={26}>
+          <Title order={1} fz={24} fw={700} c="#1E293B">
             Journal d'audit
           </Title>
           <Text size="sm" c="dimmed">
@@ -153,8 +154,8 @@ export function AuditPage() {
 
       <Paper withBorder radius="md">
         <Table.ScrollContainer minWidth={880}>
-          <Table verticalSpacing="sm" horizontalSpacing="md">
-            <Table.Thead bg="gray.0">
+          <Table verticalSpacing="sm" horizontalSpacing="md" styles={CHARTE_TABLE_STYLES}>
+            <Table.Thead>
               <Table.Tr>
                 <Table.Th>Date et heure</Table.Th>
                 <Table.Th>Utilisateur</Table.Th>

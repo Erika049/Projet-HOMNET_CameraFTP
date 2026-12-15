@@ -101,19 +101,42 @@ Après chaque modification : les fonctionnalités précédemment opérationnelle
 
 ## 7. Environnement local
 
-- Postgres Docker : `localhost:5433`, base `cameraftp`
-  (`postgresql://cameraftp:cameraftp@localhost:5433/cameraftp`).
-- API `localhost:3000`, Vite `localhost:5173`, SFTPGo `localhost:8080`.
+- Services Docker : `npm run services:up` / `services:down` / `services:reset`
+  (`deploy/docker-compose.dev.yml` — PostgreSQL, Redis, MinIO, SFTPGo, Mailpit).
+- Postgres : `localhost:5433`, base `cameraftp`.
+- API `localhost:3000` (+ Swagger `/api/docs`), Vite `localhost:5173`,
+  MinIO `localhost:9001`, SFTPGo `localhost:8080`, Mailpit `localhost:8025`.
 - Comptes de dev : `admin / Admin123!` (tél. +237 672 747 688),
   `support / Support123!`, `client-demo / Demo123!`.
 - OTP mocké en dev : `devCode` dans la réponse et bandeau orange à l'écran OTP.
-- Branche de travail : `develop`, poussée sur `origin/develop`.
+- Fausse caméras : `npm run fake-camera` (tools/fake-camera).
+- Seed : `npx prisma migrate dev` puis `npm run seed`.
 
-## 8. Vérifications techniques avant push
+## 8. Git — règles de l'équipe (Camera_FTP_Guide_Git.pdf, v1.1)
 
-- `npx tsc --noEmit` dans `apps/api` et `apps/web`.
-- `npm test` dans `apps/api` (jest).
-- `npm run build` dans `apps/web`.
+- **Jamais de push direct sur `main` ou `develop`** : tout passe par une
+  branche + pull request relue (règles de protection côté GitHub).
+- **Branches** : une story Jira = une branche `feature/PH-xx-description` ou
+  `fix/PH-xx-description`, créée depuis `develop` à jour. Courte durée
+  (1-2 jours), rebasée sur `origin/develop` au moins une fois par jour.
+- **Commits** : `type(module): PH-xx description` — types : feat, fix, test,
+  docs, refactor, chore. Petits commits fréquents.
+- **Avant chaque push** : `npm run lint`, `npm test`, `npm run build`.
+- **PR** : vers `develop`, modèle `.github/pull_request_template.md` rempli,
+  story Jira en « En revue », fusion « Squash and merge » après approbation
+  (jamais sa propre PR sans relecteur). >400 lignes modifiées = trop gros.
+- **Conflits** : `package-lock.json` → reprendre la version de develop puis
+  `npm install` ; `prisma/schema.prisma` → une migration par PR, relecture
+  requise ; rebase `git rebase origin/develop`, `git rebase --abort` en cas de
+  doute.
+- **Interdits** : `git push --force` sur branche partagée (seul
+  `--force-with-lease` sur sa propre branche), commit de `.env`/secrets/
+  credentials, images/vidéos/exports dans Git, merge de sa propre PR.
+- **CODEOWNERS** : `/apps/web/` → @lionel-youassa ; identity/notifications →
+  @wilDjems ; admin/retention/subscriptions/audit/prisma → Yvan (actuellement
+  @Erika049 en attendant son identifiant) ; cameras/ingestion/deploy →
+  @Erika049 ; video/portal/worker timelapse → @lionel-youassa ;
+  packages/shared → @lionel-youassa @Erika049.
 
 ## 9. Gestion des contradictions
 
