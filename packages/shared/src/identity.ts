@@ -221,7 +221,39 @@ export const CLIENT_STATUS_LABELS: Record<ClientStatus, string> = {
   TERMINATED: "Résilié",
 };
 
-export const clientCreateSchema = z.object({
+/**
+ * Conditions d'une période d'abonnement, réglées par l'administrateur à l'attribution et au
+ * renouvellement. Champ absent = valeur par défaut : début aujourd'hui, durée de l'offre,
+ * montant non renseigné. `durationDays: null` = sans échéance.
+ */
+export const subscriptionTermsSchema = z.object({
+  /** Jour de début (AAAA-MM-JJ, heure de Douala). */
+  startsOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide.")
+    .optional(),
+  durationDays: z
+    .number("Durée invalide.")
+    .int("Nombre de jours entier.")
+    .min(1, "Au moins 1 jour.")
+    .max(3650, "10 ans au plus.")
+    .nullable()
+    .optional(),
+  /** Montant convenu pour la période, en francs CFA (XAF). */
+  priceAmount: z
+    .number("Montant invalide.")
+    .int("Montant sans décimales.")
+    .min(0, "Montant positif.")
+    .max(1_000_000_000, "Montant trop élevé.")
+    .nullable()
+    .optional(),
+});
+export type SubscriptionTermsInput = z.input<typeof subscriptionTermsSchema>;
+
+/** Devise des abonnements : franc CFA d'Afrique centrale (ISO 4217 XAF), affiché « FCFA ». */
+export const SUBSCRIPTION_CURRENCY = "XAF";
+
+const clientFieldsSchema = z.object({
   companyName: z.string().trim().min(2, "Raison sociale requise.").max(150),
   contactName: z.string().trim().max(120).optional(),
   email: emailSchema,
@@ -229,10 +261,17 @@ export const clientCreateSchema = z.object({
   login: loginSchema,
   address: z.string().trim().max(255).optional(),
   adminComment: z.string().trim().max(1000).optional(),
+  /** Offre attribuée dès la création (maquette « Nouveau client », §13.2). */
+  planId: z.uuid("Choisissez une offre."),
 });
+
+/** Création : offre attribuée dès la création (maquette « Nouveau client », §13.2). */
+export const clientCreateSchema = clientFieldsSchema
+  .extend({ planId: z.uuid("Choisissez une offre.") })
+  .extend(subscriptionTermsSchema.shape);
 export type ClientCreateInput = z.input<typeof clientCreateSchema>;
 
-export const clientUpdateSchema = clientCreateSchema.omit({ login: true }).partial();
+export const clientUpdateSchema = clientFieldsSchema.omit({ login: true }).partial();
 export type ClientUpdateInput = z.input<typeof clientUpdateSchema>;
 
 export const clientDisableSchema = z.object({
@@ -345,6 +384,93 @@ export interface ClientSummary {
   createdAt: string;
 }
 
+// ---------------------------------------------------------------------------
+// Abonnement d'un client (§13.2 états, §13.3 changements historisés)
+// ---------------------------------------------------------------------------
+
+export const SUBSCRIPTION_STATUSES = [
+  "ACTIVE",
+  "GRACE_PERIOD",
+  "EXPIRED",
+  "SUSPENDED",
+  "TERMINATED",
+] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
+  ACTIVE: "Actif",
+  GRACE_PERIOD: "Période de grâce",
+  EXPIRED: "Expiré",
+  SUSPENDED: "Suspendu",
+  TERMINATED: "Résilié",
+};
+
+/**
+ * Nature d'une ligne d'historique, déduite des offres d'origine et d'arrivée : sans offre
+ * d'origine = attribution ; même offre = renouvellement ; offre différente = changement.
+ */
+export type SubscriptionEventKind = "ASSIGNED" | "RENEWED" | "CHANGED";
+
+export const SUBSCRIPTION_EVENT_LABELS: Record<SubscriptionEventKind, string> = {
+  ASSIGNED: "Attribution",
+  RENEWED: "Renouvellement",
+  CHANGED: "Changement d'offre",
+};
+
+export interface SubscriptionHistoryEntry {
+  id: string;
+  kind: SubscriptionEventKind;
+  fromPlanName: string | null;
+  toPlanName: string;
+  effectiveAt: string;
+  /** Échéance de la période ouverte ou conservée par l'opération ; null = sans échéance. */
+  periodEndsAt: string | null;
+  /** Montant convenu lors de l'opération, en francs CFA ; null = non renseigné. */
+  priceAmount: number | null;
+  reason: string | null;
+  changedBy: string | null;
+}
+
+export interface ClientSubscription {
+  id: string;
+  planId: string;
+  planCode: string;
+  planName: string;
+  status: SubscriptionStatus;
+  startsAt: string;
+  /** Fin de la période en cours ; null = sans échéance (offre sur devis). */
+  endsAt: string | null;
+  /** La période en cours est terminée (échéance passée ou statut expiré / en grâce). */
+  ended: boolean;
+  /** Montant convenu pour la période en cours ; null = non renseigné. */
+  priceAmount: number | null;
+  currency: string;
+  history: SubscriptionHistoryEntry[];
+}
+
+export const subscriptionAssignSchema = subscriptionTermsSchema.extend({
+  planId: z.uuid("Choisissez une offre."),
+});
+export type SubscriptionAssignInput = z.input<typeof subscriptionAssignSchema>;
+
+/**
+ * Renouvellement : avant l'échéance, prolonge la même offre d'une période ; après l'échéance,
+ * ouvre une nouvelle période, avec la même offre ou une autre.
+ */
+export const subscriptionRenewSchema = subscriptionTermsSchema.extend({
+  planId: z.uuid("Choisissez une offre."),
+});
+export type SubscriptionRenewInput = z.input<typeof subscriptionRenewSchema>;
+
+/** Changement d'offre en cours de période : effet immédiat, échéance conservée, motif obligatoire. */
+export const subscriptionChangeSchema = z.object({
+  planId: z.uuid("Choisissez une offre."),
+  reason: z.string().trim().min(3, "Motif requis.").max(500),
+  /** Nouveau montant convenu ; absent = montant inchangé. */
+  priceAmount: subscriptionTermsSchema.shape.priceAmount,
+});
+export type SubscriptionChangeInput = z.input<typeof subscriptionChangeSchema>;
+
 export interface ClientDetail extends ClientSummary {
   address: string | null;
   adminComment: string | null;
@@ -365,6 +491,8 @@ export interface ClientDetail extends ClientSummary {
     mustChangePassword: boolean;
     activationPending: boolean;
   } | null;
+  /** Abonnement en cours (non résilié), ou null si aucune offre n'est attribuée. */
+  subscription: ClientSubscription | null;
 }
 
 export interface ClientCreated extends ClientDetail {

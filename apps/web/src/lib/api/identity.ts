@@ -19,6 +19,9 @@ import type {
   StaffCreateInput,
   StaffMember,
   StaffUpdateInput,
+  SubscriptionAssignInput,
+  SubscriptionChangeInput,
+  SubscriptionRenewInput,
 } from "@camera-ftp/shared";
 import { api, API_BASE } from "../api-client";
 
@@ -115,6 +118,12 @@ export const clientsApi = {
     api<ClientDetail>(`/admin/clients/${id}/termination`, { method: "POST", body: { reason } }),
   cancelTermination: (id: string) =>
     api<ClientDetail>(`/admin/clients/${id}/termination/cancel`, { method: "POST" }),
+  assignSubscription: (id: string, body: SubscriptionAssignInput) =>
+    api<ClientDetail>(`/admin/clients/${id}/subscription`, { method: "POST", body }),
+  renewSubscription: (id: string, body: SubscriptionRenewInput) =>
+    api<ClientDetail>(`/admin/clients/${id}/subscription/renew`, { method: "POST", body }),
+  changeSubscription: (id: string, body: SubscriptionChangeInput) =>
+    api<ClientDetail>(`/admin/clients/${id}/subscription/change`, { method: "POST", body }),
 };
 
 export const accountApi = {

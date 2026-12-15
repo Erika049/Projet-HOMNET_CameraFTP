@@ -27,6 +27,7 @@ import { PasswordService } from "../identity/password.service";
 import { SessionStateService } from "../identity/session-state.service";
 import { TokenService } from "../identity/token.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import { ClientSubscriptionsService } from "../subscriptions/client-subscriptions.service";
 import { ClientLifecycleHooks } from "./client-lifecycle.hooks";
 
 type ClientWithUsers = Client & { users: User[] };
@@ -49,6 +50,7 @@ export class ClientsService {
     private readonly notifications: NotificationsService,
     private readonly hooks: ClientLifecycleHooks,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly subscriptions: ClientSubscriptionsService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -110,7 +112,8 @@ export class ClientsService {
         activationPending,
       };
     }
-    return { ...toSummary(client), ...detailFields(client), account };
+    const subscription = await this.subscriptions.current(id);
+    return { ...toSummary(client), ...detailFields(client), account, subscription };
   }
 
   async activity(id: string, limit = 5): Promise<AuditLogEntry[]> {
@@ -171,6 +174,19 @@ export class ClientsService {
         });
         const owner = client.users[0] as User;
         const activation = await this.resets.createActivationLink(owner, tx);
+        // Offre attribuée dans la même transaction : pas de client créé sans abonnement.
+        await this.subscriptions.assign(
+          actor,
+          client.id,
+          input.planId,
+          {
+            startsOn: input.startsOn,
+            durationDays: input.durationDays,
+            priceAmount: input.priceAmount,
+          },
+          meta,
+          tx,
+        );
         await this.audit.record(
           {
             action: "client.created",
@@ -625,6 +641,11 @@ export class ClientsService {
           data: { sessionVersion: { increment: 1 } },
         });
         await this.tokens.revokeAllForUsers(userIds, tx);
+        // L'offre n'est plus active une fois l'accès fermé (§13.2 « Résilié »).
+        await tx.subscription.updateMany({
+          where: { clientId: client.id, status: { not: "TERMINATED" } },
+          data: { status: "TERMINATED", terminatedAt: now },
+        });
         await this.audit.record(
           {
             action: "client.terminated",

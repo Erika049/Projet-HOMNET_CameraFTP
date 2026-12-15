@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import type { CameraStatus, ClientStatus, TransferAccountStatus } from "@prisma/client";
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import type { CameraTransferCredentials } from "@camera-ftp/shared";
 import { ClientLifecycleHooks } from "../clients/client-lifecycle.hooks";
 import { CamerasRepository } from "./cameras.repository";
@@ -8,12 +8,30 @@ import type { CameraRecord, CreateTransferAccountRecord } from "./cameras.types"
 import { SFTPGO_CONFIG, type SftpgoConfig } from "./sftpgo.config";
 import { SftpgoGateway } from "./sftpgo.gateway";
 
-export function createTransferUsername(): string {
-  return `cam-${randomBytes(9).toString("hex")}`;
+/**
+ * Identifiants saisis à la main dans l'interface des caméras, dont les champs FTP sont courts
+ * (16 caractères sur les Hikvision de référence) : alphabets sans symbole ni caractère ambigu
+ * (0/O/o, 1/l/I), tirage uniforme (randomInt) par le générateur cryptographique.
+ */
+const USERNAME_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
+const PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+export const TRANSFER_USERNAME_LENGTH = 12;
+export const TRANSFER_PASSWORD_LENGTH = 16;
+
+function randomString(alphabet: string, length: number): string {
+  let out = "";
+  for (let i = 0; i < length; i += 1) out += alphabet[randomInt(alphabet.length)];
+  return out;
 }
 
+/** « cam » + 9 caractères (≈ 45 bits) : opaque, sans lien avec le numéro de série. */
+export function createTransferUsername(): string {
+  return `cam${randomString(USERNAME_ALPHABET, TRANSFER_USERNAME_LENGTH - 3)}`;
+}
+
+/** 16 caractères (≈ 93 bits) parmi majuscules, minuscules et chiffres. */
 export function createTransferPassword(): string {
-  return randomBytes(24).toString("base64url");
+  return randomString(PASSWORD_ALPHABET, TRANSFER_PASSWORD_LENGTH);
 }
 
 export function isTransferAccountEnabled(
