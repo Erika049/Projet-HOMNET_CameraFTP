@@ -261,6 +261,8 @@ const clientFieldsSchema = z.object({
   login: loginSchema,
   address: z.string().trim().max(255).optional(),
   adminComment: z.string().trim().max(1000).optional(),
+  /** Offre attribuée dès la création (maquette « Nouveau client », §13.2). */
+  planId: z.uuid("Choisissez une offre."),
 });
 
 /** Création : offre attribuée dès la création (maquette « Nouveau client », §13.2). */
