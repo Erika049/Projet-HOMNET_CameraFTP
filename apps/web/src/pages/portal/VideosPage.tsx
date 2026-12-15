@@ -31,7 +31,13 @@ import {
 import { StatCard } from "../../features/portal/components/StatCard";
 import { VideoStatusBadge } from "../../features/portal/components/StatusBadge";
 import { downloadVideo } from "../../features/portal/downloads";
-import { useDeleteVideo, useOffer, useVideos } from "../../features/portal/hooks";
+import {
+  isOfferLoadFailure,
+  retentionDaysOf,
+  useDeleteVideo,
+  useOffer,
+  useVideos,
+} from "../../features/portal/hooks";
 import { addDays, startOfDay } from "../../features/portal/periods";
 import type { VideoRequest, VideoStatus } from "../../features/portal/types";
 import {
@@ -132,7 +138,7 @@ export function VideosPage() {
     return <LoadingState label="Chargement de vos vidéos…" />;
   }
 
-  if (videos.isError || offer.isError || !videos.data || !offer.data) {
+  if (videos.isError || isOfferLoadFailure(offer) || !videos.data) {
     return (
       <ErrorState
         message="Impossible de charger vos vidéos."
@@ -145,9 +151,10 @@ export function VideosPage() {
   }
 
   const activeCount = videos.data.filter(isActive).length;
-  const maxVideos = offer.data.maxVideos;
-  const maxConcurrent = offer.data.concurrentGenerations;
-  const retentionDays = offer.data.retentionStandardDays + offer.data.retentionExtraDays;
+  // Sans abonnement, l'API n'impose pas de plafond (limites nulles).
+  const maxVideos = offer.data?.maxVideos ?? null;
+  const maxConcurrent = offer.data?.concurrentGenerations ?? null;
+  const retentionDays = retentionDaysOf(offer.data);
   const retentionStart = startOfDay(addDays(new Date(), -retentionDays));
 
   const canRegenerate = (video: VideoRequest): boolean =>

@@ -1,4 +1,4 @@
-import { ApiError } from "../../lib/api/client";
+import { ApiError } from "../../lib/api-client";
 import { mockCameras, mockOffer } from "./mock-data";
 import { mockImages } from "./mock-images";
 import type {

@@ -112,3 +112,71 @@
     padding-right: 16px;
   }
 }
+
+/* ---- Recherche en formulaire ---- */
+form.search {
+  margin: 0;
+}
+
+/* ---- Variante à onglets mobiles (espace client) ---- */
+.mobileBrand,
+.tabbar {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .root[data-tabs] .sidebar {
+    display: none;
+  }
+
+  .root[data-tabs] .search {
+    display: none;
+  }
+
+  .root[data-tabs] .mobileBrand {
+    display: block;
+    min-width: 0;
+  }
+
+  .root[data-tabs] .content {
+    padding-bottom: 96px;
+  }
+
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: white;
+    border-top: 1px solid var(--mantine-color-gray-2);
+  }
+
+  .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 52px;
+    color: var(--mantine-color-gray-6);
+    font-size: var(--mantine-font-size-xs);
+    font-weight: 500;
+    text-decoration: none;
+    border-radius: var(--mantine-radius-md);
+  }
+
+  .tab:focus-visible {
+    outline: 2px solid var(--mantine-color-homnet-5);
+    outline-offset: -2px;
+  }
+
+  .tabActive {
+    color: var(--mantine-color-homnet-7);
+    font-weight: 600;
+  }
+}

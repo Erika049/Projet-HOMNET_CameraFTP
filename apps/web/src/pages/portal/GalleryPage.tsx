@@ -25,7 +25,7 @@ import {
   downloadImages,
   MAX_DOWNLOAD_SELECTION,
 } from "../../features/portal/downloads";
-import { useCameras, useImages, useOffer } from "../../features/portal/hooks";
+import { retentionDaysOf, useCameras, useImages, useOffer } from "../../features/portal/hooks";
 import {
   endOfDay,
   getDisplayTimeZone,
@@ -64,9 +64,7 @@ export function GalleryPage() {
 
   const cameras = useCameras();
   const offer = useOffer();
-  const retentionDays = offer.data
-    ? offer.data.retentionStandardDays + offer.data.retentionExtraDays
-    : 37;
+  const retentionDays = retentionDaysOf(offer.data);
   const retentionStart = startOfDay(new Date(Date.now() - retentionDays * 86_400_000));
   const todayEnd = endOfDay(new Date());
 
@@ -366,9 +364,19 @@ export function GalleryPage() {
         </Alert>
       ) : null}
 
-      {!customError ? (
+      {cameras.data && cameras.data.length === 0 ? (
+        <Paper withBorder radius="md" p="xl">
+          <Text c="dimmed" ta="center">
+            Aucune caméra n'est encore rattachée à votre espace : la galerie s'affichera dès la
+            réception des premières images.
+          </Text>
+        </Paper>
+      ) : null}
+
+      {!customError && cameraId ? (
         <>
-          {images.isPending ? <LoadingState label="Chargement des images…" /> : null}
+          {/* isLoading (et non isPending) : une requête désactivée reste « pending » sans charger. */}
+          {images.isLoading ? <LoadingState label="Chargement des images…" /> : null}
 
           {images.isError ? (
             <ErrorState

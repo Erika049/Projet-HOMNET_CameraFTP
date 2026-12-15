@@ -1,4 +1,5 @@
-import { apiRequest, isMockModeEnabled } from "../../lib/api/client";
+import { api } from "../../lib/api-client";
+import { isMockModeEnabled } from "../../lib/api/client";
 import { mockCameras, mockClient, mockOffer, mockSummary } from "./mock-data";
 import {
   createMockEvidenceProtection,
@@ -42,12 +43,12 @@ function mockResponse<T>(value: T): Promise<T> {
 
 export function fetchClientProfile(): Promise<ClientProfile> {
   if (isMockModeEnabled()) return mockResponse(mockClient);
-  return apiRequest<ClientProfile>("/portal/profile");
+  return api<ClientProfile>("/portal/profile");
 }
 
 export function fetchCameras(): Promise<PortalCamera[]> {
   if (isMockModeEnabled()) return mockResponse(mockCameras);
-  return apiRequest<PortalCamera[]>("/portal/cameras");
+  return api<PortalCamera[]>("/portal/cameras");
 }
 
 export function fetchSummary(): Promise<ClientSummary> {
@@ -62,27 +63,28 @@ export function fetchSummary(): Promise<ClientSummary> {
       videosInProgress,
     });
   }
-  return apiRequest<ClientSummary>("/portal/summary");
+  return api<ClientSummary>("/portal/summary");
 }
 
 export function fetchOffer(): Promise<Offer> {
   if (isMockModeEnabled()) return mockResponse(mockOffer);
-  return apiRequest<Offer>("/portal/offer");
+  return api<Offer>("/portal/offer");
 }
 
 export function fetchImages(query: ImageQuery = {}): Promise<ImagePage> {
   if (isMockModeEnabled()) return mockResponse(queryMockImages(query));
 
-  const params = new URLSearchParams();
-  if (query.cameraId) params.set("cameraId", query.cameraId);
-  if (query.from) params.set("from", query.from);
-  if (query.to) params.set("to", query.to);
-  if (query.page) params.set("page", `${query.page}`);
-  if (query.pageSize) params.set("pageSize", `${query.pageSize}`);
-  if (query.order) params.set("order", query.order);
-
-  const search = params.toString();
-  return apiRequest<ImagePage>(`/portal/images${search ? `?${search}` : ""}`);
+  return api<ImagePage>("/portal/images", {
+    query: {
+      cameraId: query.cameraId,
+      from: query.from,
+      to: query.to,
+      // page et pageSize sont « coercibles » côté schéma (type d’entrée unknown).
+      page: query.page === undefined ? undefined : Number(query.page),
+      pageSize: query.pageSize === undefined ? undefined : Number(query.pageSize),
+      order: query.order,
+    },
+  });
 }
 
 export function fetchVideos(): Promise<VideoRequest[]> {
@@ -90,27 +92,20 @@ export function fetchVideos(): Promise<VideoRequest[]> {
     advanceMockVideoGenerations();
     return mockResponse([...mockVideos]);
   }
-  return apiRequest<VideoRequest[]>("/portal/videos");
+  return api<VideoRequest[]>("/portal/videos");
 }
 
 export function fetchVideoPreview(query: VideoPreviewQuery): Promise<VideoPreview> {
   if (isMockModeEnabled()) return mockResponse(buildMockVideoPreview(query));
 
-  const params = new URLSearchParams({
-    cameraId: query.cameraId,
-    from: query.from,
-    to: query.to,
-    cadence: `${query.cadence}`,
+  return api<VideoPreview>("/portal/videos/preview", {
+    query: { cameraId: query.cameraId, from: query.from, to: query.to, cadence: query.cadence },
   });
-  return apiRequest<VideoPreview>(`/portal/videos/preview?${params.toString()}`);
 }
 
 export function createVideoRequest(input: CreateVideoInput): Promise<VideoRequest> {
   if (isMockModeEnabled()) return mockResponse(createMockVideoRequest(input));
-  return apiRequest<VideoRequest>("/portal/videos", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
+  return api<VideoRequest>("/portal/videos", { method: "POST", body: input });
 }
 
 export function deleteVideo(id: string): Promise<void> {
@@ -118,40 +113,32 @@ export function deleteVideo(id: string): Promise<void> {
     deleteMockVideo(id);
     return mockResponse<void>(undefined);
   }
-  return apiRequest<void>(`/portal/videos/${id}`, { method: "DELETE" });
+  return api<void>(`/portal/videos/${id}`, { method: "DELETE" });
 }
 
 export function fetchExportRequests(): Promise<ExportRequest[]> {
   if (isMockModeEnabled()) return mockResponse([...mockExports]);
-  return apiRequest<ExportRequest[]>("/portal/exports");
+  return api<ExportRequest[]>("/portal/exports");
 }
 
 export function createExportRequest(input: CreateExportInput): Promise<ExportRequest> {
   if (isMockModeEnabled()) return mockResponse(createMockExportRequest(input));
-  return apiRequest<ExportRequest>("/portal/exports", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
+  return api<ExportRequest>("/portal/exports", { method: "POST", body: input });
 }
 
 export function fetchEvidenceProtections(): Promise<EvidenceProtection[]> {
   if (isMockModeEnabled()) return mockResponse([...mockProtections]);
-  return apiRequest<EvidenceProtection[]>("/portal/protections");
+  return api<EvidenceProtection[]>("/portal/protections");
 }
 
 export function createEvidenceProtection(
   input: CreateEvidenceProtectionInput,
 ): Promise<EvidenceProtection> {
   if (isMockModeEnabled()) return mockResponse(createMockEvidenceProtection(input));
-  return apiRequest<EvidenceProtection>("/portal/protections", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
+  return api<EvidenceProtection>("/portal/protections", { method: "POST", body: input });
 }
 
 export function renewEvidenceProtection(id: string): Promise<EvidenceProtection> {
   if (isMockModeEnabled()) return mockResponse(renewMockEvidenceProtection(id));
-  return apiRequest<EvidenceProtection>(`/portal/protections/${id}/renew`, {
-    method: "POST",
-  });
+  return api<EvidenceProtection>(`/portal/protections/${id}/renew`, { method: "POST" });
 }

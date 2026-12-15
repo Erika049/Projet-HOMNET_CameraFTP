@@ -166,6 +166,10 @@ describe("Portail client (e2e)", () => {
       clientName: "Chantier E2E",
       accountType: expect.stringMatching(/^Client CLI-/),
     });
+    expect(profile.body.support).toEqual({
+      email: expect.anything(),
+      phone: expect.anything(),
+    });
 
     const summary = await agent.get("/api/v1/portal/summary").expect(200);
     expect(summary.body).toMatchObject({

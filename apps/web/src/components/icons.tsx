@@ -39,9 +39,8 @@ export function IconDashboard(props: IconProps) {
 export function IconCamera(props: IconProps) {
   return (
     <IconBase {...props}>
-      <rect x="3" y="7" width="18" height="13" rx="2" />
-      <path d="m8 7 1.5-2h5L16 7" />
-      <circle cx="12" cy="13.5" r="3.5" />
+      <rect x="3" y="7" width="13" height="10" rx="2" />
+      <path d="m16 10.5 5-3v9l-5-3" />
     </IconBase>
   );
 }

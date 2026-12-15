@@ -1,0 +1,7 @@
+/* Encart « Besoin d'aide ? » de la barre latérale (fond #EFF6FF des maquettes). */
+.help {
+  margin-top: auto;
+  padding: 14px 12px;
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-homnet-0);
+}

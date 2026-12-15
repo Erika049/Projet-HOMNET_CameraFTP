@@ -10,6 +10,7 @@ export const mockClient: ClientProfile = {
   clientName: "BTP Ndjock",
   initials: "AK",
   accountType: "Client · BTP Ndjock",
+  support: { email: "support@homnet.cm", phone: "+237 6 90 00 00 00" },
 };
 
 export const mockCameras: PortalCamera[] = [
