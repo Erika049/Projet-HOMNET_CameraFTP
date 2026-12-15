@@ -1,4 +1,4 @@
-import { Center, Loader, Paper, Stack, Text, Title } from "@mantine/core";
+import { Paper, Stack, Text, Title } from "@mantine/core";
 import type { Permission } from "@camera-ftp/shared";
 import type { ReactNode } from "react";
 import { Navigate, Outlet, Route, useLocation } from "react-router-dom";
@@ -24,40 +24,20 @@ import { OffersPage } from "../features/admin/offers/OffersPage";
 import { RequestsPage } from "../features/admin/requests/RequestsPage";
 import { ParametresPage } from "../features/admin/settings/ParametresPage";
 import { SupervisionPage } from "../features/admin/supervision/SupervisionPage";
-import { ChangePasswordPage } from "../features/identity/ChangePasswordPage";
-import { ForgotPasswordPage } from "../features/identity/ForgotPasswordPage";
-import { LoginPage } from "../features/identity/LoginPage";
-import { ResetPasswordPage } from "../features/identity/ResetPasswordPage";
-import { can, homeFor, useSession } from "../lib/session";
+import { can, useSession } from "../lib/session";
+import { RequireStaff } from "./guards";
 
 /**
- * Routes du module identité (Dév. 2), séparées du portail client (Dév. 3) :
- * connexion réelle avec OTP, mot de passe oublié, lien de réinitialisation et console HOMNET.
- * Le portail client garde ses propres écrans ; le branchement de sa connexion sur l'API
- * (`/admin/connexion` ou `authApi`) est à décider avec Lionel.
+ * Routes de la console HOMNET (support et administrateurs). L'authentification est commune
+ * à tous les profils et déclarée dans `AuthRoutes`.
  */
 export function consoleRoutes() {
   return (
     <>
-      <Route
-        path="/admin/connexion"
-        element={
-          <PublicOnly>
-            <LoginPage />
-          </PublicOnly>
-        }
-      />
-      <Route path="/admin/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
-      <Route path="/admin/changer-mot-de-passe" element={<ChangePasswordPage />} />
-      <Route path="/reinitialiser-mot-de-passe" element={<ResetPasswordPage />} />
-
       <Route element={<RequireStaff />}>
         <Route element={<AdminShell />}>
           <Route path="/admin" element={<Navigate to="/admin/tableau-de-bord" replace />} />
-          <Route
-            path="/admin/tableau-de-bord"
-            element={<DashboardPage />}
-          />
+          <Route path="/admin/tableau-de-bord" element={<DashboardPage />} />
           <Route
             path="/admin/clients"
             element={
@@ -106,10 +86,7 @@ export function consoleRoutes() {
               </Guard>
             }
           />
-          <Route
-            path="/admin/supervision"
-            element={<SupervisionPage />}
-          />
+          <Route path="/admin/supervision" element={<SupervisionPage />} />
           <Route
             path="/admin/journal"
             element={
@@ -131,38 +108,6 @@ export function consoleRoutes() {
       </Route>
     </>
   );
-}
-
-function FullPageLoader() {
-  return (
-    <Center h="100vh">
-      <Loader />
-    </Center>
-  );
-}
-
-function PublicOnly({ children }: { children: ReactNode }) {
-  const { data: user, isLoading } = useSession();
-  if (isLoading) return <FullPageLoader />;
-  return user ? <Navigate to={homeFor(user)} replace /> : <>{children}</>;
-}
-
-function RequireStaff() {
-  const { data: user, isLoading } = useSession();
-  const location = useLocation();
-  if (isLoading) return <FullPageLoader />;
-  if (!user) {
-    return (
-      <Navigate
-        to="/admin/connexion"
-        replace
-        state={{ from: location.pathname + location.search }}
-      />
-    );
-  }
-  if (user.mustChangePassword) return <Navigate to="/admin/changer-mot-de-passe" replace />;
-  if (user.role === "CLIENT") return <Navigate to="/" replace />;
-  return <Outlet />;
 }
 
 function Guard({ permission, children }: { permission: Permission; children: ReactNode }) {

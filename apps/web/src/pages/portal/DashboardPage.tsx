@@ -17,12 +17,17 @@ import { ErrorState } from "../../components/feedback/ErrorState";
 import { LoadingState } from "../../components/feedback/LoadingState";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { IconAlert, IconVideo } from "../../components/icons";
-import { useAuth } from "../../features/auth/AuthContext";
 import { GalleryImageCard } from "../../features/portal/components/GalleryImageCard";
 import { OfferSummaryCard } from "../../features/portal/components/OfferSummaryCard";
 import { StatCard } from "../../features/portal/components/StatCard";
 import { CameraStatusBadge } from "../../features/portal/components/StatusBadge";
-import { useCameras, useImages, useOffer, useSummary } from "../../features/portal/hooks";
+import {
+  useCameras,
+  useClientProfile,
+  useImages,
+  useOffer,
+  useSummary,
+} from "../../features/portal/hooks";
 import {
   formatBytes,
   formatElapsed,
@@ -32,7 +37,7 @@ import {
 } from "../../lib/format";
 
 export function DashboardPage() {
-  const { session } = useAuth();
+  const { data: profile } = useClientProfile();
   const navigate = useNavigate();
   const summary = useSummary();
   const cameras = useCameras();
@@ -53,7 +58,6 @@ export function DashboardPage() {
   }
 
   const data = summary.data;
-  const profile = session?.profile;
   const firstName = profile?.displayName.split(/\s+/)[0] ?? "Awa";
   const delta = formatPercentDelta(data.imagesToday, data.imagesYesterday);
   const offlineCamera = cameras.data?.find((camera) => camera.status === "offline");

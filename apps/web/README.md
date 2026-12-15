@@ -45,15 +45,11 @@ Le portail est disponible sur `http://localhost:5173`.
 
 ## Mode démonstration
 
-Le portail utilise des données simulées par défaut. Pour brancher l'API réelle, définir
-`VITE_USE_MOCKS=false` et `VITE_API_URL` dans le `.env` à la racine du monorepo.
-
-Compte de démonstration :
-
-- Identifiant : `awa.kamga` (ou tout autre identifiant non vide).
-- Mot de passe : n'importe quelle valeur non vide.
-- Code de vérification : `123456`.
-- Pour tester le changement obligatoire : identifiant `awa.kamga.temporaire`.
+`VITE_USE_MOCKS=true` (dans le `.env` à la racine du monorepo) remplace les données de
+l'espace client par des données simulées. L'authentification n'est jamais simulée : la
+connexion passe toujours par l'API (`/api/v1/auth`), avec les comptes de développement
+(`admin`, `support`, `client-demo`) et le code OTP affiché dans le bandeau orange. Laisser
+`VITE_USE_MOCKS=false` pour travailler sur les vraies données.
 
 Les données simulées couvrent le client **BTP Ndjock / Awa Kamga**, quatre caméras et
 l'offre **Premium** (7 + 30 jours de conservation, 10 caméras, 50 vidéos et 2 générations
@@ -97,13 +93,19 @@ apps/web/
 
 ## Routes
 
-### Public
+### Authentification (commune à tous les profils)
 
-- `/login` : connexion.
-- `/otp` : validation du code WhatsApp ou SMS.
+Clients, support et administrateurs utilisent les mêmes écrans et les mêmes adresses
+(`AUTH_ROUTES` dans `src/lib/session.ts`). Après le code OTP, chaque profil rejoint son
+espace : `/` pour un client, `/admin/...` pour HOMNET.
+
+- `/connexion` : identifiant et mot de passe, puis code WhatsApp ou SMS.
 - `/mot-de-passe-oublie` : demande de réinitialisation.
-- `/reinitialisation?token=...` : nouveau mot de passe via lien administrateur.
-- `/changement-mot-de-passe` : remplacement obligatoire d'un mot de passe temporaire.
+- `/reinitialiser-mot-de-passe?token=...` : nouveau mot de passe via le lien reçu.
+- `/changer-mot-de-passe` : remplacement d'un mot de passe temporaire ou changement volontaire.
+
+Les anciennes adresses (`/login`, `/otp`, `/admin/connexion`, `/changement-mot-de-passe`…)
+redirigent vers ces écrans.
 
 ### Client (protégé)
 
@@ -122,7 +124,7 @@ apps/web/
 - Les données serveur sont gérées par TanStack Query. Pas de duplication dans un store global.
 - Aucun jeton sensible n'est stocké dans `localStorage`. Les sessions reposeront sur des cookies
   `httpOnly`.
-- Les routes client sont protégées par `RequireAuth` et le changement de mot de passe forcé.
+- Les routes client (`RequireClient`) et console (`RequireStaff`) partagent la même session (`src/routes/guards.tsx`) : sans session, retour à `/connexion` ; mot de passe temporaire, passage obligé par `/changer-mot-de-passe` ; chaque profil est renvoyé vers son espace.
 - L'interface est en français.
 - Les erreurs affichées sont compréhensibles par un utilisateur non technique.
 - Les images seront chargées via l'API avec des URLs signées, jamais depuis un bucket public.

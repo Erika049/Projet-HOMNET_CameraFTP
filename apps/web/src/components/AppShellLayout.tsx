@@ -2,9 +2,8 @@ import { Avatar, Box, Group, Menu, Stack, Text, TextInput, UnstyledButton } from
 import { ROLE_LABELS } from "@camera-ftp/shared";
 import type { ComponentType, ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { authApi } from "../lib/api/identity";
 import { initials } from "../lib/identity-format";
-import { useSession, useSetSession } from "../lib/session";
+import { AUTH_ROUTES, useSession, useSignOut } from "../lib/session";
 import { NotificationsBell } from "../features/notifications/NotificationsBell";
 import { Brand } from "./Brand";
 import { IconLock, IconLogout, IconSearch } from "./ui-icons";
@@ -32,14 +31,8 @@ interface Props {
  */
 export function AppShellLayout({ section, nav, children, searchPlaceholder }: Props) {
   const { data: user } = useSession();
-  const setSession = useSetSession();
   const navigate = useNavigate();
-
-  async function logout() {
-    await authApi.logout().catch(() => undefined);
-    setSession(null);
-    navigate("/admin/connexion", { replace: true });
-  }
+  const logout = useSignOut();
 
   const subtitle = user
     ? user.role === "CLIENT"
@@ -122,7 +115,7 @@ export function AppShellLayout({ section, nav, children, searchPlaceholder }: Pr
                 <Menu.Label>{user?.login}</Menu.Label>
                 <Menu.Item
                   leftSection={<IconLock size={16} />}
-                  onClick={() => navigate("/admin/changer-mot-de-passe")}
+                  onClick={() => navigate(AUTH_ROUTES.CHANGE_PASSWORD)}
                 >
                   Changer mon mot de passe
                 </Menu.Item>

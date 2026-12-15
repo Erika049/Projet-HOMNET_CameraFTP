@@ -2,6 +2,7 @@ import { Alert, Button, Loader, Stack, Text, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { AUTH_ROUTES } from "../../lib/session";
 import { AuthLayout } from "../../components/AuthLayout";
 import { errorMessage } from "../../lib/api-client";
 import { authApi } from "../../lib/api/identity";
@@ -66,7 +67,7 @@ export function ResetPasswordPage() {
               dépassée. Demandez un nouveau code ou contactez le support HOMNET.
             </Text>
           </Alert>
-          <Button component={Link} to="/admin/mot-de-passe-oublie" size="md">
+          <Button component={Link} to={AUTH_ROUTES.FORGOT_PASSWORD} size="md">
             Mot de passe oublié
           </Button>
         </Stack>
