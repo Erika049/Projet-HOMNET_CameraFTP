@@ -66,6 +66,9 @@ export const AUDIT_ACTIONS = {
   "file.access_denied": { label: "Accès refusé à un fichier", category: "SECURITY" },
   "file.links_revoked": { label: "Liens de téléchargement révoqués", category: "SECURITY" },
   "export.requested": { label: "Demande d'export d'images", category: "DATA" },
+  "export.created": { label: "Export d'archive initié par HOMNET", category: "DATA" },
+  "export.prepared": { label: "Archive d'export préparée", category: "DATA" },
+  "export.failed": { label: "Échec de préparation d'un export", category: "DATA" },
   "evidence.protection_requested": { label: "Demande de protection de preuves", category: "DATA" },
   "evidence.renewal_requested": {
     label: "Demande de renouvellement de protection",
