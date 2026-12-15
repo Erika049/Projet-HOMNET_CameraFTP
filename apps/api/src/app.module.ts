@@ -11,6 +11,7 @@ import { AdminModule } from "./modules/admin/admin.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { CamerasModule } from "./modules/cameras/cameras.module";
 import { ClientsModule } from "./modules/clients/clients.module";
+import { IngestionModule } from "./modules/ingestion/ingestion.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PortalModule } from "./modules/portal/portal.module";
@@ -29,6 +30,7 @@ import { VideoModule } from "./modules/video/video.module";
     IdentityModule,
     ClientsModule,
     CamerasModule,
+    IngestionModule,
     VideoModule,
     AdminModule,
     PortalModule,

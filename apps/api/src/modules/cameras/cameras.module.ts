@@ -20,6 +20,13 @@ import { SftpgoGateway } from "./sftpgo.gateway";
     SftpgoGateway,
     { provide: SFTPGO_CONFIG, useFactory: loadSftpgoConfig },
   ],
-  exports: [CamerasPresenter, CamerasRepository, CamerasService, CameraTransferAccountsService],
+  exports: [
+    CamerasPresenter,
+    CamerasRepository,
+    CamerasService,
+    CameraTransferAccountsService,
+    SftpgoGateway,
+    SFTPGO_CONFIG,
+  ],
 })
 export class CamerasModule {}
