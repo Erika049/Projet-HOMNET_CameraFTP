@@ -2,21 +2,26 @@ import {
   Button,
   Card,
   Group,
+  Modal,
   Pagination,
   Paper,
+  Select,
+  SimpleGrid,
   Stack,
   Table,
   Text,
+  Textarea,
   TextInput,
   Title,
   UnstyledButton,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import type { DemandeItem, DemandeKind } from "@camera-ftp/shared";
+import type { CreateAdminExportInput, DemandeItem, DemandeKind } from "@camera-ftp/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
 import { consoleApi } from "../../../lib/api/console";
+import { clientsApi } from "../../../lib/api/identity";
 import { can, useSession } from "../../../lib/session";
 
 type Tab = "pending" | "ongoing" | "history";
@@ -88,6 +93,14 @@ export function RequestsPage() {
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [exportForm, setExportForm] = useState({
+    clientId: "",
+    cameraId: "",
+    from: "",
+    to: "",
+    reason: "",
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "requests", tab, page],
@@ -129,6 +142,42 @@ export function RequestsPage() {
     onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
   });
 
+  const clients = useQuery({
+    queryKey: ["clients", "filter"],
+    queryFn: () => clientsApi.list({ page: 1, limit: 100 }),
+    enabled: createOpen,
+    staleTime: 300_000,
+  });
+
+  const exportCameras = useQuery({
+    queryKey: ["admin", "cameras", "export-form", exportForm.clientId],
+    queryFn: () =>
+      consoleApi.cameras({ page: 1, limit: 100, clientId: exportForm.clientId }),
+    enabled: createOpen && !!exportForm.clientId,
+  });
+
+  const createExport = useMutation({
+    mutationFn: (body: CreateAdminExportInput) => consoleApi.createAdminExport(body),
+    onSuccess: () => {
+      notifications.show({
+        color: "teal",
+        message: "Export initié : l'archive sera préparée puis mise à disposition.",
+      });
+      setCreateOpen(false);
+      setExportForm({ clientId: "", cameraId: "", from: "", to: "", reason: "" });
+      invalidate();
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
+  const downloadArchive = useMutation({
+    mutationFn: (id: string) => consoleApi.adminExportDownload(id),
+    onSuccess: (link) => {
+      window.open(link.url, "_blank", "noopener");
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
   const canDecide = can(user, "exports.validate");
   const counts = data?.counts ?? { pending: 0, ongoing: 0, history: 0 };
   const countOf = (t: Tab) =>
@@ -139,14 +188,21 @@ export function RequestsPage() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={1} fz={24} fw={700}>
-          Demandes
-        </Title>
-        <Text size="sm" c="#94A3B8">
-          Exports d'archives et Protections des preuves à traiter
-        </Text>
-      </div>
+      <Group justify="space-between" align="flex-end">
+        <div>
+          <Title order={1} fz={24} fw={700}>
+            Demandes
+          </Title>
+          <Text size="sm" c="#94A3B8">
+            Exports d'archives et Protections des preuves à traiter
+          </Text>
+        </div>
+        {canDecide && (
+          <Button variant="default" onClick={() => setCreateOpen(true)}>
+            Initier un export
+          </Button>
+        )}
+      </Group>
 
       <div style={{ display: "flex", gap: 24, borderBottom: "1px solid #E2E8F0" }}>
         {TABS.map((t) => (
@@ -369,6 +425,17 @@ export function RequestsPage() {
                     </div>
                   </>
                 )}
+                {selected.kind === "EXPORT" && selected.status === "READY" && canDecide && (
+                  <Button
+                    variant="default"
+                    fullWidth
+                    mb="md"
+                    loading={downloadArchive.isPending}
+                    onClick={() => downloadArchive.mutate(selected.id)}
+                  >
+                    Télécharger l'archive
+                  </Button>
+                )}
                 {(!canDecide || !decidable) && (
                   <Text size="xs" c="#94A3B8">
                     {decidable ? "Votre rôle ne permet pas de traiter cette demande." : "Demande déjà traitée."}
@@ -383,6 +450,95 @@ export function RequestsPage() {
           )}
         </Card>
       </div>
+
+      <Modal
+        opened={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Initier un export d'archive"
+        size="lg"
+      >
+        <Stack>
+          <Text size="sm" c="dimmed">
+            L'export porte sur les images du client, y compris celles archivées ou masquées
+            pour lui. L'archive est préparée puis disponible au téléchargement pendant
+            7 jours.
+          </Text>
+          <SimpleGrid cols={2}>
+            <Select
+              label="Client *"
+              placeholder="Choisir un client"
+              data={(clients.data?.items ?? []).map((c) => ({
+                value: c.id,
+                label: c.companyName,
+              }))}
+              value={exportForm.clientId || null}
+              onChange={(v) =>
+                setExportForm((f) => ({ ...f, clientId: v ?? "", cameraId: "" }))
+              }
+              searchable
+            />
+            <Select
+              label="Caméra"
+              placeholder="Toutes les caméras"
+              data={(exportCameras.data?.items ?? []).map((c) => ({
+                value: c.id,
+                label: c.name,
+              }))}
+              value={exportForm.cameraId || null}
+              onChange={(v) => setExportForm((f) => ({ ...f, cameraId: v ?? "" }))}
+              clearable
+              searchable
+              disabled={!exportForm.clientId}
+            />
+            <TextInput
+              type="date"
+              label="Du *"
+              value={exportForm.from}
+              onChange={(e) => setExportForm((f) => ({ ...f, from: e.currentTarget.value }))}
+            />
+            <TextInput
+              type="date"
+              label="Au *"
+              value={exportForm.to}
+              onChange={(e) => setExportForm((f) => ({ ...f, to: e.currentTarget.value }))}
+            />
+          </SimpleGrid>
+          <Textarea
+            label="Motif"
+            placeholder="Motif de l'export (dossier client, demande support…)"
+            value={exportForm.reason}
+            onChange={(e) => setExportForm((f) => ({ ...f, reason: e.currentTarget.value }))}
+            maxLength={500}
+            autosize
+            minRows={2}
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setCreateOpen(false)}>
+              Annuler
+            </Button>
+            <Button
+              loading={createExport.isPending}
+              disabled={
+                !exportForm.clientId ||
+                !exportForm.from ||
+                !exportForm.to ||
+                exportForm.to < exportForm.from
+              }
+              onClick={() =>
+                createExport.mutate({
+                  clientId: exportForm.clientId,
+                  cameraId: exportForm.cameraId || null,
+                  from: new Date(`${exportForm.from}T00:00:00`).toISOString(),
+                  to: new Date(`${exportForm.to}T23:59:59.999`).toISOString(),
+                  reason: exportForm.reason.trim() || undefined,
+                })
+              }
+            >
+              Lancer l'export
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
 
       <style>{`
         @media (max-width: 900px) {

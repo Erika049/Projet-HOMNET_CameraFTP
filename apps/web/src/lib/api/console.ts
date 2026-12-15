@@ -1,4 +1,5 @@
 import type {
+  AdminExportResult,
   ArchiveFolderPage,
   ArchiveFolderQuery,
   ArchiveVisibilityAction,
@@ -7,10 +8,12 @@ import type {
   CameraListPage,
   CameraManagedStatus,
   CameraTransferCredentials,
+  CreateAdminExportInput,
   CreateCameraInput,
   CreateCameraResult,
   DashboardResponse,
   DemandeKind,
+  DownloadLink,
   DemandePage,
   DemandeQuery,
   PlanCreateInput,
@@ -92,6 +95,11 @@ export const consoleApi = {
         limit: params.limit,
       },
     }),
+  createAdminExport: (body: CreateAdminExportInput) =>
+    api<AdminExportResult>("/admin/exports", { method: "POST", body }),
+  adminExportDownload: (id: string) =>
+    api<DownloadLink>(`/admin/exports/${id}/download`),
+
   approveExport: (id: string) =>
     api<void>(`/admin/requests/exports/${id}/approve`, { method: "POST" }),
   rejectExport: (id: string, reason: string) =>

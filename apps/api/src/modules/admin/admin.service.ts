@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type {
   DashboardResponse,
   DemandeItem,
@@ -19,6 +19,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { NotificationsService } from "../notifications/notifications.service";
+import { EXPORT_JOB_QUEUE, type ExportJobQueue } from "../exports/export-job.queue";
 
 const DAY_MS = 86_400_000;
 const OFFLINE_THRESHOLD_MS = 30 * 60 * 1000;
@@ -47,6 +48,7 @@ export class AdminConsoleService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly settings: PlatformSettingsService,
+    @Inject(EXPORT_JOB_QUEUE) private readonly exportJobs: ExportJobQueue,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -470,6 +472,9 @@ export class AdminConsoleService {
       clientId: request.clientId,
       reason,
     });
+    if (status === "APPROVED") {
+      await this.exportJobs.enqueue({ exportRequestId: id });
+    }
   }
 
   async reviewEvidence(

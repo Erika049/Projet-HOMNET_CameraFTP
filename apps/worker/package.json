@@ -8,11 +8,12 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test src/queues/timelapse/timelapse-plan.test.ts src/queues/timelapse/timelapse.processor.test.ts"
+    "test": "tsx --test src/queues/timelapse/timelapse-plan.test.ts src/queues/timelapse/timelapse.processor.test.ts src/queues/exports/export.processor.test.ts"
   },
   "dependencies": {
     "@camera-ftp/shared": "0.1.0",
     "@prisma/client": "6.16.0",
+    "archiver": "8.0.0",
     "bullmq": "6.7.10",
     "dotenv": "18.0.10",
     "ioredis": "6.1.0",
@@ -21,6 +22,7 @@
     "sharp": "0.35.6"
   },
   "devDependencies": {
+    "@types/archiver": "8.0.0",
     "@types/node": "26.6.11",
     "tsx": "4.23.15"
   }
