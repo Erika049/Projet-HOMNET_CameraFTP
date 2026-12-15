@@ -5,6 +5,7 @@ import {
   createTransferUsername,
   isTransferAccountEnabled,
 } from "./camera-transfer-accounts.service";
+import type { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import type { ClientLifecycleHooks } from "../clients/client-lifecycle.hooks";
 import type { CamerasRepository } from "./cameras.repository";
 import type { SftpgoConfig } from "./sftpgo.config";
@@ -43,13 +44,17 @@ describe("CameraTransferAccountsService", () => {
     setUserEnabled: jest.fn(),
     resetPassword: jest.fn(),
     deleteUser: jest.fn(),
+    setMaxUploadFileSize: jest.fn(),
   };
   const repository = {
     markPasswordReset: jest.fn(),
     findTransferAccountsByClient: jest.fn(),
     updateTransferAccountStatus: jest.fn(),
+    listTransferAccountUsernames: jest.fn(),
   };
   const hooks = { register: jest.fn() };
+  // Paramètres en base : taille maximale de réception (Mo).
+  const settings = { get: jest.fn() };
   let service: CameraTransferAccountsService;
 
   beforeEach(() => {
@@ -59,6 +64,10 @@ describe("CameraTransferAccountsService", () => {
       gateway as unknown as SftpgoGateway,
       repository as unknown as CamerasRepository,
       hooks as unknown as ClientLifecycleHooks,
+      settings as unknown as PlatformSettingsService,
+    );
+    settings.get.mockImplementation((key: string, fallback: unknown) =>
+      Promise.resolve(key === "reception.max_file_size_mb" ? 8 : fallback),
     );
     service.onModuleInit();
   });
@@ -89,7 +98,30 @@ describe("CameraTransferAccountsService", () => {
     expect(gateway.createCameraUser).toHaveBeenCalledWith({
       ...result.credentials,
       enabled: true,
+      maxUploadFileSize: 8 * 1024 * 1024,
     });
+  });
+
+  it("taille invalide en base : le compte reçoit la limite par défaut de 5 Mo", async () => {
+    settings.get.mockImplementation((key: string, fallback: unknown) =>
+      Promise.resolve(key === "reception.max_file_size_mb" ? "beaucoup" : fallback),
+    );
+    await service.provision(CAMERA_ID, "PENDING", "ACTIVE");
+    expect(gateway.createCameraUser).toHaveBeenCalledWith(
+      expect.objectContaining({ maxUploadFileSize: 5 * 1024 * 1024 }),
+    );
+  });
+
+  it("applique la taille maximale à tous les comptes et compte les échecs", async () => {
+    repository.listTransferAccountUsernames.mockResolvedValue(["cam-a", "cam-b", "cam-c"]);
+    gateway.setMaxUploadFileSize
+      .mockResolvedValueOnce(true)
+      .mockRejectedValueOnce(new Error("SFTPGo indisponible"))
+      .mockResolvedValueOnce(false);
+
+    await expect(service.applyUploadLimit()).resolves.toEqual({ updated: 1, failed: 1 });
+    expect(gateway.setMaxUploadFileSize).toHaveBeenCalledWith("cam-a", 8 * 1024 * 1024);
+    expect(gateway.setMaxUploadFileSize).toHaveBeenCalledTimes(3);
   });
 
   it("provisionne un compte suspendu si le client est suspendu", async () => {

@@ -223,9 +223,60 @@ export interface SettingItem {
   value: unknown;
   description: string | null;
   updatedAt: string;
+  /** Avertissement non bloquant après une mise à jour (ex. application partielle). */
+  warning?: string;
 }
 
 export const settingUpdateSchema = z.object({
   value: z.unknown(),
 });
 export type SettingUpdateInput = z.infer<typeof settingUpdateSchema>;
+
+// --- Réception des images (CAM-10, docs/security.md §6, ADR-0007) --------------------
+
+/** Formats d'image reconnus : JPEG et PNG obligatoires, BMP et WebP activables. */
+export const IMAGE_FORMATS = ["jpeg", "png", "bmp", "webp"] as const;
+export type ImageFormat = (typeof IMAGE_FORMATS)[number];
+export const MANDATORY_IMAGE_FORMATS: readonly ImageFormat[] = ["jpeg", "png"];
+export const IMAGE_FORMAT_LABELS: Record<ImageFormat, string> = {
+  jpeg: "JPEG",
+  png: "PNG",
+  bmp: "BMP",
+  webp: "WebP",
+};
+
+export const RECEPTION_SETTINGS = {
+  maxFileSizeMb: "reception.max_file_size_mb",
+  allowedFormats: "reception.allowed_formats",
+} as const;
+
+export const RECEPTION_DEFAULTS = {
+  maxFileSizeMb: 5,
+  allowedFormats: [...MANDATORY_IMAGE_FORMATS] as ImageFormat[],
+};
+
+/** Bornes de la taille maximale d'une image, en mégaoctets (Mo = 1 048 576 octets). */
+export const RECEPTION_MAX_FILE_SIZE_MB = { min: 1, max: 20 } as const;
+
+export const receptionMaxFileSizeSchema = z
+  .number("Taille invalide.")
+  .int("Nombre entier de Mo.")
+  .min(RECEPTION_MAX_FILE_SIZE_MB.min, `Au moins ${RECEPTION_MAX_FILE_SIZE_MB.min} Mo.`)
+  .max(RECEPTION_MAX_FILE_SIZE_MB.max, `${RECEPTION_MAX_FILE_SIZE_MB.max} Mo au plus.`);
+
+export const receptionAllowedFormatsSchema = z
+  .array(z.enum(IMAGE_FORMATS, "Format inconnu."))
+  .refine((list) => new Set(list).size === list.length, "Format en double.")
+  .refine(
+    (list) => MANDATORY_IMAGE_FORMATS.every((f) => list.includes(f)),
+    "JPEG et PNG sont obligatoires.",
+  );
+
+/**
+ * Validation serveur par clé : un paramètre listé ici est refusé s'il ne respecte pas son
+ * schéma. Les autres clés restent libres (valeurs choisies dans des listes fermées à l'écran).
+ */
+export const SETTING_VALUE_SCHEMAS: Record<string, z.ZodType> = {
+  [RECEPTION_SETTINGS.maxFileSizeMb]: receptionMaxFileSizeSchema,
+  [RECEPTION_SETTINGS.allowedFormats]: receptionAllowedFormatsSchema,
+};

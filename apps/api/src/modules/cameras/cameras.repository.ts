@@ -162,4 +162,13 @@ export class CamerasRepository {
       cameraStatus: account.camera.status,
     }));
   }
+
+  /** Tous les comptes de transfert, pour réappliquer un réglage global (taille maximale…). */
+  async listTransferAccountUsernames(): Promise<string[]> {
+    const accounts = await this.prisma.transferAccount.findMany({
+      select: { username: true },
+      orderBy: { createdAt: "asc" },
+    });
+    return accounts.map((account) => account.username);
+  }
 }

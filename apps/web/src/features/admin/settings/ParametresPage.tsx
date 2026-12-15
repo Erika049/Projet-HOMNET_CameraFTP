@@ -1,7 +1,9 @@
 import {
   Button,
+  Checkbox,
   Group,
   Loader,
+  NumberInput,
   Paper,
   Select,
   SimpleGrid,
@@ -13,6 +15,15 @@ import {
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
+import {
+  IMAGE_FORMAT_LABELS,
+  IMAGE_FORMATS,
+  type ImageFormat,
+  MANDATORY_IMAGE_FORMATS,
+  RECEPTION_MAX_FILE_SIZE_MB,
+  RECEPTION_SETTINGS,
+  SETTING_VALUE_SCHEMAS,
+} from "@camera-ftp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { IconHelp } from "../../../components/icons";
@@ -24,13 +35,14 @@ const TABS = [
   { value: "general", label: "Général" },
   { value: "notifications", label: "Notifications" },
   { value: "security", label: "Sécurité" },
+  { value: "reception", label: "Réception" },
   { value: "retention", label: "Conservation" },
   { value: "team", label: "Équipe HOMNET" },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
 
-type FieldKind = "text" | "email" | "select" | "toggle";
+type FieldKind = "text" | "email" | "select" | "toggle" | "number" | "formats";
 
 interface FieldDef {
   key: string;
@@ -39,8 +51,12 @@ interface FieldDef {
   /** Options pour kind=select : la valeur stockée est convertie via `parse`. */
   options?: { value: string; label: string }[];
   parse?: (raw: string) => unknown;
-  /** Description sous le libellé (interrupteurs). */
+  /** Description sous le libellé (interrupteurs) ou sous le champ (nombre, formats). */
   hint?: string;
+  /** Bornes et unité pour kind=number. */
+  min?: number;
+  max?: number;
+  suffix?: string;
 }
 
 const toNumber = (v: unknown) => {
@@ -149,6 +165,24 @@ const NOTIFICATION_FIELDS: FieldDef[] = [
   },
 ];
 
+const RECEPTION_FIELDS: FieldDef[] = [
+  {
+    key: RECEPTION_SETTINGS.maxFileSizeMb,
+    label: "Taille maximale d'une image",
+    kind: "number",
+    min: RECEPTION_MAX_FILE_SIZE_MB.min,
+    max: RECEPTION_MAX_FILE_SIZE_MB.max,
+    suffix: " Mo",
+    hint: `Entre ${RECEPTION_MAX_FILE_SIZE_MB.min} et ${RECEPTION_MAX_FILE_SIZE_MB.max} Mo. Appliquée aussitôt aux comptes de transfert des caméras.`,
+  },
+  {
+    key: RECEPTION_SETTINGS.allowedFormats,
+    label: "Formats acceptés",
+    kind: "formats",
+    hint: "JPEG et PNG sont toujours acceptés.",
+  },
+];
+
 const RETENTION_FIELDS: FieldDef[] = [
   {
     key: "retention.grace_period_days",
@@ -183,6 +217,7 @@ const CARDS: Record<Exclude<TabValue, "team">, { title: string; fields: FieldDef
   general: { title: "Général", fields: GENERAL_FIELDS },
   notifications: { title: "Notifications", fields: NOTIFICATION_FIELDS },
   security: { title: "Sécurité", fields: SECURITY_FIELDS },
+  reception: { title: "Réception des images", fields: RECEPTION_FIELDS },
   retention: { title: "Conservation et suppression", fields: RETENTION_FIELDS },
 };
 
@@ -208,34 +243,58 @@ export function ParametresPage() {
 
   const dirty = useMemo(
     () =>
-      Object.keys(draft).filter(
-        (k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k]),
-      ).length,
+      Object.keys(draft).filter((k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k]))
+        .length,
     [draft, saved],
   );
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const save = useMutation({
     mutationFn: async () => {
       const changes = Object.keys(draft).filter(
         (k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k]),
       );
-      await Promise.all(changes.map((k) => consoleApi.updateSetting(k, draft[k])));
-      return changes.length;
+      const results = await Promise.all(changes.map((k) => consoleApi.updateSetting(k, draft[k])));
+      return { count: changes.length, warnings: results.flatMap((r) => r.warning ?? []) };
     },
-    onSuccess: async (count) => {
+    onSuccess: async ({ count, warnings }) => {
       setSaved(draft);
       await queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
       notifications.show({
         color: "teal",
         message: count === 0 ? "Aucun changement à enregistrer." : "Paramètres enregistrés.",
       });
+      for (const warning of warnings) {
+        notifications.show({ color: "orange", message: warning, autoClose: false });
+      }
     },
-    onError: (e: Error) =>
-      notifications.show({ color: "red", message: errorMessage(e) }),
+    onError: (e: Error) => notifications.show({ color: "red", message: errorMessage(e) }),
   });
 
-  const setField = (key: string, value: unknown) =>
+  const setField = (key: string, value: unknown) => {
     setDraft((d) => ({ ...d, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: "" }));
+  };
+
+  /** Même validation que le serveur pour les paramètres qui en ont une : rien n'est envoyé sinon. */
+  function submit() {
+    const next: Record<string, string> = {};
+    for (const [key, schema] of Object.entries(SETTING_VALUE_SCHEMAS)) {
+      if (!(key in draft)) continue;
+      const parsed = schema.safeParse(draft[key]);
+      if (!parsed.success) next[key] = parsed.error.issues[0]?.message ?? "Valeur invalide.";
+    }
+    setErrors(next);
+    if (Object.keys(next).length > 0) {
+      const tabWithError = (Object.keys(CARDS) as Exclude<TabValue, "team">[]).find((t) =>
+        CARDS[t].fields.some((f) => next[f.key]),
+      );
+      if (tabWithError) setTab(tabWithError);
+      return;
+    }
+    save.mutate();
+  }
 
   return (
     <Stack gap="lg">
@@ -252,17 +311,16 @@ export function ParametresPage() {
           <Group gap="sm">
             <Button
               variant="default"
-              onClick={() => setDraft(saved)}
+              onClick={() => {
+                setDraft(saved);
+                setErrors({});
+              }}
               disabled={dirty === 0 || save.isPending}
               styles={{ root: { borderColor: "#E2E8F0", color: "#1E293B" } }}
             >
               Annuler
             </Button>
-            <Button
-              onClick={() => save.mutate()}
-              loading={save.isPending}
-              disabled={!hydrated || dirty === 0}
-            >
+            <Button onClick={submit} loading={save.isPending} disabled={!hydrated || dirty === 0}>
               Enregistrer
             </Button>
           </Group>
@@ -292,7 +350,7 @@ export function ParametresPage() {
           </Text>
         </Paper>
       ) : (
-        <SettingsCard tab={tab} draft={draft} onChange={setField} />
+        <SettingsCard tab={tab} draft={draft} errors={errors} onChange={setField} />
       )}
 
       <Text fz={11} c="#94A3B8" ta="right">
@@ -305,10 +363,12 @@ export function ParametresPage() {
 function SettingsCard({
   tab,
   draft,
+  errors,
   onChange,
 }: {
   tab: Exclude<TabValue, "team">;
   draft: Record<string, unknown>;
+  errors: Record<string, string>;
   onChange: (key: string, value: unknown) => void;
 }) {
   const { title, fields } = CARDS[tab];
@@ -331,6 +391,7 @@ function SettingsCard({
                   key={f.key}
                   def={f}
                   value={draft[f.key]}
+                  error={errors[f.key] || undefined}
                   onChange={(v) => onChange(f.key, v)}
                 />
               ))}
@@ -370,8 +431,8 @@ function SettingsCard({
                 Mots de passe FTP
               </Text>
               <Text fz={11} c="#1E40AF" lh={1.4}>
-                Générés automatiquement (16 caractères) et affichés une seule fois à la création
-                ou à la régénération.
+                Générés automatiquement (16 caractères) et affichés une seule fois à la création ou
+                à la régénération.
               </Text>
             </div>
           </Group>
@@ -384,13 +445,37 @@ function SettingsCard({
 function FieldInput({
   def,
   value,
+  error,
   onChange,
 }: {
   def: FieldDef;
   value: unknown;
+  error?: string;
   onChange: (v: unknown) => void;
 }) {
   const toString = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
+  if (def.kind === "number") {
+    return (
+      <NumberInput
+        label={def.label}
+        description={def.hint}
+        inputWrapperOrder={["label", "input", "description", "error"]}
+        value={typeof value === "number" ? value : ""}
+        onChange={(v) => onChange(typeof v === "number" ? v : null)}
+        min={def.min}
+        max={def.max}
+        suffix={def.suffix}
+        allowDecimal={false}
+        allowNegative={false}
+        clampBehavior="none"
+        error={error}
+      />
+    );
+  }
+  if (def.kind === "formats") {
+    return <FormatsInput def={def} value={value} error={error} onChange={onChange} />;
+  }
 
   if (def.kind === "select") {
     return (
@@ -419,6 +504,51 @@ function FieldInput({
       value={toString(value)}
       onChange={(e) => onChange(e.currentTarget.value)}
     />
+  );
+}
+
+/** Formats d'image acceptés : JPEG et PNG cochés et verrouillés, BMP et WebP activables. */
+function FormatsInput({
+  def,
+  value,
+  error,
+  onChange,
+}: {
+  def: FieldDef;
+  value: unknown;
+  error?: string;
+  onChange: (v: unknown) => void;
+}) {
+  const selected = Array.isArray(value) ? (value as ImageFormat[]) : [...MANDATORY_IMAGE_FORMATS];
+  const toggle = (format: ImageFormat, checked: boolean) =>
+    // Ordre stable (celui d'IMAGE_FORMATS) pour comparer brouillon et valeur enregistrée.
+    onChange(IMAGE_FORMATS.filter((f) => (f === format ? checked : selected.includes(f))));
+
+  return (
+    <Checkbox.Group
+      label={def.label}
+      description={def.hint}
+      inputWrapperOrder={["label", "input", "description", "error"]}
+      error={error}
+      value={selected}
+    >
+      <Group gap={16} mt={8} mb={4}>
+        {IMAGE_FORMATS.map((format) => {
+          const mandatory = MANDATORY_IMAGE_FORMATS.includes(format);
+          return (
+            <Checkbox
+              key={format}
+              value={format}
+              label={IMAGE_FORMAT_LABELS[format]}
+              checked={mandatory || selected.includes(format)}
+              disabled={mandatory}
+              onChange={(e) => toggle(format, e.currentTarget.checked)}
+              color="#2563EB"
+            />
+          );
+        })}
+      </Group>
+    </Checkbox.Group>
   );
 }
 

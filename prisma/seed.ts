@@ -127,6 +127,16 @@ async function upsertSettings(): Promise<void> {
       description: "Résumé quotidien par e-mail",
     },
     {
+      key: "reception.max_file_size_mb",
+      value: 5,
+      description: "Taille maximale d'une image reçue (Mo)",
+    },
+    {
+      key: "reception.allowed_formats",
+      value: ["jpeg", "png"],
+      description: "Formats d'image acceptés (JPEG et PNG obligatoires)",
+    },
+    {
       key: "retention.grace_period_days",
       value: 7,
       description: "Délai de grâce avant suppression (jours)",
