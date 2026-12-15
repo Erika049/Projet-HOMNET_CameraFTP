@@ -10,16 +10,26 @@ import type {
   CameraListPage,
   CameraStatusUpdateInput,
   CameraTransferCredentials,
+  CameraTransferInput,
   CreateCameraInput,
   CreateCameraResult,
+  OwnershipTransferItem,
   PortalCameraItem,
   UpdateCameraInput,
 } from "@camera-ftp/shared";
 import { randomUUID } from "node:crypto";
+import { unprocessable } from "../../common/errors";
+import type { RequestMeta } from "../../common/request-meta";
+import { PrismaService } from "../../database/prisma.service";
+import { AuditService } from "../audit/audit.service";
+import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { CamerasPresenter } from "./cameras.presenter";
 import { CamerasRepository } from "./cameras.repository";
 import { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
 import type { CameraListInput, UpdateCameraRecord } from "./cameras.types";
+
+const OWNERSHIP_TRANSFER_GRACE_DAYS = 30;
+const DAY_MS = 86_400_000;
 
 @Injectable()
 export class CamerasService {
@@ -27,6 +37,8 @@ export class CamerasService {
     private readonly repository: CamerasRepository,
     private readonly presenter: CamerasPresenter,
     private readonly transferAccounts: CameraTransferAccountsService,
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
   ) {}
 
   async list(input: CameraListInput): Promise<CameraListPage> {
@@ -159,6 +171,112 @@ export class CamerasService {
   async portalList(clientId: string): Promise<PortalCameraItem[]> {
     const records = await this.repository.findPortalCameras(clientId);
     return records.map((record) => this.presenter.presentPortal(record));
+  }
+
+  /**
+   * Transfert de propriété (CON-08, PC-9) : la caméra change de client, les images
+   * de l'ancien propriétaire restent visibles 30 jours puis sont purgées par le
+   * scheduler (export possible par HOMNET pendant la fenêtre).
+   */
+  async transferOwnership(
+    actor: AuthUser,
+    id: string,
+    input: CameraTransferInput,
+    meta: RequestMeta,
+  ): Promise<CameraItem> {
+    const camera = await this.repository.findDetail(id);
+    if (!camera) throw this.notFound();
+    if (!camera.clientId || camera.client?.status === "TERMINATED") {
+      throw unprocessable(
+        "CAMERA_NOT_ATTACHED",
+        "Cette caméra n'est rattachée à aucun client actif.",
+      );
+    }
+    if (camera.clientId === input.toClientId) {
+      throw unprocessable(
+        "CAMERA_TRANSFER_SAME_CLIENT",
+        "La caméra appartient déjà à ce client.",
+      );
+    }
+    const target = await this.repository.findClient(input.toClientId);
+    if (!target) {
+      throw new NotFoundException({
+        code: "CLIENT_NOT_FOUND",
+        message: "Le client destinataire est introuvable.",
+      });
+    }
+    if (target.status !== "ACTIVE") {
+      throw unprocessable(
+        "CAMERA_TRANSFER_CLIENT_INACTIVE",
+        "Le client destinataire doit être actif.",
+      );
+    }
+
+    const transferredAt = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.cameraOwnershipTransfer.create({
+        data: {
+          cameraId: id,
+          fromClientId: camera.clientId,
+          toClientId: input.toClientId,
+          performedById: actor.id,
+          transferredAt,
+          oldImagesDeleteAt: new Date(
+            transferredAt.getTime() + OWNERSHIP_TRANSFER_GRACE_DAYS * DAY_MS,
+          ),
+          note: input.note ?? null,
+        },
+      });
+      await tx.camera.update({ where: { id }, data: { clientId: input.toClientId } });
+    });
+
+    await this.audit.record({
+      action: "camera.transfer",
+      actor: actorOf(actor),
+      meta,
+      target: {
+        type: "camera",
+        id,
+        label: `${camera.client?.name ?? ""} → ${target.name} · ${camera.name}`,
+      },
+      clientId: input.toClientId,
+      metadata: {
+        fromClientId: camera.clientId,
+        oldImagesDeleteAt: new Date(
+          transferredAt.getTime() + OWNERSHIP_TRANSFER_GRACE_DAYS * DAY_MS,
+        ).toISOString(),
+      },
+    });
+
+    const record = await this.repository.findDetail(id);
+    if (!record) throw this.notFound();
+    return this.presenter.present(record);
+  }
+
+  /** Historique des transferts de propriété d'une caméra (traçabilité PC-9). */
+  async listTransfers(id: string): Promise<OwnershipTransferItem[]> {
+    const camera = await this.repository.findDetail(id);
+    if (!camera) throw this.notFound();
+    const transfers = await this.prisma.cameraOwnershipTransfer.findMany({
+      where: { cameraId: id },
+      include: {
+        fromClient: { select: { name: true } },
+        toClient: { select: { name: true } },
+      },
+      orderBy: { transferredAt: "desc" },
+    });
+    return transfers.map((t) => ({
+      id: t.id,
+      cameraId: t.cameraId,
+      fromClientId: t.fromClientId,
+      fromClientName: t.fromClient?.name ?? null,
+      toClientId: t.toClientId,
+      toClientName: t.toClient.name,
+      transferredAt: t.transferredAt.toISOString(),
+      oldImagesDeleteAt: t.oldImagesDeleteAt.toISOString(),
+      oldImagesDeletedAt: t.oldImagesDeletedAt?.toISOString() ?? null,
+      note: t.note,
+    }));
   }
 
   private notFound(): NotFoundException {

@@ -72,6 +72,11 @@ export const AUDIT_ACTIONS = {
     category: "DATA",
   },
   "audit.exported": { label: "Export du journal d'audit", category: "SECURITY" },
+  "camera.transfer": { label: "Transfert de propriété d'une caméra", category: "DATA" },
+  "camera.transfer.cleanup": {
+    label: "Purge des images de l'ancien propriétaire (J+30)",
+    category: "DATA",
+  },
 } as const satisfies Record<string, { label: string; category: AuditCategory }>;
 
 export type KnownAuditAction = keyof typeof AUDIT_ACTIONS;

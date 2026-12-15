@@ -1,6 +1,8 @@
 ﻿import { ConflictException, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { CameraItem } from "@camera-ftp/shared";
+import type { PrismaService } from "../../database/prisma.service";
+import type { AuditService } from "../audit/audit.service";
 import type { CamerasPresenter } from "./cameras.presenter";
 import type { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
 import type { CamerasRepository } from "./cameras.repository";
@@ -66,6 +68,15 @@ describe("CamerasService", () => {
     synchronize: jest.fn(),
     remove: jest.fn(),
   };
+  const tx = {
+    cameraOwnershipTransfer: { create: jest.fn().mockResolvedValue({}) },
+    camera: { update: jest.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    cameraOwnershipTransfer: { findMany: jest.fn().mockResolvedValue([]) },
+  };
+  const audit = { record: jest.fn().mockResolvedValue("ref-1"), recordSafely: jest.fn() };
   const transferAccount = {
     username: "cam-0123456789abcdef01234567",
     password: "secret",
@@ -75,10 +86,15 @@ describe("CamerasService", () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    prisma.$transaction.mockImplementation((fn: (client: typeof tx) => Promise<unknown>) => fn(tx));
+    tx.cameraOwnershipTransfer.create.mockResolvedValue({});
+    tx.camera.update.mockResolvedValue({});
     service = new CamerasService(
       repository as unknown as CamerasRepository,
       presenter as unknown as CamerasPresenter,
       transferAccounts as unknown as CameraTransferAccountsService,
+      prisma as unknown as PrismaService,
+      audit as unknown as AuditService,
     );
     presenter.present.mockReturnValue(ITEM);
     repository.findClient.mockResolvedValue({
@@ -215,5 +231,63 @@ describe("CamerasService", () => {
         resolutionHeight: 1440,
       }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  describe("transferOwnership (CON-08)", () => {
+    const TARGET_ID = "c9e8d7f6-a5b4-4321-9876-123456789abc";
+    const ACTOR = { id: "admin-1", role: "SUPER_ADMIN", displayName: "Admin", clientId: null };
+    const META = { ip: null, userAgent: "test", requestId: null };
+    const cameraWithClient = {
+      ...RECORD,
+      name: "Entrée",
+      clientId: CLIENT_ID,
+      client: { id: CLIENT_ID, name: "Client A", status: "ACTIVE" },
+    } as unknown as CameraRecord;
+
+    it("crée le transfert, rebascule la caméra et audite", async () => {
+      repository.findDetail.mockResolvedValue(cameraWithClient);
+      repository.findClient.mockResolvedValue({ id: TARGET_ID, name: "Client B", status: "ACTIVE" });
+      presenter.present.mockReturnValue(ITEM);
+
+      await service.transferOwnership(ACTOR as never, CAMERA_ID, { toClientId: TARGET_ID }, META as never);
+
+      expect(tx.cameraOwnershipTransfer.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          cameraId: CAMERA_ID,
+          fromClientId: CLIENT_ID,
+          toClientId: TARGET_ID,
+          performedById: "admin-1",
+        }),
+      });
+      expect(tx.camera.update).toHaveBeenCalledWith({
+        where: { id: CAMERA_ID },
+        data: { clientId: TARGET_ID },
+      });
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "camera.transfer", clientId: TARGET_ID }),
+      );
+    });
+
+    it("refuse le transfert vers le même client", async () => {
+      repository.findDetail.mockResolvedValue(cameraWithClient);
+      await expect(
+        service.transferOwnership(ACTOR as never, CAMERA_ID, { toClientId: CLIENT_ID }, META as never),
+      ).rejects.toMatchObject({ code: "CAMERA_TRANSFER_SAME_CLIENT" });
+    });
+
+    it("refuse un client destinataire inactif", async () => {
+      repository.findDetail.mockResolvedValue(cameraWithClient);
+      repository.findClient.mockResolvedValue({ id: TARGET_ID, name: "Client B", status: "DEACTIVATED" });
+      await expect(
+        service.transferOwnership(ACTOR as never, CAMERA_ID, { toClientId: TARGET_ID }, META as never),
+      ).rejects.toMatchObject({ code: "CAMERA_TRANSFER_CLIENT_INACTIVE" });
+    });
+
+    it("refuse une caméra sans client", async () => {
+      repository.findDetail.mockResolvedValue({ ...cameraWithClient, clientId: null });
+      await expect(
+        service.transferOwnership(ACTOR as never, CAMERA_ID, { toClientId: TARGET_ID }, META as never),
+      ).rejects.toMatchObject({ code: "CAMERA_NOT_ATTACHED" });
+    });
   });
 });

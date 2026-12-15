@@ -13,6 +13,7 @@ import {
   Stack,
   Table,
   Text,
+  Textarea,
   TextInput,
   Title,
 } from "@mantine/core";
@@ -28,6 +29,7 @@ import {
   type CameraManufacturer,
   type CameraProtocol,
   type CameraTransferCredentials,
+  type CameraTransferInput,
   type CreateCameraInput,
 } from "@camera-ftp/shared";
 import { IconCheck, IconCopy, IconDots, IconPlus, IconSearch } from "../../../components/ui-icons";
@@ -99,6 +101,9 @@ export function CamerasPage() {
   const [credentials, setCredentials] = useState<CameraTransferCredentials | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [transferTarget, setTransferTarget] = useState<CameraItem | null>(null);
+  const [transferClientId, setTransferClientId] = useState<string | null>(null);
+  const [transferNote, setTransferNote] = useState("");
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -167,6 +172,22 @@ export function CamerasPage() {
       setCreateOpen(false);
       setForm(EMPTY_FORM);
       setCredentials(result.transferAccount);
+      invalidate();
+    },
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
+  const transferMutation = useMutation({
+    mutationFn: (input: { cameraId: string; body: CameraTransferInput }) =>
+      consoleApi.transferCamera(input.cameraId, input.body),
+    onSuccess: (camera) => {
+      notifications.show({
+        color: "teal",
+        message: `Caméra « ${camera.name} » transférée à ${camera.clientName ?? "son nouveau propriétaire"}.`,
+      });
+      setTransferTarget(null);
+      setTransferClientId(null);
+      setTransferNote("");
       invalidate();
     },
     onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
@@ -357,6 +378,17 @@ export function CamerasPage() {
                                 Régénérer le mot de passe FTP
                               </Menu.Item>
                             )}
+                            {camera.clientId && (
+                              <Menu.Item
+                                onClick={() => {
+                                  setTransferTarget(camera);
+                                  setTransferClientId(null);
+                                  setTransferNote("");
+                                }}
+                              >
+                                Transférer la propriété
+                              </Menu.Item>
+                            )}
                             {camera.status !== "SUSPENDED" && camera.status !== "DETACHED" && (
                               <Menu.Item
                                 disabled={statusMutation.isPending}
@@ -517,6 +549,68 @@ export function CamerasPage() {
             </Button>
           </Group>
         </Stack>
+      </Modal>
+
+      <Modal
+        opened={!!transferTarget}
+        onClose={() => setTransferTarget(null)}
+        title="Transférer la propriété"
+        size="md"
+      >
+        {transferTarget && (
+          <Stack>
+            <Text size="sm">
+              La caméra « {transferTarget.name} » quittera le compte de{" "}
+              <strong>{transferTarget.clientName ?? "son client actuel"}</strong> pour le compte
+              choisi ci-dessous.
+            </Text>
+            <Text size="sm" c="dimmed">
+              Les images déjà reçues restent exportables pendant 30 jours, puis sont supprimées
+              définitivement pour l'ancien propriétaire. Le nouveau propriétaire y accède
+              immédiatement.
+            </Text>
+            <Select
+              label="Nouveau propriétaire *"
+              placeholder="Choisir un client"
+              data={(clients.data?.items ?? [])
+                .filter((c) => c.id !== transferTarget.clientId)
+                .map((c) => ({ value: c.id, label: c.companyName }))}
+              value={transferClientId}
+              onChange={setTransferClientId}
+              searchable
+            />
+            <Textarea
+              label="Note (optionnel)"
+              placeholder="Motif du transfert, contexte…"
+              value={transferNote}
+              onChange={(e) => setTransferNote(e.currentTarget.value)}
+              maxLength={500}
+              autosize
+              minRows={2}
+            />
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setTransferTarget(null)}>
+                Annuler
+              </Button>
+              <Button
+                onClick={() =>
+                  transferTarget &&
+                  transferMutation.mutate({
+                    cameraId: transferTarget.id,
+                    body: {
+                      toClientId: transferClientId as string,
+                      note: transferNote.trim() || undefined,
+                    },
+                  })
+                }
+                loading={transferMutation.isPending}
+                disabled={!transferClientId}
+              >
+                Transférer
+              </Button>
+            </Group>
+          </Stack>
+        )}
       </Modal>
 
       <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />

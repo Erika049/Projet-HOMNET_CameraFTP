@@ -507,6 +507,7 @@ model CameraOwnershipTransfer {
   performedById     String   @map("performed_by_id") @db.Uuid
   transferredAt     DateTime @default(now()) @map("transferred_at") @db.Timestamptz(6)
   oldImagesDeleteAt DateTime @map("old_images_delete_at") @db.Timestamptz(6) // transfert + 30 jours
+  oldImagesDeletedAt DateTime? @map("old_images_deleted_at") @db.Timestamptz(6) // purge J+30 effectuée (CON-08)
   note              String?
 
   camera      Camera  @relation(fields: [cameraId], references: [id])

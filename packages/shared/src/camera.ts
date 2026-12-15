@@ -113,3 +113,24 @@ export type PortalCameraItem = {
   lastImageAt: string | null;
   hasImages: boolean;
 };
+
+// --- Transfert de propriété (CON-08, PC-9) ---------------------------------------
+
+export const cameraTransferSchema = z.object({
+  toClientId: z.string().uuid(),
+  note: z.string().trim().max(500).optional(),
+});
+export type CameraTransferInput = z.infer<typeof cameraTransferSchema>;
+
+export interface OwnershipTransferItem {
+  id: string;
+  cameraId: string;
+  fromClientId: string | null;
+  fromClientName: string | null;
+  toClientId: string;
+  toClientName: string | null;
+  transferredAt: string;
+  oldImagesDeleteAt: string;
+  oldImagesDeletedAt: string | null;
+  note: string | null;
+}
