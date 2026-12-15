@@ -651,6 +651,8 @@ model Subscription {
   graceEndsAt  DateTime?          @map("grace_ends_at") @db.Timestamptz(6)
   terminatedAt DateTime?          @map("terminated_at") @db.Timestamptz(6)
   overrides    Json? // valeurs négociées pour une offre Entreprise
+  priceAmount  Int?               @map("price_amount") // montant convenu pour la période en cours (unités entières de la devise)
+  currency     String             @default("XAF") @db.VarChar(3) // ISO 4217 ; XAF = franc CFA (FCFA)
   createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -666,14 +668,16 @@ model Subscription {
 
 /// Historique des changements d'offre (§13.3).
 model SubscriptionChange {
-  id             String   @id @default(uuid()) @db.Uuid
-  subscriptionId String   @map("subscription_id") @db.Uuid
-  fromPlanId     String?  @map("from_plan_id") @db.Uuid
-  toPlanId       String   @map("to_plan_id") @db.Uuid
-  changedById    String?  @map("changed_by_id") @db.Uuid
-  effectiveAt    DateTime @map("effective_at") @db.Timestamptz(6)
+  id             String    @id @default(uuid()) @db.Uuid
+  subscriptionId String    @map("subscription_id") @db.Uuid
+  fromPlanId     String?   @map("from_plan_id") @db.Uuid
+  toPlanId       String    @map("to_plan_id") @db.Uuid
+  changedById    String?   @map("changed_by_id") @db.Uuid
+  effectiveAt    DateTime  @map("effective_at") @db.Timestamptz(6)
+  periodEndsAt   DateTime? @map("period_ends_at") @db.Timestamptz(6) // échéance de la période ouverte par l'opération
+  priceAmount    Int?      @map("price_amount") // montant convenu lors de l'opération
   reason         String?
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
   fromPlan     Plan?        @relation("ChangeFromPlan", fields: [fromPlanId], references: [id])

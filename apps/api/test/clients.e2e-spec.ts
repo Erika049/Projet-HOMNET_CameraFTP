@@ -574,6 +574,65 @@ describe("Clients et comptes (e2e)", () => {
       expect(await ctx.prisma.client.count({ where: { login } })).toBe(0);
     });
 
+    it("création avec date de début, durée et montant ; renouvellement avec nouvelles conditions", async () => {
+      const login = `conditions-${uid()}`;
+      // Hier à Douala (UTC+1) : la période démarre à minuit de ce jour-là.
+      const startsOn = new Date(Date.now() + 3600000 - 86400000).toISOString().slice(0, 10);
+      const created = await admin
+        .post("/api/v1/admin/clients")
+        .send({
+          companyName: "Conditions SARL",
+          email: `${login}@example.cm`,
+          phone: uniquePhone(),
+          login,
+          planId: smallPlanId,
+          startsOn,
+          durationDays: 90,
+          priceAmount: 150000,
+        })
+        .expect(201);
+      const detail = await admin.get(`/api/v1/admin/clients/${created.body.id}`).expect(200);
+      const sub = detail.body.subscription;
+      expect(sub).toMatchObject({ priceAmount: 150000, currency: "XAF" });
+      expect(sub.startsAt).toBe(
+        new Date(new Date(`${startsOn}T00:00:00Z`).getTime() - 3600000).toISOString(),
+      );
+      expect(Date.parse(sub.endsAt) - Date.parse(sub.startsAt)).toBe(90 * 86400000);
+      expect(sub.history[0]).toMatchObject({
+        kind: "ASSIGNED",
+        priceAmount: 150000,
+        periodEndsAt: sub.endsAt,
+      });
+
+      const renewed = await admin
+        .post(`/api/v1/admin/clients/${created.body.id}/subscription/renew`)
+        .send({ planId: smallPlanId, durationDays: 30, priceAmount: 60000 })
+        .expect(200);
+      expect(Date.parse(renewed.body.subscription.endsAt) - Date.parse(sub.endsAt)).toBe(
+        30 * 86400000,
+      );
+      expect(renewed.body.subscription.priceAmount).toBe(60000);
+      const row = await ctx.prisma.subscription.findFirstOrThrow({
+        where: { clientId: created.body.id },
+      });
+      expect(row.priceAmount).toBe(60000);
+
+      // Conditions invalides : refus serveur, rien n'est modifié.
+      const invalid = await admin
+        .post(`/api/v1/admin/clients/${created.body.id}/subscription/renew`)
+        .send({ planId: smallPlanId, durationDays: 0, priceAmount: -5 })
+        .expect(400);
+      expect(invalid.body.details.fields.map((f: { field: string }) => f.field).sort()).toEqual([
+        "durationDays",
+        "priceAmount",
+      ]);
+      const fixed = await admin
+        .post(`/api/v1/admin/clients/${created.body.id}/subscription/renew`)
+        .send({ planId: smallPlanId, startsOn })
+        .expect(422);
+      expect(fixed.body.code).toBe("SUBSCRIPTION_START_FIXED");
+    });
+
     it("change d'offre en cours de période, avec motif, puis refuse la même offre", async () => {
       const client = await createActiveClient();
       const before = client.body.subscription.endsAt;

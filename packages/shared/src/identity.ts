@@ -221,7 +221,39 @@ export const CLIENT_STATUS_LABELS: Record<ClientStatus, string> = {
   TERMINATED: "Résilié",
 };
 
-export const clientCreateSchema = z.object({
+/**
+ * Conditions d'une période d'abonnement, réglées par l'administrateur à l'attribution et au
+ * renouvellement. Champ absent = valeur par défaut : début aujourd'hui, durée de l'offre,
+ * montant non renseigné. `durationDays: null` = sans échéance.
+ */
+export const subscriptionTermsSchema = z.object({
+  /** Jour de début (AAAA-MM-JJ, heure de Douala). */
+  startsOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide.")
+    .optional(),
+  durationDays: z
+    .number("Durée invalide.")
+    .int("Nombre de jours entier.")
+    .min(1, "Au moins 1 jour.")
+    .max(3650, "10 ans au plus.")
+    .nullable()
+    .optional(),
+  /** Montant convenu pour la période, en francs CFA (XAF). */
+  priceAmount: z
+    .number("Montant invalide.")
+    .int("Montant sans décimales.")
+    .min(0, "Montant positif.")
+    .max(1_000_000_000, "Montant trop élevé.")
+    .nullable()
+    .optional(),
+});
+export type SubscriptionTermsInput = z.input<typeof subscriptionTermsSchema>;
+
+/** Devise des abonnements : franc CFA d'Afrique centrale (ISO 4217 XAF), affiché « FCFA ». */
+export const SUBSCRIPTION_CURRENCY = "XAF";
+
+const clientFieldsSchema = z.object({
   companyName: z.string().trim().min(2, "Raison sociale requise.").max(150),
   contactName: z.string().trim().max(120).optional(),
   email: emailSchema,
@@ -229,12 +261,15 @@ export const clientCreateSchema = z.object({
   login: loginSchema,
   address: z.string().trim().max(255).optional(),
   adminComment: z.string().trim().max(1000).optional(),
-  /** Offre attribuée dès la création (maquette « Nouveau client », §13.2). */
-  planId: z.uuid("Choisissez une offre."),
 });
+
+/** Création : offre attribuée dès la création (maquette « Nouveau client », §13.2). */
+export const clientCreateSchema = clientFieldsSchema
+  .extend({ planId: z.uuid("Choisissez une offre.") })
+  .extend(subscriptionTermsSchema.shape);
 export type ClientCreateInput = z.input<typeof clientCreateSchema>;
 
-export const clientUpdateSchema = clientCreateSchema.omit({ login: true, planId: true }).partial();
+export const clientUpdateSchema = clientFieldsSchema.omit({ login: true }).partial();
 export type ClientUpdateInput = z.input<typeof clientUpdateSchema>;
 
 export const clientDisableSchema = z.object({
@@ -386,6 +421,10 @@ export interface SubscriptionHistoryEntry {
   fromPlanName: string | null;
   toPlanName: string;
   effectiveAt: string;
+  /** Échéance de la période ouverte ou conservée par l'opération ; null = sans échéance. */
+  periodEndsAt: string | null;
+  /** Montant convenu lors de l'opération, en francs CFA ; null = non renseigné. */
+  priceAmount: number | null;
   reason: string | null;
   changedBy: string | null;
 }
@@ -401,10 +440,13 @@ export interface ClientSubscription {
   endsAt: string | null;
   /** La période en cours est terminée (échéance passée ou statut expiré / en grâce). */
   ended: boolean;
+  /** Montant convenu pour la période en cours ; null = non renseigné. */
+  priceAmount: number | null;
+  currency: string;
   history: SubscriptionHistoryEntry[];
 }
 
-export const subscriptionAssignSchema = z.object({
+export const subscriptionAssignSchema = subscriptionTermsSchema.extend({
   planId: z.uuid("Choisissez une offre."),
 });
 export type SubscriptionAssignInput = z.input<typeof subscriptionAssignSchema>;
@@ -413,7 +455,7 @@ export type SubscriptionAssignInput = z.input<typeof subscriptionAssignSchema>;
  * Renouvellement : avant l'échéance, prolonge la même offre d'une période ; après l'échéance,
  * ouvre une nouvelle période, avec la même offre ou une autre.
  */
-export const subscriptionRenewSchema = z.object({
+export const subscriptionRenewSchema = subscriptionTermsSchema.extend({
   planId: z.uuid("Choisissez une offre."),
 });
 export type SubscriptionRenewInput = z.input<typeof subscriptionRenewSchema>;
@@ -422,6 +464,8 @@ export type SubscriptionRenewInput = z.input<typeof subscriptionRenewSchema>;
 export const subscriptionChangeSchema = z.object({
   planId: z.uuid("Choisissez une offre."),
   reason: z.string().trim().min(3, "Motif requis.").max(500),
+  /** Nouveau montant convenu ; absent = montant inchangé. */
+  priceAmount: subscriptionTermsSchema.shape.priceAmount,
 });
 export type SubscriptionChangeInput = z.input<typeof subscriptionChangeSchema>;
 

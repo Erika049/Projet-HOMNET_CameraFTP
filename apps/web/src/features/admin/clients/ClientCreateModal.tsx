@@ -1,11 +1,19 @@
 import { Alert, Button, Group, Modal, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
 import { clientCreateSchema } from "@camera-ftp/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { IconInfo } from "../../../components/ui-icons";
 import { ApiError, errorMessage } from "../../../lib/api-client";
+import { consoleApi } from "../../../lib/api/console";
 import { clientsApi } from "../../../lib/api/identity";
 import { PlanSelect } from "./PlanSelect";
+import {
+  SubscriptionTermsFields,
+  type TermsState,
+  initialTerms,
+  termsFieldOfError,
+  termsPayload,
+} from "./SubscriptionTermsFields";
 
 const EMPTY = {
   companyName: "",
@@ -17,6 +25,7 @@ const EMPTY = {
   address: "",
 };
 type Form = typeof EMPTY;
+type Errors = Partial<Record<keyof Form | keyof TermsState, string>>;
 
 /** Fenêtre « Nouveau client » (IAM-02) : espace isolé créé et accès envoyés automatiquement. */
 export function ClientCreateModal({
@@ -30,7 +39,9 @@ export function ClientCreateModal({
 }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
-  const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
+  const [terms, setTerms] = useState<TermsState>(initialTerms);
+  const [errors, setErrors] = useState<Errors>({});
+  const plans = useQuery({ queryKey: ["admin", "plans"], queryFn: consoleApi.plans });
   const [error, setError] = useState<string | null>(null);
 
   const create = useMutation({
@@ -38,6 +49,7 @@ export function ClientCreateModal({
     onSuccess: async (client) => {
       await queryClient.invalidateQueries({ queryKey: ["clients"] });
       setForm(EMPTY);
+      setTerms(initialTerms());
       onClose();
       onCreated(client.id);
     },
@@ -45,6 +57,8 @@ export function ClientCreateModal({
       if (e instanceof ApiError && e.code === "LOGIN_TAKEN") setErrors({ login: e.message });
       else if (e instanceof ApiError && e.code === "PLAN_UNAVAILABLE")
         setErrors({ planId: e.message });
+      else if (e instanceof ApiError && termsFieldOfError(e.code))
+        setErrors({ [termsFieldOfError(e.code) as keyof TermsState]: e.message });
       else if (e instanceof ApiError && e.code === "VALIDATION_ERROR") setErrors(fieldErrors(e));
       else setError(errorMessage(e));
     },
@@ -59,13 +73,15 @@ export function ClientCreateModal({
   function submit(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    const payload = Object.fromEntries(
-      Object.entries(form).map(([k, v]) => [k, v.trim() || undefined]),
-    );
+    const payload = {
+      ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || undefined])),
+      ...termsPayload(terms, { start: true, duration: true }),
+    };
     const parsed = clientCreateSchema.safeParse(payload);
     if (!parsed.success) {
-      const next: Partial<Record<keyof Form, string>> = {};
-      for (const issue of parsed.error.issues) next[issue.path[0] as keyof Form] ??= issue.message;
+      const next: Errors = {};
+      for (const issue of parsed.error.issues)
+        next[issue.path[0] as keyof Errors] ??= issue.message;
       setErrors(next);
       return;
     }
@@ -136,11 +152,26 @@ export function ClientCreateModal({
               value={form.planId || null}
               onChange={(planId) => {
                 setForm((f) => ({ ...f, planId: planId ?? "" }));
+                setTerms((t) => ({ ...t, durationDays: undefined }));
                 setErrors((er) => ({ ...er, planId: undefined }));
               }}
               error={errors.planId}
             />
           </SimpleGrid>
+          <SubscriptionTermsFields
+            value={terms}
+            onChange={(next) => {
+              setTerms(next);
+              setErrors((er) => ({
+                ...er,
+                startsOn: undefined,
+                durationDays: undefined,
+                priceAmount: undefined,
+              }));
+            }}
+            plan={plans.data?.find((p) => p.id === form.planId)}
+            errors={errors}
+          />
           <TextInput
             label="Adresse"
             value={form.address}
@@ -177,7 +208,7 @@ export function ClientCreateModal({
   );
 }
 
-function fieldErrors(e: ApiError): Partial<Record<keyof Form, string>> {
+function fieldErrors(e: ApiError): Errors {
   const fields =
     (e.details as { fields?: { field: string; message: string }[] } | null)?.fields ?? [];
   return Object.fromEntries(fields.map((f) => [f.field, f.message]));
