@@ -135,8 +135,7 @@ export function CamerasPage() {
     staleTime: 300_000,
   });
 
-  const invalidate = () =>
-    void queryClient.invalidateQueries({ queryKey: ["admin", "cameras"] });
+  const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["admin", "cameras"] });
 
   const resetMutation = useMutation({
     mutationFn: (cameraId: string) => consoleApi.resetTransferPassword(cameraId),
@@ -239,8 +238,16 @@ export function CamerasPage() {
 
       <SimpleGrid cols={{ base: 2, md: 4 }}>
         <Kpi label="Total" value={stats.total} hint="sur l'ensemble des clients" />
-        <Kpi label="Actives" value={stats.active} hint="images reçues dans les 5 dernières minutes" />
-        <Kpi label="En attente" value={stats.pending} hint="aucune image reçue depuis la création" />
+        <Kpi
+          label="Actives"
+          value={stats.active}
+          hint="images reçues dans les 5 dernières minutes"
+        />
+        <Kpi
+          label="En attente"
+          value={stats.pending}
+          hint="aucune image reçue depuis la création"
+        />
         <Kpi label="Hors ligne" value={stats.offline} hint="seuil d'alerte : 30 minutes" />
       </SimpleGrid>
 
@@ -326,7 +333,9 @@ export function CamerasPage() {
                         component="span"
                         size="sm"
                         fw={600}
-                        c={status === "ACTIVE" ? "teal" : status === "OFFLINE" ? "orange" : "yellow"}
+                        c={
+                          status === "ACTIVE" ? "teal" : status === "OFFLINE" ? "orange" : "yellow"
+                        }
                       >
                         ● {STATUS_LABELS[status]}
                       </Text>
@@ -342,10 +351,7 @@ export function CamerasPage() {
                           </Menu.Target>
                           <Menu.Dropdown>
                             {camera.clientId && (
-                              <Menu.Item
-                                component={Link}
-                                to={`/admin/clients/${camera.clientId}`}
-                              >
+                              <Menu.Item component={Link} to={`/admin/clients/${camera.clientId}`}>
                                 Voir le client
                               </Menu.Item>
                             )}
@@ -441,13 +447,19 @@ export function CamerasPage() {
               label="Nom de la caméra *"
               placeholder="Ex. Caméra entrée"
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.currentTarget.value }))}
+              onChange={(e) => {
+                const name = e.currentTarget.value;
+                setForm((f) => ({ ...f, name }));
+              }}
             />
             <TextInput
               label="Numéro de série *"
               placeholder="Ex. DS-2CD2143G2-I…"
               value={form.serialNumber}
-              onChange={(e) => setForm((f) => ({ ...f, serialNumber: e.currentTarget.value }))}
+              onChange={(e) => {
+                const serialNumber = e.currentTarget.value;
+                setForm((f) => ({ ...f, serialNumber }));
+              }}
             />
             <Select
               label="Fabricant *"
@@ -462,13 +474,19 @@ export function CamerasPage() {
               label="Modèle"
               placeholder="Ex. DS-2CD2143G2-I"
               value={form.model}
-              onChange={(e) => setForm((f) => ({ ...f, model: e.currentTarget.value }))}
+              onChange={(e) => {
+                const model = e.currentTarget.value;
+                setForm((f) => ({ ...f, model }));
+              }}
             />
             <TextInput
               label="Emplacement *"
               placeholder="Ex. Entrée principale"
               value={form.location}
-              onChange={(e) => setForm((f) => ({ ...f, location: e.currentTarget.value }))}
+              onChange={(e) => {
+                const location = e.currentTarget.value;
+                setForm((f) => ({ ...f, location }));
+              }}
             />
             <NumberInput
               label="Largeur (px)"
@@ -497,9 +515,7 @@ export function CamerasPage() {
               label="Intervalle de capture (s)"
               description="Secondes entre deux images"
               value={form.captureIntervalSeconds}
-              onChange={(v) =>
-                setForm((f) => ({ ...f, captureIntervalSeconds: Number(v) || 1 }))
-              }
+              onChange={(v) => setForm((f) => ({ ...f, captureIntervalSeconds: Number(v) || 1 }))}
               min={1}
               max={3600}
             />
@@ -512,7 +528,11 @@ export function CamerasPage() {
             <Button variant="default" onClick={() => setCreateOpen(false)}>
               Annuler
             </Button>
-            <Button onClick={submitCreate} loading={createMutation.isPending} disabled={!createValid}>
+            <Button
+              onClick={submitCreate}
+              loading={createMutation.isPending}
+              disabled={!createValid}
+            >
               Créer la caméra
             </Button>
           </Group>
@@ -532,12 +552,7 @@ function CredentialsModal({
   onClose: () => void;
 }) {
   return (
-    <Modal
-      opened={!!credentials}
-      onClose={onClose}
-      title="Identifiants de transfert"
-      size="lg"
-    >
+    <Modal opened={!!credentials} onClose={onClose} title="Identifiants de transfert" size="lg">
       <Stack>
         <Text size="sm" c="orange" fw={600}>
           Notez le mot de passe maintenant : il ne sera plus affiché et pourra seulement être
