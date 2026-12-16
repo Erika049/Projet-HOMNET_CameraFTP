@@ -286,6 +286,28 @@ describe("Portail client (e2e)", () => {
     }
   });
 
+  it("fichier absent du stockage : 404 ; stockage injoignable : 503, jamais 500", async () => {
+    const storage = ctx.app.get(MinioStorageService);
+    const missing = Object.assign(new Error("The specified key does not exist."), {
+      code: "NoSuchKey",
+    });
+    const down = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:9000"), {
+      code: "ECONNREFUSED",
+    });
+    const getObject = jest
+      .spyOn(storage, "getObject")
+      .mockRejectedValueOnce(missing)
+      .mockRejectedValueOnce(down);
+    try {
+      const absent = await agent.get(`/api/v1/portal/images/${imageId}/content`).expect(404);
+      expect(absent.body.code).toBe("IMAGE_NOT_FOUND");
+      const unavailable = await agent.get(`/api/v1/portal/images/${imageId}/content`).expect(503);
+      expect(unavailable.body.code).toBe("STORAGE_UNAVAILABLE");
+    } finally {
+      getObject.mockRestore();
+    }
+  });
+
   it("crée une demande d'export et une protection de preuves", async () => {
     const period = {
       cameraId,
