@@ -25,6 +25,35 @@ export type CreateSftpgoUserInput = {
   maxUploadFileSize: number;
 };
 
+/** Appel de l'API par SFTPGo à chaque dépôt d'une caméra (ingestion, CAM-03). */
+export type UploadHookInput = {
+  /** Adresse de l'API vue depuis SFTPGo (conteneur Docker). */
+  endpoint: string;
+  /** Mot de passe de l'appel (authentification HTTP Basic), stocké chiffré par SFTPGo. */
+  secret: string;
+};
+
+export const UPLOAD_HOOK_ACTION = "camera-ftp-ingestion";
+export const UPLOAD_HOOK_RULE = "camera-ftp-ingestion-upload";
+export const UPLOAD_HOOK_USERNAME = "sftpgo";
+
+/**
+ * Données de l'événement, en paramètres d'URL : SFTPGo les encode (un nom de fichier ne peut
+ * pas injecter d'autres champs, ce que permettrait un corps JSON construit par substitution).
+ */
+const UPLOAD_HOOK_QUERY = [
+  ["uid", "{{.UID}}"],
+  ["event", "{{.Event}}"],
+  ["status", "{{.Status}}"],
+  ["username", "{{.Name}}"],
+  ["virtualPath", "{{.VirtualPath}}"],
+  ["fsPath", "{{.FsPath}}"],
+  ["fileSize", "{{.FileSize}}"],
+  ["protocol", "{{.Protocol}}"],
+  ["timestamp", "{{.Timestamp}}"],
+  ["error", "{{.ErrorString}}"],
+].map(([key, value]) => ({ key, value }));
+
 export class SftpgoError extends Error {
   constructor(
     readonly operation: string,
@@ -78,6 +107,57 @@ export class SftpgoGateway {
       body: { ...user, filters: { ...filters, max_upload_file_size: bytes } },
     });
     return true;
+  }
+
+  /**
+   * Crée ou met à jour l'action HTTP et la règle qui préviennent l'API de chaque dépôt (réussi,
+   * en erreur ou refusé pour la taille) sur un compte caméra (`cam*`). Idempotent.
+   */
+  async ensureUploadHook(input: UploadHookInput): Promise<void> {
+    await this.upsert("/api/v2/eventactions", UPLOAD_HOOK_ACTION, "action de dépôt", {
+      name: UPLOAD_HOOK_ACTION,
+      description: "Camera FTP : signale chaque dépôt de caméra à l'API (ingestion).",
+      type: 1,
+      options: {
+        http_config: {
+          endpoint: input.endpoint,
+          method: "POST",
+          timeout: 10,
+          username: UPLOAD_HOOK_USERNAME,
+          password: { status: "Plain", payload: input.secret },
+          query_parameters: UPLOAD_HOOK_QUERY,
+        },
+      },
+    });
+    await this.upsert("/api/v2/eventrules", UPLOAD_HOOK_RULE, "règle de dépôt", {
+      name: UPLOAD_HOOK_RULE,
+      description: "Camera FTP : dépôts des comptes caméra (cam*).",
+      status: 1,
+      trigger: 1,
+      conditions: {
+        fs_events: ["upload"],
+        options: { names: [{ pattern: "cam*" }], event_statuses: [1, 2, 3] },
+      },
+      // Asynchrone : la caméra n'attend jamais l'API.
+      actions: [{ name: UPLOAD_HOOK_ACTION, order: 1, relation_options: { execute_sync: false } }],
+    });
+  }
+
+  private async upsert(
+    collection: string,
+    name: string,
+    operation: string,
+    body: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      await this.request(`${collection}/${encodeURIComponent(name)}`, operation, {
+        method: "PUT",
+        body,
+      });
+    } catch (error) {
+      if (!(error instanceof SftpgoError && error.statusCode === 404)) throw error;
+      await this.request(collection, operation, { method: "POST", body, parseResponse: false });
+    }
   }
 
   async resetPassword(username: string, password: string): Promise<void> {

@@ -65,6 +65,10 @@ services:
       # qui renvoie l'IP interne du conteneur, injoignable par une vraie caméra.
       SFTPGO_FTPD__BINDINGS__0__FORCE_PASSIVE_IP: "${SFTPGO_FTP_PASSIVE_IP:-}"
       SFTPGO_SFTPD__BINDINGS__0__PORT: "2022"
+    # SFTPGo appelle l'API du poste à chaque dépôt (SFTPGO_WEBHOOK_URL) : nom déjà fourni par
+    # Docker Desktop, à déclarer sous Linux.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${SFTPGO_HTTP_PORT:-8080}:8080"
       - "${SFTPGO_FTP_PORT:-2121}:2121"

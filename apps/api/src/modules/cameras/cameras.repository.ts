@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { CameraStatus, Prisma, TransferAccountStatus } from "@prisma/client";
+import type { CameraStatus, Prisma, TransferAccountStatus, TransferProtocol } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
 import {
   cameraListInclude,
@@ -170,5 +170,24 @@ export class CamerasRepository {
       orderBy: { createdAt: "asc" },
     });
     return accounts.map((account) => account.username);
+  }
+
+  /** Caméra propriétaire d'un compte de transfert (émetteur d'un dépôt SFTPGo). */
+  async findByTransferUsername(username: string): Promise<{
+    cameraId: string;
+    cameraStatus: CameraStatus;
+    protocol: TransferProtocol;
+  } | null> {
+    const account = await this.prisma.transferAccount.findUnique({
+      where: { username },
+      select: { camera: { select: { id: true, status: true, protocol: true } } },
+    });
+    return account
+      ? {
+          cameraId: account.camera.id,
+          cameraStatus: account.camera.status,
+          protocol: account.camera.protocol,
+        }
+      : null;
   }
 }
