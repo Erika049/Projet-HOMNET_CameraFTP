@@ -164,11 +164,18 @@ export class CamerasRepository {
   }
 
   /** Tous les comptes de transfert, pour réappliquer la configuration globale (taille, stockage). */
-  async listTransferAccounts(): Promise<{ username: string; cameraId: string }[]> {
-    return this.prisma.transferAccount.findMany({
-      select: { username: true, cameraId: true },
+  async listTransferAccounts(): Promise<
+    { username: string; cameraId: string; protocol: TransferProtocol }[]
+  > {
+    const accounts = await this.prisma.transferAccount.findMany({
+      select: { username: true, cameraId: true, camera: { select: { protocol: true } } },
       orderBy: { createdAt: "asc" },
     });
+    return accounts.map((a) => ({
+      username: a.username,
+      cameraId: a.cameraId,
+      protocol: a.camera.protocol,
+    }));
   }
 
   /** Caméra propriétaire d'un compte de transfert (émetteur d'un dépôt SFTPGo). */

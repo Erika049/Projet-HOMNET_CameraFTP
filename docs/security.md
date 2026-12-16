@@ -69,6 +69,10 @@ Le profil « Installateur » est exclu de la version initiale.
 - FTPS ou SFTP recommandés pour les caméras.
 - FTP simple uniquement si la caméra ne propose rien d'autre, avec un réseau et des comptes
   dédiés.
+- Chaque compte caméra n'accepte que le protocole choisi pour la caméra : FTP, FTPS (TLS 1.2
+  minimum, exigé sur les canaux de commande et de données) ou SFTP. WebDAV et l'interface web
+  de SFTPGo sont fermés aux comptes caméra. Un changement de protocole ferme les sessions
+  ouvertes.
 - Les ports passifs FTP sont limités à une plage documentée.
 
 ## 8. Secrets

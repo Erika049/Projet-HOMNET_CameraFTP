@@ -5,7 +5,12 @@ import {
   type OnModuleInit,
   type OnApplicationBootstrap,
 } from "@nestjs/common";
-import type { CameraStatus, ClientStatus, TransferAccountStatus } from "@prisma/client";
+import type {
+  CameraStatus,
+  ClientStatus,
+  TransferAccountStatus,
+  TransferProtocol,
+} from "@prisma/client";
 import { randomInt } from "node:crypto";
 import type { CameraTransferCredentials } from "@camera-ftp/shared";
 import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
@@ -74,6 +79,7 @@ export class CameraTransferAccountsService implements OnModuleInit, OnApplicatio
     cameraId: string,
     cameraStatus: CameraStatus,
     clientStatus: ClientStatus,
+    protocol: TransferProtocol,
   ): Promise<{
     record: CreateTransferAccountRecord;
     credentials: CameraTransferCredentials;
@@ -91,6 +97,7 @@ export class CameraTransferAccountsService implements OnModuleInit, OnApplicatio
       cameraId,
       enabled,
       maxUploadFileSize: maxFileSizeBytes,
+      protocol,
     });
 
     return {
@@ -115,7 +122,7 @@ export class CameraTransferAccountsService implements OnModuleInit, OnApplicatio
   }
 
   /**
-   * Au démarrage, réaligne les comptes existants (taille maximale en vigueur, stockage MinIO)
+   * Au démarrage, réaligne les comptes existants (taille maximale, protocole, stockage MinIO)
    * : comptes créés avant ces réglages, ou mise à jour précédente interrompue. Non bloquant.
    */
   onApplicationBootstrap(): void {
@@ -127,15 +134,39 @@ export class CameraTransferAccountsService implements OnModuleInit, OnApplicatio
     );
   }
 
-  /** Applique la taille maximale de réception et le stockage MinIO à tous les comptes. */
+  /**
+   * Applique au compte le protocole choisi dans l'administration (FTP, FTPS ou SFTP) : les
+   * sessions ouvertes sont fermées pour que la caméra se reconnecte avec les nouvelles règles.
+   */
+  async applyProtocol(
+    cameraId: string,
+    account: NonNullable<CameraRecord["transferAccount"]>,
+    protocol: TransferProtocol,
+  ): Promise<void> {
+    const { maxFileSizeBytes } = await readReceptionSettings(this.settings);
+    await this.gateway.alignCameraUser({
+      username: account.username,
+      cameraId,
+      maxUploadFileSize: maxFileSizeBytes,
+      protocol,
+    });
+  }
+
+  /** Applique taille maximale, protocole et stockage MinIO à tous les comptes. */
   async alignAccounts(): Promise<{ updated: number; failed: number }> {
     const { maxFileSizeBytes } = await readReceptionSettings(this.settings);
     const accounts = await this.repository.listTransferAccounts();
     let updated = 0;
     let failed = 0;
-    for (const { username, cameraId } of accounts) {
+    for (const { username, cameraId, protocol } of accounts) {
       try {
-        if (await this.gateway.alignCameraUser(username, cameraId, maxFileSizeBytes)) updated += 1;
+        const aligned = await this.gateway.alignCameraUser({
+          username,
+          cameraId,
+          maxUploadFileSize: maxFileSizeBytes,
+          protocol,
+        });
+        if (aligned) updated += 1;
       } catch {
         failed += 1;
       }

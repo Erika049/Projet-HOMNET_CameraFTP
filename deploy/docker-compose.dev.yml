@@ -50,15 +50,41 @@ services:
       timeout: 5s
       retries: 5
 
+  # Certificat TLS du FTPS en développement : autosigné, créé une seule fois dans le volume de
+  # SFTPGo (même image, même utilisateur), jamais versionné. En production, fournir un vrai
+  # certificat par SFTPGO_FTPS_CERT_FILE et SFTPGO_FTPS_KEY_FILE.
+  sftpgo-certs:
+    image: drakkan/sftpgo:v2.8.0
+    container_name: camera-ftp-sftpgo-certs
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        mkdir -p /var/lib/sftpgo/certs && cd /var/lib/sftpgo/certs &&
+        if [ ! -s ftps.crt ] || [ ! -s ftps.key ]; then
+        openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=camera-ftp-dev"
+        -keyout ftps.key -out ftps.crt && chmod 600 ftps.key; fi
+    volumes:
+      - sftpgo-data:/var/lib/sftpgo
+    restart: "no"
+
   sftpgo:
     image: drakkan/sftpgo:v2.8.0
     container_name: camera-ftp-sftpgo
+    depends_on:
+      sftpgo-certs:
+        condition: service_completed_successfully
     environment:
       SFTPGO_DEFAULT_ADMIN_USERNAME: admin
       SFTPGO_DEFAULT_ADMIN_PASSWORD: admin
       SFTPGO_DATA_PROVIDER__CREATE_DEFAULT_ADMIN: "true"
       SFTPGO_HTTPD__BINDINGS__0__PORT: "8080"
       SFTPGO_FTPD__BINDINGS__0__PORT: "2121"
+      # FTPS explicite (AUTH TLS) sur le même port : proposé à tous, exigé par compte pour les
+      # caméras en FTPS (filtre ftp_security posé par l'API). TLS 1.2 minimum.
+      SFTPGO_FTPD__BINDINGS__0__TLS_MODE: "0"
+      SFTPGO_FTPD__BINDINGS__0__MIN_TLS_VERSION: "12"
+      SFTPGO_FTPD__CERTIFICATE_FILE: "${SFTPGO_FTPS_CERT_FILE:-/var/lib/sftpgo/certs/ftps.crt}"
+      SFTPGO_FTPD__CERTIFICATE_KEY_FILE: "${SFTPGO_FTPS_KEY_FILE:-/var/lib/sftpgo/certs/ftps.key}"
       SFTPGO_FTPD__PASSIVE_PORT_RANGE__START: "50000"
       SFTPGO_FTPD__PASSIVE_PORT_RANGE__END: "50009"
       # Adresse annoncée en mode passif (PASV). Vide : détection automatique,

@@ -515,6 +515,7 @@ export function CamerasPage() {
             />
             <Select
               label="Protocole de transfert"
+              description="Seul protocole accepté pour cette caméra. FTPS (TLS exigé) ou SFTP recommandés ; FTP si la caméra ne propose rien d'autre."
               data={CAMERA_PROTOCOLS.map((p) => ({ value: p, label: p }))}
               value={form.transferProtocol}
               onChange={(v) =>

@@ -94,7 +94,7 @@ describe("CameraTransferAccountsService", () => {
   });
 
   it("provisionne un compte actif pour une caméra d'un client actif", async () => {
-    const result = await service.provision(CAMERA_ID, "PENDING", "ACTIVE");
+    const result = await service.provision(CAMERA_ID, "PENDING", "ACTIVE", "FTPS");
 
     expect(result.credentials.homeDir).toBe(`/srv/sftpgo/data/cameras/${CAMERA_ID}`);
     expect(result.record).toEqual({
@@ -107,6 +107,7 @@ describe("CameraTransferAccountsService", () => {
       cameraId: CAMERA_ID,
       enabled: true,
       maxUploadFileSize: 8 * 1024 * 1024,
+      protocol: "FTPS",
     });
   });
 
@@ -114,17 +115,17 @@ describe("CameraTransferAccountsService", () => {
     settings.get.mockImplementation((key: string, fallback: unknown) =>
       Promise.resolve(key === "reception.max_file_size_mb" ? "beaucoup" : fallback),
     );
-    await service.provision(CAMERA_ID, "PENDING", "ACTIVE");
+    await service.provision(CAMERA_ID, "PENDING", "ACTIVE", "FTPS");
     expect(gateway.createCameraUser).toHaveBeenCalledWith(
       expect.objectContaining({ maxUploadFileSize: 5 * 1024 * 1024 }),
     );
   });
 
-  it("aligne tous les comptes (taille, stockage) et compte les échecs", async () => {
+  it("aligne tous les comptes (taille, protocole, stockage) et compte les échecs", async () => {
     repository.listTransferAccounts.mockResolvedValue([
-      { username: "cam-a", cameraId: "id-a" },
-      { username: "cam-b", cameraId: "id-b" },
-      { username: "cam-c", cameraId: "id-c" },
+      { username: "cam-a", cameraId: "id-a", protocol: "FTP" },
+      { username: "cam-b", cameraId: "id-b", protocol: "SFTP" },
+      { username: "cam-c", cameraId: "id-c", protocol: "FTPS" },
     ]);
     gateway.alignCameraUser
       .mockResolvedValueOnce(true)
@@ -132,12 +133,17 @@ describe("CameraTransferAccountsService", () => {
       .mockResolvedValueOnce(false);
 
     await expect(service.alignAccounts()).resolves.toEqual({ updated: 1, failed: 1 });
-    expect(gateway.alignCameraUser).toHaveBeenCalledWith("cam-a", "id-a", 8 * 1024 * 1024);
+    expect(gateway.alignCameraUser).toHaveBeenCalledWith({
+      username: "cam-a",
+      cameraId: "id-a",
+      maxUploadFileSize: 8 * 1024 * 1024,
+      protocol: "FTP",
+    });
     expect(gateway.alignCameraUser).toHaveBeenCalledTimes(3);
   });
 
   it("provisionne un compte suspendu si le client est suspendu", async () => {
-    const result = await service.provision(CAMERA_ID, "PENDING", "DEACTIVATED");
+    const result = await service.provision(CAMERA_ID, "PENDING", "DEACTIVATED", "SFTP");
 
     expect(result.record.status).toBe("BLOCKED");
     expect(gateway.createCameraUser).toHaveBeenCalledWith(
