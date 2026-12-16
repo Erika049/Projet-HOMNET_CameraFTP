@@ -1,5 +1,5 @@
 const LOCAL_E2E_DATABASE_URL =
-  "postgresql://cameraftp:cameraftp@localhost:5433/cameraftp_e2e?schema=public";
+  "postgresql://cameraftp:cameraftp@localhost:5432/cameraftp_e2e?schema=public";
 
 export function resolveE2eDatabaseUrl(): string {
   if (process.env.E2E_DATABASE_URL) return process.env.E2E_DATABASE_URL;
