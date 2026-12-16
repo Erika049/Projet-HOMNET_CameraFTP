@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import {
+  effectiveVideoPeriodHours,
   PORTAL_RETENTION_STANDARD_DAYS,
   type EvidenceProtectionStatus,
   type ExportRequestStatus,
@@ -58,6 +59,7 @@ export class PortalPresenter {
       supportLabel: formatSupport(plan.supportChannels),
       maxVideos: plan.maxStoredVideos,
       concurrentGenerations: plan.maxConcurrentVideoJobs,
+      maxVideoPeriodHours: effectiveVideoPeriodHours(plan.maxVideoPeriodHours),
     };
   }
 

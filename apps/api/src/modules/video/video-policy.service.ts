@@ -1,25 +1,22 @@
+import { HttpStatus, Injectable } from "@nestjs/common";
 import {
-  ConflictException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-  NotFoundException,
-  UnprocessableEntityException,
-} from "@nestjs/common";
-import {
-  MAX_VIDEO_PERIOD_MS,
   type CreateVideoRequestInput,
   type VideoMissingRange,
   type VideoPreview,
   type VideoPreviewQuery,
 } from "@camera-ftp/shared";
+import { AppException, notFound, tooMany, unprocessable } from "../../common/errors";
 import type { VideoImage, VideoPolicyContext } from "./video.types";
 
 const MAX_MISSING_RANGES = 5;
 const DEFAULT_CAPTURE_INTERVAL_SECONDS = 3;
 
-function ruleError(code: string, message: string, status = HttpStatus.UNPROCESSABLE_ENTITY): never {
-  throw new HttpException({ code, message }, status);
+/**
+ * Règle métier non satisfaite : code stable et message lisible transmis tels quels au portail
+ * (cahier des charges §9.6 : message explicite, motif compréhensible).
+ */
+function ruleError(code: string, message: string): never {
+  throw unprocessable(code, message);
 }
 
 @Injectable()
@@ -74,33 +71,28 @@ export class VideoPolicyService {
 
     const existing = this.existingVideoFor(context);
     if (existing && !input.regenerate) {
-      throw new ConflictException({
-        code: "VIDEO_ALREADY_EXISTS",
-        message: "Une vidéo existe déjà pour cette caméra et cette période.",
-        details: { videoId: existing.id },
-      });
+      throw new AppException(
+        "VIDEO_ALREADY_EXISTS",
+        "Une vidéo existe déjà pour cette caméra et cette période. Ouvrez-la ou demandez une nouvelle génération.",
+        HttpStatus.CONFLICT,
+        { videoId: existing.id },
+      );
     }
 
     if (
       context.quota.maxConcurrentGenerations !== null &&
       context.quota.activeGenerations >= context.quota.maxConcurrentGenerations
     ) {
-      throw new HttpException(
-        {
-          code: "TOO_MANY_GENERATIONS",
-          message: "Le nombre maximum de générations simultanées de votre offre est atteint.",
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
+      throw tooMany(
+        "TOO_MANY_GENERATIONS",
+        "Le nombre maximum de générations simultanées de votre offre est atteint. Attendez la fin d'une génération en cours.",
       );
     }
 
     if (context.quota.maxVideos !== null && context.quota.totalVideos >= context.quota.maxVideos) {
-      throw new HttpException(
-        {
-          code: "VIDEO_LIMIT_REACHED",
-          message: "Vous avez atteint le nombre maximal de vidéos autorisées par votre offre.",
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
+      throw tooMany(
+        "VIDEO_LIMIT_REACHED",
+        "Vous avez atteint le nombre maximal de vidéos conservées par votre offre. Supprimez une vidéo pour en générer une nouvelle.",
       );
     }
   }
@@ -138,10 +130,7 @@ export class VideoPolicyService {
 
   private assertCameraAccess(context: VideoPolicyContext): void {
     if (context.camera.clientId !== context.clientId) {
-      throw new NotFoundException({
-        code: "CAMERA_NOT_FOUND",
-        message: "Cette caméra est introuvable.",
-      });
+      throw notFound("CAMERA_NOT_FOUND", "Cette caméra est introuvable.");
     }
   }
 
@@ -155,8 +144,11 @@ export class VideoPolicyService {
     if (to <= from) {
       ruleError("INVALID_PERIOD", "L'heure de fin doit être postérieure à l'heure de début.");
     }
-    if (to - from > MAX_VIDEO_PERIOD_MS) {
-      ruleError("PERIOD_TOO_LONG", "La période demandée ne peut pas dépasser 24 heures.");
+    if (to - from > context.maxPeriodHours * 3_600_000) {
+      ruleError(
+        "PERIOD_TOO_LONG",
+        `La période demandée dépasse la durée maximale de votre offre (${context.maxPeriodHours} h).`,
+      );
     }
     if (to > context.now.getTime()) {
       ruleError("PERIOD_IN_FUTURE", "La période ne peut pas se terminer dans le futur.");

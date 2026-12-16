@@ -67,6 +67,7 @@ export const mockOffer: Offer = {
   supportLabel: "E-mail et téléphone",
   maxVideos: 50,
   concurrentGenerations: 2,
+  maxVideoPeriodHours: 24,
 };
 
 export const mockSummary: ClientSummary = {

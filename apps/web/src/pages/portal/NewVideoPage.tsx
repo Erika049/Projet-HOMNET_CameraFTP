@@ -133,6 +133,8 @@ export function NewVideoPage() {
 
   const selectedCamera = cameras.data?.find((camera) => camera.id === cameraId);
   const retentionDays = retentionDaysOf(offer.data);
+  // Période maximale de l'offre (§9.9), plafonnée à 24 h par le formulaire (une date, deux heures).
+  const maxPeriodHours = offer.data?.maxVideoPeriodHours ?? 24;
   const retentionStart = startOfDay(new Date(Date.now() - retentionDays * 86_400_000));
   const todayEnd = endOfDay(new Date());
   const fromDate = combineDateAndTime(date, startTime);
@@ -167,11 +169,11 @@ export function NewVideoPage() {
     if (toDate.getTime() > todayEnd.getTime()) {
       return "La période ne peut pas se terminer dans le futur.";
     }
-    if (toDate.getTime() - fromDate.getTime() > 86_400_000) {
-      return "La période ne peut pas dépasser 24 heures.";
+    if (toDate.getTime() - fromDate.getTime() > maxPeriodHours * 3_600_000) {
+      return `La période ne peut pas dépasser ${maxPeriodHours} h avec votre offre.`;
     }
     return null;
-  }, [startTime, endTime, fromDate, toDate, todayEnd]);
+  }, [startTime, endTime, fromDate, toDate, todayEnd, maxPeriodHours]);
 
   const nameError = name.trim() ? null : "Donnez un nom à la vidéo.";
   const cameraOptions = (cameras.data ?? []).map((camera) => ({
@@ -637,7 +639,7 @@ export function NewVideoPage() {
                   label="Générations simultanées"
                   value={`${activeGenerations} sur ${maxConcurrent ?? "illimité"}`}
                 />
-                <InfoRow label="Période maximale" value="24 h" />
+                <InfoRow label="Période maximale" value={`${maxPeriodHours} h`} />
                 <InfoRow
                   label="Vidéos conservées"
                   value={`${videosTotal} sur ${maxVideos ?? "illimité"}`}

@@ -40,6 +40,7 @@ function snapshot(overrides: Partial<VideoPolicySnapshot> = {}): VideoPolicySnap
       totalVideos: 0,
     },
     retentionDays: 7,
+    maxPeriodHours: 24,
     ...overrides,
   };
 }

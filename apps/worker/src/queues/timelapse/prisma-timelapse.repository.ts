@@ -123,6 +123,13 @@ export class PrismaTimelapseRepository implements TimelapseJobRepository {
     }
   }
 
+  async markRetrying(requestId: string): Promise<void> {
+    await this.prisma.timelapseVideo.updateMany({
+      where: { id: requestId, status: "PROCESSING" },
+      data: { status: "PENDING", progressPercent: 0, startedAt: null },
+    });
+  }
+
   async markFailed(requestId: string, code: string, message: string): Promise<void> {
     await this.prisma.timelapseVideo.updateMany({
       where: {

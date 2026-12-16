@@ -1,16 +1,12 @@
+import { HttpStatus, Inject, Injectable, Optional } from "@nestjs/common";
 import {
-  Inject,
-  Injectable,
-  NotFoundException,
-  Optional,
-  ServiceUnavailableException,
-} from "@nestjs/common";
-import type {
-  CreateVideoRequestInput,
-  VideoPreview,
-  VideoPreviewQuery,
-  VideoStatus,
+  type CreateVideoRequestInput,
+  effectiveVideoPeriodHours,
+  type VideoPreview,
+  type VideoPreviewQuery,
+  type VideoStatus,
 } from "@camera-ftp/shared";
+import { AppException, notFound } from "../../common/errors";
 import { VideoPolicyService } from "./video-policy.service";
 import { VIDEO_JOB_QUEUE, type VideoJobQueue } from "./video.queue";
 import { VideoRepository, type VideoPolicySnapshot } from "./video.repository";
@@ -39,12 +35,7 @@ export class VideoService {
     const context = this.buildContext(clientId, snapshot, input);
     this.policy.assertCanCreate(input, context);
 
-    if (!this.queue) {
-      throw new ServiceUnavailableException({
-        code: "VIDEO_QUEUE_UNAVAILABLE",
-        message: "Le service de génération vidéo est temporairement indisponible.",
-      });
-    }
+    if (!this.queue) throw queueUnavailable();
 
     const request = await this.repository.createRequest({
       clientId,
@@ -73,10 +64,7 @@ export class VideoService {
           "La demande n'a pas pu être transmise au service de génération.",
         )
         .catch(() => undefined);
-      throw new ServiceUnavailableException({
-        code: "VIDEO_QUEUE_UNAVAILABLE",
-        message: "Le service de génération vidéo est temporairement indisponible.",
-      });
+      throw queueUnavailable();
     }
 
     return { id: request.id, status: "PENDING" };
@@ -95,22 +83,14 @@ export class VideoService {
 
   async get(clientId: string, requestId: string) {
     const request = await this.repository.findRequest(clientId, requestId);
-    if (!request) {
-      throw new NotFoundException({
-        code: "VIDEO_NOT_FOUND",
-        message: "Cette vidéo est introuvable.",
-      });
-    }
+    if (!request) throw notFound("VIDEO_NOT_FOUND", "Cette vidéo est introuvable.");
     return request;
   }
 
   async remove(clientId: string, requestId: string): Promise<void> {
     const deleted = await this.repository.deleteRequest(clientId, requestId);
     if (!deleted) {
-      throw new NotFoundException({
-        code: "VIDEO_NOT_FOUND",
-        message: "Cette vidéo est introuvable ou en cours de génération.",
-      });
+      throw notFound("VIDEO_NOT_FOUND", "Cette vidéo est introuvable ou en cours de génération.");
     }
   }
 
@@ -131,12 +111,7 @@ export class VideoService {
     snapshot: VideoPolicySnapshot,
     input: { from: string; to: string },
   ): VideoPolicyContext {
-    if (!snapshot.camera) {
-      throw new NotFoundException({
-        code: "CAMERA_NOT_FOUND",
-        message: "Cette caméra est introuvable.",
-      });
-    }
+    if (!snapshot.camera) throw notFound("CAMERA_NOT_FOUND", "Cette caméra est introuvable.");
 
     return {
       clientId,
@@ -144,15 +119,32 @@ export class VideoService {
       images: snapshot.images,
       existingVideo: snapshot.existingVideo,
       quota: snapshot.quota,
-      retentionStart: this.retentionStart(snapshot.retentionDays),
+      retentionStart: retentionStart(new Date(), snapshot.retentionDays),
+      maxPeriodHours: effectiveVideoPeriodHours(snapshot.maxPeriodHours),
       now: new Date(),
     };
   }
+}
 
-  private retentionStart(retentionDays: number): Date {
-    const start = new Date();
-    start.setUTCDate(start.getUTCDate() - retentionDays);
-    start.setUTCHours(0, 0, 0, 0);
-    return start;
-  }
+const DAY_MS = 86_400_000;
+/** Douala : UTC+1 toute l'année. */
+const DOUALA_OFFSET_MS = 3_600_000;
+
+/**
+ * Début de la période accessible : minuit (heure de Douala) il y a N jours, N = conservation
+ * courante + prolongation de l'offre. Même fenêtre que la galerie de l'espace client.
+ */
+export function retentionStart(now: Date, retentionDays: number): Date {
+  const local = new Date(now.getTime() + DOUALA_OFFSET_MS);
+  const todayStart =
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - DOUALA_OFFSET_MS;
+  return new Date(todayStart - retentionDays * DAY_MS);
+}
+
+function queueUnavailable(): AppException {
+  return new AppException(
+    "VIDEO_QUEUE_UNAVAILABLE",
+    "Le service de génération vidéo est temporairement indisponible. Réessayez dans quelques minutes.",
+    HttpStatus.SERVICE_UNAVAILABLE,
+  );
 }

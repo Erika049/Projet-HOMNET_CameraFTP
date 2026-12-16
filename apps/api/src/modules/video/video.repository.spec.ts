@@ -45,7 +45,10 @@ describe("VideoRepository", () => {
       plan: {
         maxConcurrentVideoJobs: 2,
         maxStoredVideos: 50,
-        retentionDays: 37,
+        maxVideoPeriodHours: 12,
+        // Premium : 7 jours courants + 30 jours de prolongation, tous accessibles.
+        retentionDays: 7,
+        extendedRetentionDays: 30,
       },
     });
     // 1er comptage : générations en cours ; 2e : vidéos produites et conservées.
@@ -75,6 +78,7 @@ describe("VideoRepository", () => {
       totalVideos: 4,
     });
     expect(snapshot.retentionDays).toBe(37);
+    expect(snapshot.maxPeriodHours).toBe(12);
 
     expect(prisma.camera.findFirst).toHaveBeenCalledWith({
       where: { id: CAMERA_ID, clientId: CLIENT_ID },

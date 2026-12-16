@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus } from "@nestjs/common";
+import { AppException } from "../../common/errors";
 import type { CreateVideoRequestInput, VideoPreviewQuery } from "@camera-ftp/shared";
 import { VideoPolicyService } from "./video-policy.service";
 import type { VideoImage, VideoPolicyContext } from "./video.types";
@@ -38,6 +39,7 @@ function context(overrides: Partial<VideoPolicyContext> = {}): VideoPolicyContex
       totalVideos: 0,
     },
     retentionStart: RETENTION_START,
+    maxPeriodHours: 24,
     now: NOW,
     ...overrides,
   };
@@ -247,5 +249,39 @@ describe("VideoPolicyService", () => {
       HttpStatus.UNPROCESSABLE_ENTITY,
       "PERIOD_TOO_LONG",
     );
+  });
+
+  it("applique la période maximale de l'offre (Standard : 12 h) avec un message explicite", () => {
+    const input = createInput({ from: "2026-12-06T05:00:00.000Z", to: "2026-12-06T18:00:00.000Z" });
+    try {
+      service.assertCanCreate(input, context({ maxPeriodHours: 12 }));
+      throw new Error("Une erreur métier était attendue.");
+    } catch (error) {
+      // AppException : le code et le message parviennent tels quels au portail (§9.6).
+      expect(error).toBeInstanceOf(AppException);
+      expect((error as AppException).code).toBe("PERIOD_TOO_LONG");
+      expect((error as AppException).message).toBe(
+        "La période demandée dépasse la durée maximale de votre offre (12 h).",
+      );
+    }
+    expect(() =>
+      service.assertCanCreate(
+        createInput({ from: "2026-12-06T06:00:00.000Z", to: "2026-12-06T18:00:00.000Z" }),
+        context({
+          maxPeriodHours: 12,
+          images: imagesAt(new Date("2026-12-06T06:00:00.000Z"), 5, 60),
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it("période sans image : message explicite transmis au client", () => {
+    try {
+      service.assertCanCreate(createInput(), context({ images: [] }));
+    } catch (error) {
+      expect(error).toBeInstanceOf(AppException);
+      expect((error as AppException).message).toContain("Aucune image n'est disponible");
+    }
+    expect.assertions(2);
   });
 });

@@ -35,6 +35,9 @@ export type VideoPolicyContext = {
   images: readonly VideoImage[];
   existingVideo: ExistingVideo | null;
   quota: VideoQuota;
+  /** Début de la période conservée accessible au client (accès courant + prolongation). */
   retentionStart: Date;
+  /** Période maximale d'une vidéo pour l'offre, en heures (§9.9). */
+  maxPeriodHours: number;
   now: Date;
 };

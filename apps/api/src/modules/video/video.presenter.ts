@@ -47,7 +47,8 @@ export class VideoPresenter {
     return record.deletedAt === null ? record.objectKey : null;
   }
 
-  private warningFor(record: VideoRequestWithRelations): string | null {
+  /** Avertissement affiché au client : motif d’échec ou images manquantes (§9.5). */
+  warningFor(record: VideoRequestWithRelations): string | null {
     if (record.status === "FAILED") {
       return record.errorMessage ?? "La génération de la vidéo a échoué.";
     }
