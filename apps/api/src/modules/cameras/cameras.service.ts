@@ -1,5 +1,13 @@
 import {
+  OWNERSHIP_TRANSFER_OLD_IMAGES_DAYS,
+  type CameraOwnershipTransferInput,
+  type CameraOwnershipTransferItem,
+  type CameraOwnershipTransferResult,
+  type PortalFormerCameraItem,
+} from "@camera-ftp/shared";
+import {
   ConflictException,
+  HttpStatus,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -16,6 +24,11 @@ import type {
   UpdateCameraInput,
 } from "@camera-ftp/shared";
 import { randomUUID } from "node:crypto";
+import { AppException, conflict, notFound } from "../../common/errors";
+import type { CameraStatus } from "@prisma/client";
+import type { RequestMeta } from "../../common/request-meta";
+import { AuditService } from "../audit/audit.service";
+import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { CamerasPresenter } from "./cameras.presenter";
 import { CamerasRepository } from "./cameras.repository";
 import { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
@@ -27,6 +40,7 @@ export class CamerasService {
     private readonly repository: CamerasRepository,
     private readonly presenter: CamerasPresenter,
     private readonly transferAccounts: CameraTransferAccountsService,
+    private readonly audit: AuditService,
   ) {}
 
   async list(input: CameraListInput): Promise<CameraListPage> {
@@ -177,6 +191,114 @@ export class CamerasService {
         message: "Le mot de passe du compte de transfert n’a pas pu être réinitialisé.",
       });
     }
+  }
+
+  /**
+   * Transfert de propriété (CAM-07, §6.4, PC-9) : opération dédiée, confirmée et historisée.
+   * Les images reçues avant le transfert restent à l'ancien propriétaire jusqu'à leur
+   * suppression (J+30) ; le nouveau ne les voit jamais. Le mot de passe de transfert est
+   * renouvelé avant tout changement en base : en cas d'échec SFTPGo, rien n'est transféré.
+   */
+  async transferOwnership(
+    id: string,
+    input: CameraOwnershipTransferInput,
+    actor: AuthUser,
+    meta: RequestMeta,
+  ): Promise<CameraOwnershipTransferResult> {
+    const existing = await this.repository.findDetail(id);
+    if (!existing) throw this.notFound();
+    if (existing.clientId === input.toClientId) {
+      throw conflict("CAMERA_ALREADY_OWNED", "Cette caméra appartient déjà à ce client.");
+    }
+    const toClient = await this.repository.findClient(input.toClientId);
+    if (!toClient) {
+      throw notFound("CLIENT_NOT_FOUND", "Le client choisi est introuvable.");
+    }
+    if (toClient.status !== "ACTIVE") {
+      throw conflict(
+        "CLIENT_NOT_ACTIVE",
+        "Une caméra ne peut être transférée qu’à un client actif.",
+      );
+    }
+
+    // Suspendue : elle le reste. Sinon, en attente de la première image chez le nouveau client.
+    const status: CameraStatus = existing.status === "SUSPENDED" ? "SUSPENDED" : "PENDING";
+    let rotation: Awaited<ReturnType<CameraTransferAccountsService["rotateForTransfer"]>> | null =
+      null;
+    if (existing.transferAccount) {
+      try {
+        rotation = await this.transferAccounts.rotateForTransfer(
+          existing.transferAccount,
+          status,
+          toClient.status,
+        );
+      } catch {
+        throw new AppException(
+          "CAMERA_TRANSFER_ACCOUNT_SYNC_FAILED",
+          "Le compte de transfert de la caméra n’a pas pu être renouvelé : la caméra n’a pas été transférée.",
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+    }
+
+    const transferredAt = new Date();
+    const oldImagesDeleteAt = new Date(
+      transferredAt.getTime() + OWNERSHIP_TRANSFER_OLD_IMAGES_DAYS * 86_400_000,
+    );
+    const note = input.note?.trim() ? input.note.trim() : null;
+    const { camera, transfer } = await this.repository.transferOwnership(
+      {
+        cameraId: id,
+        transferredAt,
+        fromClientId: existing.clientId,
+        toClientId: toClient.id,
+        performedById: actor.id,
+        note,
+        previousStatus: existing.status,
+        status,
+        transferStatus: rotation?.status,
+        oldImagesDeleteAt,
+      },
+      (transaction, transferId) =>
+        this.audit.record(
+          {
+            action: "camera.ownership_transferred",
+            actor: actorOf(actor),
+            meta,
+            target: { type: "camera", id, label: existing.name },
+            clientId: toClient.id,
+            reason: note,
+            metadata: {
+              transferId,
+              fromClientId: existing.clientId,
+              fromClientName: existing.client?.name ?? null,
+              toClientId: toClient.id,
+              toClientName: toClient.name,
+              oldImagesDeleteAt: oldImagesDeleteAt.toISOString(),
+            },
+          },
+          transaction,
+        ),
+    );
+
+    return {
+      camera: this.presenter.present(camera),
+      transfer: this.presenter.presentTransfer(transfer),
+      transferAccount: rotation?.credentials ?? null,
+    };
+  }
+
+  async listOwnershipTransfers(id: string): Promise<CameraOwnershipTransferItem[]> {
+    const existing = await this.repository.findDetail(id);
+    if (!existing) throw this.notFound();
+    const records = await this.repository.listOwnershipTransfers(id);
+    return records.map((record) => this.presenter.presentTransfer(record));
+  }
+
+  /** Caméras cédées dont les anciennes images restent visibles pour ce client (PC-9). */
+  async portalFormerList(clientId: string): Promise<PortalFormerCameraItem[]> {
+    const records = await this.repository.findFormerCameras(clientId, new Date());
+    return records.map((record) => this.presenter.presentFormer(record));
   }
 
   async portalList(clientId: string): Promise<PortalCameraItem[]> {

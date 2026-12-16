@@ -113,3 +113,44 @@ export type PortalCameraItem = {
   lastImageAt: string | null;
   hasImages: boolean;
 };
+
+// --- Transfert de propriété (CAM-07, cahier des charges §6.4, décision PC-9) -------
+
+/** Les anciennes images restent à l'ancien propriétaire, puis sont supprimées (PC-9). */
+export const OWNERSHIP_TRANSFER_OLD_IMAGES_DAYS = 30;
+
+export const cameraOwnershipTransferSchema = z.object({
+  toClientId: z.uuid("Choisissez le nouveau client."),
+  note: z.string().trim().max(500, "500 caractères au maximum.").optional(),
+  /** Confirmation explicite de l'opération (§6.4 : opération dédiée et confirmée). */
+  confirm: z.literal(true, "Confirmez le transfert."),
+});
+export type CameraOwnershipTransferInput = z.infer<typeof cameraOwnershipTransferSchema>;
+
+export type CameraOwnershipTransferItem = {
+  id: string;
+  fromClientId: string | null;
+  fromClientName: string | null;
+  toClientId: string;
+  toClientName: string;
+  performedByName: string;
+  transferredAt: string;
+  /** Suppression des images de l'ancien propriétaire (transfert + 30 jours). */
+  oldImagesDeleteAt: string;
+  note: string | null;
+};
+
+export type CameraOwnershipTransferResult = {
+  camera: CameraItem;
+  transfer: CameraOwnershipTransferItem;
+  /** Nouveau mot de passe de transfert, affiché une seule fois ; null sans compte de transfert. */
+  transferAccount: CameraTransferCredentials | null;
+};
+
+/** Caméra transférée à un autre client : ses anciennes images restent visibles jusqu'à J+30. */
+export type PortalFormerCameraItem = {
+  id: string;
+  name: string;
+  transferredAt: string;
+  imagesAvailableUntil: string;
+};

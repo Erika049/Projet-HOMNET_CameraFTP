@@ -59,3 +59,22 @@ Responsable : Erika DZEMAZO
 - `GET /api/v1/admin/supervision/interruptions` (`cameras.read`) : filtres `cameraId`,
   `period` (`24h`, `7d`, `30d`, `90d`), pagination ; affiché dans Supervision →
   « Historique des interruptions ».
+
+## Transfert de propriété (CAM-07, §6.4, PC-9)
+
+- `POST /api/v1/admin/cameras/:id/ownership-transfer` (`cameras.manage`) avec
+  `{ toClientId, note?, confirm: true }` ; historique : `GET …/:id/ownership-transfers`.
+  Console : Caméras → « … » → « Transférer à un autre client ».
+- Uniquement vers un client actif, différent du propriétaire actuel.
+- Le mot de passe de transfert est régénéré dans SFTPGo **avant** tout changement en base
+  (sessions ouvertes fermées) : si SFTPGo échoue, rien n'est transféré (503). Le nouveau mot
+  de passe est affiché une seule fois.
+- En une transaction : `camera_ownership_transfers` (suppression des anciennes images
+  prévue à transfert + 30 jours), nouveau client, état « en attente » (une caméra suspendue le
+  reste), historique des états et journal d'audit (`camera.ownership_transferred`).
+- Les images restent rattachées au client qui les a reçues : le nouveau propriétaire ne voit
+  jamais les anciennes. L'ancien les consulte encore dans sa galerie (« Caméras transférées »,
+  `GET /api/v1/portal/cameras/former`) jusqu'à J+30 ; vidéos, exports et protections restent
+  réservés au propriétaire actuel. La suppression à J+30 relève de CON-08.
+- Dossiers du jour uniques par caméra, **client** et jour : le jour d'un transfert, les
+  images du nouveau propriétaire ouvrent leur propre dossier.

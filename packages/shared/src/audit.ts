@@ -60,6 +60,8 @@ export const AUDIT_ACTIONS = {
   "staff.role_changed": { label: "Modification de droits", category: "CONFIGURATION" },
   "staff.disabled": { label: "Désactivation d'un compte HOMNET", category: "CONFIGURATION" },
   "staff.reactivated": { label: "Réactivation d'un compte HOMNET", category: "CONFIGURATION" },
+  // Caméras (§6.4)
+  "camera.ownership_transferred": { label: "Transfert de propriété de caméra", category: "DATA" },
   // Abonnements (§13.2, §13.3)
   "subscription.assigned": { label: "Attribution d'une offre", category: "DATA" },
   "subscription.renewed": { label: "Renouvellement d'abonnement", category: "DATA" },

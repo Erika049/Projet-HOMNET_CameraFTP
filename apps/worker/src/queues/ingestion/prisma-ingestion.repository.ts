@@ -102,7 +102,7 @@ export class PrismaIngestionRepository implements IngestionRepository, SweepRepo
           ${record.receivedAt}, ${record.retention.currentUntil}, ${record.retention.extendedUntil},
           ${record.retention.retentionEndsAt}, now()
         )
-        ON CONFLICT (camera_id, day) DO UPDATE SET
+        ON CONFLICT (camera_id, client_id, day) DO UPDATE SET
           image_count = day_folders.image_count + 1,
           total_bytes = day_folders.total_bytes + EXCLUDED.total_bytes,
           first_image_at = LEAST(day_folders.first_image_at, EXCLUDED.first_image_at),

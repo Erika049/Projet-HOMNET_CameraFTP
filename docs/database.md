@@ -58,7 +58,7 @@ socle déjà livré (migration `20261214150000_ph61_schema_fusion`).
 | `TransferAccount`         | `transfer_accounts`          | Compte FTP/FTPS/SFTP propre à une caméra              |
 | `CameraStatusHistory`     | `camera_status_history`      | Historique des changements d'état et interruptions    |
 | `CameraOwnershipTransfer` | `camera_ownership_transfers` | Changement de propriétaire (PC-9)                     |
-| `DayFolder`               | `day_folders`                | Dossier caméra / jour : visibilité et conservation    |
+| `DayFolder`               | `day_folders`                | Dossier caméra / client / jour : visibilité, durée    |
 | `Image`                   | `images`                     | Métadonnées d'image, clé `(id, received_at)`          |
 | `ReceptionLog`            | `reception_logs`             | Chaque fichier déposé, accepté ou rejeté              |
 | `Plan`                    | `plans`                      | Offre commerciale paramétrable (quotas, conservation) |

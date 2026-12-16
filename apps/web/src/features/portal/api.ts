@@ -1,3 +1,4 @@
+import type { PortalFormerCameraItem } from "@camera-ftp/shared";
 import { api } from "../../lib/api-client";
 import { isMockModeEnabled } from "../../lib/api/client";
 import { mockCameras, mockClient, mockOffer, mockSummary } from "./mock-data";
@@ -49,6 +50,12 @@ export function fetchClientProfile(): Promise<ClientProfile> {
 export function fetchCameras(): Promise<PortalCamera[]> {
   if (isMockModeEnabled()) return mockResponse(mockCameras);
   return api<PortalCamera[]>("/portal/cameras");
+}
+
+/** Caméras cédées à un autre client : anciennes images visibles jusqu'à J+30 (CAM-07, PC-9). */
+export function fetchFormerCameras(): Promise<PortalFormerCameraItem[]> {
+  if (isMockModeEnabled()) return mockResponse([]);
+  return api<PortalFormerCameraItem[]>("/portal/cameras/former");
 }
 
 export function fetchSummary(): Promise<ClientSummary> {

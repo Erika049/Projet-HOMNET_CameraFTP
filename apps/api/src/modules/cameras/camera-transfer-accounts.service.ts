@@ -206,6 +206,28 @@ export class CameraTransferAccountsService implements OnModuleInit, OnApplicatio
     return credentials;
   }
 
+  /**
+   * Transfert de propriété (CAM-07) : nouveau mot de passe, compte activé ou bloqué selon le
+   * nouvel état, et sessions ouvertes fermées. L'ancien propriétaire, qui connaissait l'ancien
+   * mot de passe, ne peut plus déposer d'images chez le nouveau.
+   */
+  async rotateForTransfer(
+    account: NonNullable<CameraRecord["transferAccount"]>,
+    cameraStatus: CameraStatus,
+    clientStatus: ClientStatus,
+  ): Promise<{ credentials: CameraTransferCredentials; status: TransferAccountStatus }> {
+    const credentials = {
+      username: account.username,
+      password: createTransferPassword(),
+      homeDir: account.homeDir,
+    };
+    const enabled = isTransferAccountEnabled(cameraStatus, clientStatus);
+    await this.gateway.resetPassword(account.username, credentials.password);
+    await this.gateway.setUserEnabled(account.username, enabled);
+    if (enabled) await this.gateway.closeConnections(account.username);
+    return { credentials, status: enabled ? "ACTIVE" : "BLOCKED" };
+  }
+
   async remove(username: string): Promise<void> {
     try {
       await this.gateway.deleteUser(username);

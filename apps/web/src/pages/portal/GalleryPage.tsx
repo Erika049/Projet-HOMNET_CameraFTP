@@ -25,7 +25,13 @@ import {
   downloadImages,
   MAX_DOWNLOAD_SELECTION,
 } from "../../features/portal/downloads";
-import { retentionDaysOf, useCameras, useImages, useOffer } from "../../features/portal/hooks";
+import {
+  retentionDaysOf,
+  useCameras,
+  useFormerCameras,
+  useImages,
+  useOffer,
+} from "../../features/portal/hooks";
 import {
   endOfDay,
   getDisplayTimeZone,
@@ -63,6 +69,8 @@ export function GalleryPage() {
   const [downloading, setDownloading] = useState(false);
 
   const cameras = useCameras();
+  // Caméras cédées à un autre client : leurs anciennes images restent consultables (PC-9).
+  const formerCameras = useFormerCameras();
   const offer = useOffer();
   const retentionDays = retentionDaysOf(offer.data);
   const retentionStart = startOfDay(new Date(Date.now() - retentionDays * 86_400_000));
@@ -71,9 +79,11 @@ export function GalleryPage() {
   useEffect(() => {
     if (!cameras.data) return;
     if (cameraId && cameras.data.some((camera) => camera.id === cameraId)) return;
+    if (cameraId && formerCameras.data?.some((camera) => camera.id === cameraId)) return;
+    if (cameraId && formerCameras.isPending) return;
     const preferred = cameras.data.find((camera) => camera.status === "active") ?? cameras.data[0];
     if (preferred && preferred.id !== cameraId) setCameraId(preferred.id);
-  }, [cameraId, cameras.data]);
+  }, [cameraId, cameras.data, formerCameras.data, formerCameras.isPending]);
 
   const customError = useMemo(() => {
     if (period !== "custom") return null;
@@ -130,10 +140,22 @@ export function GalleryPage() {
   }
 
   const selectedCamera = cameras.data?.find((camera) => camera.id === cameraId);
-  const cameraOptions = (cameras.data ?? []).map((camera) => ({
+  const selectedFormer = formerCameras.data?.find((camera) => camera.id === cameraId);
+  const ownOptions = (cameras.data ?? []).map((camera) => ({
     value: camera.id,
     label: camera.hasImages ? camera.name : `${camera.name} · aucune image`,
   }));
+  const formerOptions = (formerCameras.data ?? []).map((camera) => ({
+    value: camera.id,
+    label: `${camera.name} · transférée, images jusqu'au ${formatDate(camera.imagesAvailableUntil)}`,
+  }));
+  const cameraOptions =
+    formerOptions.length > 0
+      ? [
+          { group: "Mes caméras", items: ownOptions },
+          { group: "Caméras transférées", items: formerOptions },
+        ]
+      : ownOptions;
 
   const retentionDaysLabel = `${retentionDays} jour${retentionDays > 1 ? "s" : ""}`;
   const pageImages = images.data?.items ?? [];
@@ -273,7 +295,9 @@ export function GalleryPage() {
         subtitle={
           selectedCamera && frequencyLabel
             ? `${selectedCamera.name} · ${frequencyLabel}`
-            : "Sélectionnez une caméra pour consulter ses images."
+            : selectedFormer
+              ? `${selectedFormer.name} · transférée le ${formatDate(selectedFormer.transferredAt)} à un autre client ; vos images restent consultables jusqu'au ${formatDate(selectedFormer.imagesAvailableUntil)}.`
+              : "Sélectionnez une caméra pour consulter ses images."
         }
         action={
           selectedCamera && timelapseHref && sameDay ? (

@@ -544,7 +544,7 @@ model DayFolder {
   camera Camera  @relation(fields: [cameraId], references: [id])
   images Image[]
 
-  @@unique([cameraId, day])
+  @@unique([cameraId, clientId, day]) // un dossier par propriétaire (transfert le même jour, CAM-07)
   @@index([clientId, day])
   @@index([retentionStage, retentionEndsAt])
   @@map("day_folders")

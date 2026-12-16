@@ -11,6 +11,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import {
+  cameraOwnershipTransferSchema,
   cameraStatusSchema,
   cameraStatusUpdateSchema,
   CAMERA_STATUSES,
@@ -21,12 +22,15 @@ import {
   updateCameraSchema,
   type CameraItem,
   type CameraListPage,
+  type CameraOwnershipTransferItem,
+  type CameraOwnershipTransferResult,
   type CameraStatus,
   type CameraTransferCredentials,
   type CreateCameraResult,
 } from "@camera-ftp/shared";
 import {
   ApiBody,
+  ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -34,12 +38,14 @@ import {
   ApiOperation,
   ApiParam,
   ApiQuery,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from "@nestjs/swagger";
 import type { ZodError, ZodType } from "zod";
-import { RequirePermissions } from "../identity/auth.decorators";
+import { ReqMeta, type RequestMeta } from "../../common/request-meta";
+import { type AuthUser, CurrentUser, RequirePermissions } from "../identity/auth.decorators";
 import { CamerasService } from "./cameras.service";
 
 type ListQuery = {
@@ -95,6 +101,16 @@ const cameraStatusBodySchema = {
   type: "object",
   required: ["status"],
   properties: { status: { type: "string", enum: [...CAMERA_MANAGED_STATUSES] } },
+};
+
+const ownershipTransferBodySchema = {
+  type: "object",
+  required: ["toClientId", "confirm"],
+  properties: {
+    toClientId: { type: "string", format: "uuid" },
+    note: { type: "string", maxLength: 500 },
+    confirm: { type: "boolean", enum: [true] },
+  },
 };
 
 @ApiTags("Administration des caméras")
@@ -177,6 +193,38 @@ export class AdminCamerasController {
   @ApiOkResponse({ description: "Nouveau mot de passe du compte de transfert." })
   resetTransferPassword(@Param("id") id: string): Promise<CameraTransferCredentials> {
     return this.service.resetTransferPassword(parseId(id));
+  }
+
+  @Post(":id/ownership-transfer")
+  @RequirePermissions("cameras.manage")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Transférer la caméra à un autre client (§6.4, PC-9)" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiBody({ schema: ownershipTransferBodySchema })
+  @ApiOkResponse({ description: "Caméra transférée ; nouveau mot de passe affiché une fois." })
+  @ApiConflictResponse({ description: "Même client, ou client non actif." })
+  @ApiServiceUnavailableResponse({ description: "SFTPGo indisponible : rien n’est transféré." })
+  @ApiUnprocessableEntityResponse({ description: "Client manquant ou transfert non confirmé." })
+  transferOwnership(
+    @Param("id") id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: AuthUser,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<CameraOwnershipTransferResult> {
+    return this.service.transferOwnership(
+      parseId(id),
+      parseBody(cameraOwnershipTransferSchema, body),
+      user,
+      meta,
+    );
+  }
+
+  @Get(":id/ownership-transfers")
+  @ApiOperation({ summary: "Historique des transferts de propriété d’une caméra" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiOkResponse({ description: "Transferts, du plus récent au plus ancien." })
+  listOwnershipTransfers(@Param("id") id: string): Promise<CameraOwnershipTransferItem[]> {
+    return this.service.listOwnershipTransfers(parseId(id));
   }
 }
 
