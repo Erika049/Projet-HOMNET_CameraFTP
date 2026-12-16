@@ -11,7 +11,7 @@ permet de créer un compte distinct par caméra.
 | Administration    | http://localhost:8080/web/admin |
 | Identifiant       | `admin`                         |
 | Mot de passe      | `admin`                         |
-| FTP               | port 2121                       |
+| FTP et FTPS       | port 2121 (FTPS explicite)      |
 | SFTP              | port 2022                       |
 | Ports passifs FTP | 50000 à 50009                   |
 | Healthcheck       | `sftpgo ping`                   |
@@ -23,6 +23,37 @@ environnement partagé.
 avec le mot de passe `SFTPGO_DEMO_PASSWORD` (par défaut `Demo123!`) et les permissions caméra.
 Le test `sftpgo-transfer.integration.e2e-spec.ts` valide la création, la suspension, la
 réactivation, la réinitialisation et la suppression d'un compte sur une instance réelle.
+
+## Protocoles : FTP, FTPS, SFTP (PH-24)
+
+Le protocole choisi à la création de la caméra est le **seul** accepté par son compte de
+transfert (filtres SFTPGo posés par l'API, réalignés à chaque démarrage de l'API) :
+
+| Protocole caméra | Accepté                               | Refusé                          |
+| ---------------- | ------------------------------------- | ------------------------------- |
+| FTP              | FTP sur 2121 (TLS possible)           | SFTP, WebDAV, web               |
+| FTPS             | FTP sur 2121 après `AUTH TLS` (exigé) | FTP en clair, SFTP, WebDAV, web |
+| SFTP             | SFTP sur 2022                         | FTP, FTPS, WebDAV, web          |
+
+FTPS explicite : la caméra se connecte au port 2121, puis demande le chiffrement (`AUTH TLS`) ;
+TLS 1.2 minimum, canaux de commande et de données chiffrés. Le FTPS implicite (port 990) n'est
+pas proposé.
+
+**Certificat.** En développement, le service `sftpgo-certs` crée au premier démarrage un
+certificat autosigné dans le volume de SFTPGo (`/var/lib/sftpgo/certs`), jamais versionné : un
+client doit alors accepter un certificat non vérifié (option « ignorer le certificat » de la
+caméra, `--insecure` pour curl). En production, monter le certificat du domaine de réception et
+renseigner `SFTPGO_FTPS_CERT_FILE` et `SFTPGO_FTPS_KEY_FILE`.
+
+Vérifier depuis le poste (`<compte>` et `<mot de passe>` d'une caméra en FTPS) :
+
+```sh
+curl --ssl-reqd --insecure --user <compte>:<mot de passe> --list-only ftp://127.0.0.1:2121/  # accepté
+curl --user <compte>:<mot de passe> --list-only ftp://127.0.0.1:2121/                         # refusé
+```
+
+`npm run test:integration -w @camera-ftp/api` vérifie ces règles par de vraies connexions
+(listage seul, sans dépôt).
 
 ## Brancher une vraie caméra en FTP
 

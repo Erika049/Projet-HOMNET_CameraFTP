@@ -1,4 +1,9 @@
-import { SftpgoGateway, UPLOAD_HOOK_ACTION, UPLOAD_HOOK_RULE } from "./sftpgo.gateway";
+import {
+  SftpgoGateway,
+  UPLOAD_HOOK_ACTION,
+  UPLOAD_HOOK_RULE,
+  type CameraTransferProtocol,
+} from "./sftpgo.gateway";
 
 const CONFIG = {
   baseUrl: "http://sftpgo:8080",
@@ -106,10 +111,31 @@ describe("SftpgoGateway : sessions ouvertes des caméras", () => {
     status: 1,
     home_dir: "/srv/sftpgo/data/cameras/id-a",
     permissions: { "/": ["list"] },
-    filters: { max_upload_file_size: 5 },
+    filters: {
+      max_upload_file_size: 5,
+      denied_protocols: ["SSH", "DAV", "HTTP"],
+      ftp_security: 0,
+    },
     filesystem: { provider: 0 },
     ...over,
   });
+
+  const align = (maxUploadFileSize: number, protocol: CameraTransferProtocol = "FTP") => ({
+    username: "cam-a",
+    cameraId: "id-a",
+    maxUploadFileSize,
+    protocol,
+  });
+  const aligned = {
+    provider: 1,
+    s3config: {
+      bucket: "cameraftp",
+      region: "us-east-1",
+      endpoint: "http://minio:9000",
+      access_key: "cameraftp",
+      key_prefix: "incoming/id-a/",
+    },
+  };
 
   /** Faux SFTPGo : compte, connexions de deux comptes, et trace des appels d'écriture. */
   function stub(current: Record<string, unknown>): Call[] {
@@ -141,7 +167,7 @@ describe("SftpgoGateway : sessions ouvertes des caméras", () => {
 
   it("bascule un ancien compte sur MinIO et ferme sa session pour qu'il se reconnecte", async () => {
     const calls = stub(user());
-    await expect(new SftpgoGateway(CONFIG).alignCameraUser("cam-a", "id-a", 5)).resolves.toBe(true);
+    await expect(new SftpgoGateway(CONFIG).alignCameraUser(align(5))).resolves.toBe(true);
 
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       "PUT /api/v2/users/cam-a",
@@ -154,23 +180,55 @@ describe("SftpgoGateway : sessions ouvertes des caméras", () => {
   });
 
   it("ne ferme pas la session si seule la taille maximale change", async () => {
-    const aligned = {
-      provider: 1,
-      s3config: {
-        bucket: "cameraftp",
-        region: "us-east-1",
-        endpoint: "http://minio:9000",
-        access_key: "cameraftp",
-        key_prefix: "incoming/id-a/",
-      },
-    };
     const calls = stub(user({ filesystem: aligned }));
-    await new SftpgoGateway(CONFIG).alignCameraUser("cam-a", "id-a", 9);
+    await new SftpgoGateway(CONFIG).alignCameraUser(align(9));
     expect(calls.map((c) => c.method)).toEqual(["PUT"]);
 
     const none = stub(user({ filesystem: aligned }));
-    await new SftpgoGateway(CONFIG).alignCameraUser("cam-a", "id-a", 5);
+    await new SftpgoGateway(CONFIG).alignCameraUser(align(5));
     expect(none).toHaveLength(0);
+  });
+
+  it("passage en FTPS : TLS exigé, FTP en clair refusé, session fermée (PH-24)", async () => {
+    const calls = stub(user({ filesystem: aligned }));
+    await new SftpgoGateway(CONFIG).alignCameraUser(align(5, "FTPS"));
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "PUT /api/v2/users/cam-a",
+      "DELETE /api/v2/connections/FTP_1",
+    ]);
+    expect(calls[0]?.body?.filters).toEqual({
+      max_upload_file_size: 5,
+      denied_protocols: ["SSH", "DAV", "HTTP"],
+      ftp_security: 1,
+    });
+  });
+
+  it("passage en SFTP : seul SSH reste ouvert ; ordre des protocoles indifférent", async () => {
+    const calls = stub(user({ filesystem: aligned }));
+    await new SftpgoGateway(CONFIG).alignCameraUser(align(5, "SFTP"));
+    expect(calls[0]?.body?.filters).toMatchObject({
+      denied_protocols: ["FTP", "DAV", "HTTP"],
+      ftp_security: 0,
+    });
+
+    const same = stub(
+      user({
+        filesystem: aligned,
+        filters: { max_upload_file_size: 5, denied_protocols: ["HTTP", "FTP", "DAV"] },
+      }),
+    );
+    await new SftpgoGateway(CONFIG).alignCameraUser(align(5, "SFTP"));
+    expect(same).toHaveLength(0);
+  });
+
+  it("ancien compte sans restriction de protocole : aligné sur FTP", async () => {
+    const calls = stub(user({ filesystem: aligned, filters: { max_upload_file_size: 5 } }));
+    await new SftpgoGateway(CONFIG).alignCameraUser(align(5));
+    expect(calls[0]?.body?.filters).toEqual({
+      max_upload_file_size: 5,
+      denied_protocols: ["SSH", "DAV", "HTTP"],
+      ftp_security: 0,
+    });
   });
 
   it("ferme les sessions ouvertes d'un compte suspendu, pas celles des autres", async () => {

@@ -65,6 +65,7 @@ describe("CamerasService", () => {
     provision: jest.fn(),
     synchronize: jest.fn(),
     remove: jest.fn(),
+    applyProtocol: jest.fn(),
   };
   const transferAccount = {
     username: "cam-0123456789abcdef01234567",
@@ -169,6 +170,48 @@ describe("CamerasService", () => {
     await expect(service.update(CAMERA_ID, { name: "Nouveau" })).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe("changement de protocole (PH-24)", () => {
+    const account = { username: "cam7i5e2xrmz", homeDir: "/srv/cam" };
+    const existing = {
+      ...RECORD,
+      protocol: "FTP",
+      transferAccount: account,
+    } as unknown as CameraRecord;
+
+    it("applique le protocole au compte de transfert avant de l'enregistrer", async () => {
+      repository.findDetail.mockResolvedValue(existing);
+      repository.update.mockResolvedValue(RECORD);
+      const order: string[] = [];
+      transferAccounts.applyProtocol.mockImplementation(async () => order.push("sftpgo"));
+      repository.update.mockImplementation(async () => {
+        order.push("base");
+        return RECORD;
+      });
+
+      await service.update(CAMERA_ID, { transferProtocol: "FTPS" });
+      expect(transferAccounts.applyProtocol).toHaveBeenCalledWith(CAMERA_ID, account, "FTPS");
+      expect(order).toEqual(["sftpgo", "base"]);
+    });
+
+    it("SFTPGo indisponible : 503 et protocole inchangé en base", async () => {
+      repository.findDetail.mockResolvedValue(existing);
+      transferAccounts.applyProtocol.mockRejectedValue(new Error("SFTPGo indisponible"));
+
+      await expect(service.update(CAMERA_ID, { transferProtocol: "SFTP" })).rejects.toMatchObject({
+        response: { code: "CAMERA_TRANSFER_ACCOUNT_SYNC_FAILED" },
+      });
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it("protocole inchangé ou autre champ : le compte n'est pas touché", async () => {
+      repository.findDetail.mockResolvedValue(existing);
+      repository.update.mockResolvedValue(RECORD);
+      await service.update(CAMERA_ID, { transferProtocol: "FTP", name: "Grue" });
+      await service.update(CAMERA_ID, { name: "Grue" });
+      expect(transferAccounts.applyProtocol).not.toHaveBeenCalled();
+    });
   });
 
   it("liste uniquement les camÃ©ras du client pour le portail", async () => {

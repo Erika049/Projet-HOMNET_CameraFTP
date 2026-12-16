@@ -4,6 +4,22 @@ import { SFTPGO_CONFIG, type SftpgoConfig } from "./sftpgo.config";
 
 const CAMERA_PERMISSIONS = ["list", "upload", "overwrite", "create_dirs"];
 
+export type CameraTransferProtocol = "FTP" | "FTPS" | "SFTP";
+
+/**
+ * Accès d'un compte caméra selon le protocole configuré (PH-24, docs/security.md §6) : seul ce
+ * protocole est ouvert ; WebDAV et l'interface web de SFTPGo (HTTP) ne le sont jamais.
+ * `ftp_security: 1` impose TLS sur les canaux de commande et de données (FTPS explicite).
+ */
+export function cameraTransferAccess(protocol: CameraTransferProtocol): {
+  denied_protocols: string[];
+  ftp_security: 0 | 1;
+} {
+  return protocol === "SFTP"
+    ? { denied_protocols: ["FTP", "DAV", "HTTP"], ftp_security: 0 }
+    : { denied_protocols: ["SSH", "DAV", "HTTP"], ftp_security: protocol === "FTPS" ? 1 : 0 };
+}
+
 type SftpgoUser = {
   username: string;
   status: number;
@@ -26,6 +42,16 @@ export type CreateSftpgoUserInput = {
   enabled: boolean;
   /** Taille maximale d'un fichier déposé, en octets (filtre SFTPGo, premier rempart). */
   maxUploadFileSize: number;
+  /** Seul protocole accepté pour ce compte. */
+  protocol: CameraTransferProtocol;
+};
+
+/** Configuration attendue d'un compte caméra existant. */
+export type AlignCameraUserInput = {
+  username: string;
+  cameraId: string;
+  maxUploadFileSize: number;
+  protocol: CameraTransferProtocol;
 };
 
 /** Appel de l'API par SFTPGo à chaque dépôt d'une caméra (ingestion, CAM-03). */
@@ -57,6 +83,19 @@ const UPLOAD_HOOK_QUERY = [
   ["error", "{{.ErrorString}}"],
 ].map(([key, value]) => ({ key, value }));
 
+function sameAccess(
+  filters: Record<string, unknown>,
+  expected: ReturnType<typeof cameraTransferAccess>,
+): boolean {
+  const denied = Array.isArray(filters.denied_protocols)
+    ? [...(filters.denied_protocols as string[])].sort()
+    : [];
+  return (
+    (filters.ftp_security ?? 0) === expected.ftp_security &&
+    denied.join(",") === [...expected.denied_protocols].sort().join(",")
+  );
+}
+
 export class SftpgoError extends Error {
   constructor(
     readonly operation: string,
@@ -86,7 +125,10 @@ export class SftpgoGateway {
         status: input.enabled ? 1 : 0,
         home_dir: input.homeDir,
         permissions: { "/": CAMERA_PERMISSIONS },
-        filters: { max_upload_file_size: input.maxUploadFileSize },
+        filters: {
+          max_upload_file_size: input.maxUploadFileSize,
+          ...cameraTransferAccess(input.protocol),
+        },
         filesystem: this.cameraFilesystem(input.cameraId),
       },
       parseResponse: false,
@@ -100,33 +142,39 @@ export class SftpgoGateway {
   }
 
   /**
-   * Aligne un compte caméra sur la configuration en vigueur : taille maximale de dépôt et
-   * stockage MinIO de la caméra (comptes créés avant ces réglages). Les autres filtres sont
-   * conservés ; rien n'est envoyé si le compte est déjà aligné. Retourne false si le compte
-   * n'existe pas.
+   * Aligne un compte caméra sur la configuration en vigueur : taille maximale de dépôt, protocole
+   * autorisé et stockage MinIO de la caméra (comptes créés avant ces réglages, protocole modifié
+   * dans l'administration). Les autres filtres sont conservés ; rien n'est envoyé si le compte
+   * est déjà aligné. Retourne false si le compte n'existe pas.
    */
-  async alignCameraUser(
-    username: string,
-    cameraId: string,
-    maxUploadFileSize: number,
-  ): Promise<boolean> {
+  async alignCameraUser(input: AlignCameraUserInput): Promise<boolean> {
+    const { username } = input;
     const user = await this.getUser(username);
     if (!user) return false;
     const filters = (user.filters as Record<string, unknown> | undefined) ?? {};
-    const filesystem = this.cameraFilesystem(cameraId);
+    const filesystem = this.cameraFilesystem(input.cameraId);
+    const access = cameraTransferAccess(input.protocol);
     const storageChanged = !this.sameStorage(user, filesystem);
-    if (filters.max_upload_file_size === maxUploadFileSize && !storageChanged) return true;
+    const accessChanged = !sameAccess(filters, access);
+    if (
+      filters.max_upload_file_size === input.maxUploadFileSize &&
+      !storageChanged &&
+      !accessChanged
+    ) {
+      return true;
+    }
     await this.request(`/api/v2/users/${encodeURIComponent(username)}`, "alignement du compte", {
       method: "PUT",
       body: {
         ...user,
-        filters: { ...filters, max_upload_file_size: maxUploadFileSize },
+        filters: { ...filters, max_upload_file_size: input.maxUploadFileSize, ...access },
         filesystem,
       },
     });
-    // SFTPGo garde le stockage d'une session jusqu'à sa fin, et une caméra reste connectée en
-    // permanence : on ferme ses sessions pour qu'elle se reconnecte sur le nouveau stockage.
-    if (storageChanged) await this.closeConnections(username);
+    // SFTPGo garde la configuration d'une session jusqu'à sa fin, et une caméra reste connectée
+    // en permanence : on ferme ses sessions pour qu'elle se reconnecte avec les nouvelles règles
+    // (stockage, protocole ou chiffrement).
+    if (storageChanged || accessChanged) await this.closeConnections(username);
     return true;
   }
 

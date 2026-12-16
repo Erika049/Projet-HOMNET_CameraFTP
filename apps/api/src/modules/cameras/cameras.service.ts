@@ -55,9 +55,15 @@ export class CamerasService {
     }
 
     const cameraId = randomUUID();
+    const protocol = input.transferProtocol ?? "SFTP";
     let transferAccount: Awaited<ReturnType<CameraTransferAccountsService["provision"]>>;
     try {
-      transferAccount = await this.transferAccounts.provision(cameraId, "PENDING", client.status);
+      transferAccount = await this.transferAccounts.provision(
+        cameraId,
+        "PENDING",
+        client.status,
+        protocol,
+      );
     } catch {
       throw new ServiceUnavailableException({
         code: "CAMERA_TRANSFER_ACCOUNT_PROVISIONING_FAILED",
@@ -77,7 +83,7 @@ export class CamerasService {
           location: input.location,
           resolutionWidth: input.resolutionWidth,
           resolutionHeight: input.resolutionHeight,
-          protocol: input.transferProtocol ?? "SFTP",
+          protocol,
           captureIntervalSeconds: input.captureIntervalSeconds ?? 3,
         },
         transferAccount.record,
@@ -112,6 +118,23 @@ export class CamerasService {
     if (input.transferProtocol !== undefined) data.protocol = input.transferProtocol;
     if (input.captureIntervalSeconds !== undefined) {
       data.captureIntervalSeconds = input.captureIntervalSeconds;
+    }
+
+    // Le compte de transfert suit le protocole avant l'enregistrement : jamais de caméra
+    // annoncée en FTPS dont le compte accepterait encore le FTP en clair.
+    if (
+      data.protocol !== undefined &&
+      data.protocol !== existing.protocol &&
+      existing.transferAccount
+    ) {
+      try {
+        await this.transferAccounts.applyProtocol(id, existing.transferAccount, data.protocol);
+      } catch {
+        throw new ServiceUnavailableException({
+          code: "CAMERA_TRANSFER_ACCOUNT_SYNC_FAILED",
+          message: "Le protocole du compte de transfert de la caméra n’a pas pu être modifié.",
+        });
+      }
     }
 
     const record = await this.repository.update(id, data);
