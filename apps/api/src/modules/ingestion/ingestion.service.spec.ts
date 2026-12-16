@@ -5,7 +5,7 @@ import type { CamerasRepository } from "../cameras/cameras.repository";
 import { IngestionService } from "./ingestion.service";
 
 const CAMERA_ID = "da5a88a1-397d-4a10-bb8e-7b5cecf9ef1a";
-const HOME = "/srv/sftpgo/data/cameras";
+const PREFIX = `incoming/${CAMERA_ID}`;
 
 function event(over: Partial<SftpgoUploadEvent> = {}): SftpgoUploadEvent {
   return {
@@ -14,7 +14,7 @@ function event(over: Partial<SftpgoUploadEvent> = {}): SftpgoUploadEvent {
     status: 1,
     username: "cam7i5e2xrmz",
     virtualPath: "/192.168.1.177_01_20261215233450409_TIMING.jpg",
-    fsPath: `${HOME}/${CAMERA_ID}/192.168.1.177_01_20261215233450409_TIMING.jpg`,
+    fsPath: `${PREFIX}/192.168.1.177_01_20261215233450409_TIMING.jpg`,
     fileSize: 31734,
     protocol: "FTP",
     timestamp: "1797375563773614633",
@@ -49,7 +49,6 @@ function setup(opts: { camera?: unknown; seen?: boolean; enqueueFails?: boolean 
     prisma as unknown as PrismaService,
     redis as unknown as RedisService,
     cameras as unknown as CamerasRepository,
-    { cameraHomePrefix: HOME } as never,
     queue,
   );
   return { service, redis, prisma, queue };
@@ -72,7 +71,7 @@ describe("IngestionService.handleUploadEvent", () => {
       cameraId: CAMERA_ID,
       transferUsername: "cam7i5e2xrmz",
       virtualPath: "/192.168.1.177_01_20261215233450409_TIMING.jpg",
-      storagePath: `${HOME}/${CAMERA_ID}/192.168.1.177_01_20261215233450409_TIMING.jpg`,
+      objectKey: `${PREFIX}/192.168.1.177_01_20261215233450409_TIMING.jpg`,
       sizeBytes: 31734,
       protocol: "FTP",
       // Horodatage SFTPGo en nanosecondes → date de réception à la milliseconde.
@@ -106,7 +105,7 @@ describe("IngestionService.handleUploadEvent", () => {
     ],
     [
       "fichier hors du dossier de la caméra",
-      { fsPath: `${HOME}/${CAMERA_ID}/../autre/img.jpg` },
+      { fsPath: `${PREFIX}/../autre/img.jpg` },
       undefined,
       "REJECTED_INVALID",
       CAMERA_ID,

@@ -1,16 +1,23 @@
 import "./load-env";
 import { PrismaClient } from "@prisma/client";
 import {
+  INGESTION_QUEUE,
+  ingestionJobDataSchema,
   TIMELAPSE_QUEUE,
   VIDEO_CADENCES,
   type TimelapseJobData,
   type VideoCadence,
 } from "@camera-ftp/shared";
-import { Worker } from "bullmq";
+import { UnrecoverableError, Worker } from "bullmq";
 import IORedis from "ioredis";
 import { Client as MinioClient } from "minio";
 import { FfmpegRunner } from "./lib/ffmpeg-runner";
 import { MinioObjectStorage } from "./lib/minio-object-storage";
+import {
+  IngestionProcessor,
+  InvalidIngestionJobError,
+} from "./queues/ingestion/ingestion.processor";
+import { PrismaIngestionRepository } from "./queues/ingestion/prisma-ingestion.repository";
 import { PrismaTimelapseRepository } from "./queues/timelapse/prisma-timelapse.repository";
 import { TimelapseProcessor } from "./queues/timelapse/timelapse.processor";
 
@@ -92,12 +99,38 @@ async function start(): Promise<void> {
     },
   );
 
+  const ingestion = new IngestionProcessor(new PrismaIngestionRepository(prisma), storage);
+  const ingestionWorker = new Worker(
+    INGESTION_QUEUE,
+    async (job) => {
+      const data = ingestionJobDataSchema.safeParse(job.data);
+      if (!data.success) throw new UnrecoverableError("Les données du dépôt sont invalides.");
+      try {
+        return await ingestion.process(data.data);
+      } catch (error) {
+        if (error instanceof InvalidIngestionJobError) throw new UnrecoverableError(error.message);
+        throw error;
+      }
+    },
+    { connection, concurrency: integerFromEnv("INGESTION_CONCURRENCY", 4) },
+  );
+
+  ingestionWorker.on("completed", (job, result: { outcome?: string } | undefined) => {
+    console.info(`Dépôt ${job.id ?? "inconnu"} contrôlé : ${result?.outcome ?? "?"}.`);
+  });
+  ingestionWorker.on("failed", (job, error) => {
+    console.error(`Dépôt ${job?.id ?? "inconnu"} non contrôlé.`, error.message);
+  });
+  ingestionWorker.on("error", (error) => {
+    console.error("Erreur du worker de réception.", error);
+  });
+
   let shuttingDown = false;
 
   async function shutdown(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
-    await worker.close();
+    await Promise.all([worker.close(), ingestionWorker.close()]);
     await prisma.$disconnect();
     await connection.quit();
   }
@@ -122,7 +155,7 @@ async function start(): Promise<void> {
     void shutdown();
   });
 
-  console.info("Worker Camera FTP démarré sur la file timelapse.");
+  console.info("Worker Camera FTP démarré sur les files timelapse et ingestion.");
 }
 
 void start().catch((error: unknown) => {

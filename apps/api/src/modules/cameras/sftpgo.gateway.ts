@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { incomingCameraPrefix } from "@camera-ftp/shared";
 import { SFTPGO_CONFIG, type SftpgoConfig } from "./sftpgo.config";
 
 const CAMERA_PERMISSIONS = ["list", "upload", "overwrite", "create_dirs"];
@@ -17,6 +18,8 @@ type SftpgoToken = {
 };
 
 export type CreateSftpgoUserInput = {
+  /** Caméra du compte : ses dépôts sont écrits sous incoming/<caméra>/ dans MinIO. */
+  cameraId: string;
   username: string;
   password: string;
   homeDir: string;
@@ -84,6 +87,7 @@ export class SftpgoGateway {
         home_dir: input.homeDir,
         permissions: { "/": CAMERA_PERMISSIONS },
         filters: { max_upload_file_size: input.maxUploadFileSize },
+        filesystem: this.cameraFilesystem(input.cameraId),
       },
       parseResponse: false,
     });
@@ -91,6 +95,144 @@ export class SftpgoGateway {
 
   async setUserEnabled(username: string, enabled: boolean): Promise<void> {
     await this.updateUser(username, { status: enabled ? 1 : 0 }, "mise à jour du statut");
+    // Un compte suspendu ne doit plus déposer, même par une session déjà ouverte.
+    if (!enabled) await this.closeConnections(username);
+  }
+
+  /**
+   * Aligne un compte caméra sur la configuration en vigueur : taille maximale de dépôt et
+   * stockage MinIO de la caméra (comptes créés avant ces réglages). Les autres filtres sont
+   * conservés ; rien n'est envoyé si le compte est déjà aligné. Retourne false si le compte
+   * n'existe pas.
+   */
+  async alignCameraUser(
+    username: string,
+    cameraId: string,
+    maxUploadFileSize: number,
+  ): Promise<boolean> {
+    const user = await this.getUser(username);
+    if (!user) return false;
+    const filters = (user.filters as Record<string, unknown> | undefined) ?? {};
+    const filesystem = this.cameraFilesystem(cameraId);
+    const storageChanged = !this.sameStorage(user, filesystem);
+    if (filters.max_upload_file_size === maxUploadFileSize && !storageChanged) return true;
+    await this.request(`/api/v2/users/${encodeURIComponent(username)}`, "alignement du compte", {
+      method: "PUT",
+      body: {
+        ...user,
+        filters: { ...filters, max_upload_file_size: maxUploadFileSize },
+        filesystem,
+      },
+    });
+    // SFTPGo garde le stockage d'une session jusqu'à sa fin, et une caméra reste connectée en
+    // permanence : on ferme ses sessions pour qu'elle se reconnecte sur le nouveau stockage.
+    if (storageChanged) await this.closeConnections(username);
+    return true;
+  }
+
+  /** Ferme les sessions FTP/SFTP ouvertes d'un compte (la caméra se reconnecte d'elle-même). */
+  async closeConnections(username: string): Promise<number> {
+    const connections = (await this.request("/api/v2/connections", "lecture des connexions")) as {
+      connection_id: string;
+      username: string;
+    }[];
+    let closed = 0;
+    for (const connection of connections.filter((c) => c.username === username)) {
+      try {
+        await this.request(
+          `/api/v2/connections/${encodeURIComponent(connection.connection_id)}`,
+          "fermeture de connexion",
+          { method: "DELETE" },
+        );
+        closed += 1;
+      } catch (error) {
+        // Session terminée entre la lecture et la fermeture.
+        if (!(error instanceof SftpgoError && error.statusCode === 404)) throw error;
+      }
+    }
+    return closed;
+  }
+
+  /** Dépôts écrits directement dans MinIO, sous incoming/<caméra>/ (ADR-0013). */
+  private cameraFilesystem(cameraId: string) {
+    const { storage } = this.config;
+    return {
+      provider: 1,
+      s3config: {
+        bucket: storage.bucket,
+        region: storage.region,
+        endpoint: storage.endpoint,
+        access_key: storage.accessKey,
+        access_secret: { status: "Plain", payload: storage.secretKey },
+        force_path_style: true,
+        key_prefix: incomingCameraPrefix(cameraId),
+      },
+    };
+  }
+
+  private sameStorage(user: SftpgoUser, expected: ReturnType<SftpgoGateway["cameraFilesystem"]>) {
+    const current = user.filesystem as
+      { provider?: number; s3config?: Record<string, unknown> } | undefined;
+    const s3 = current?.s3config ?? {};
+    return (
+      current?.provider === expected.provider &&
+      s3.bucket === expected.s3config.bucket &&
+      s3.region === expected.s3config.region &&
+      s3.endpoint === expected.s3config.endpoint &&
+      s3.access_key === expected.s3config.access_key &&
+      s3.key_prefix === expected.s3config.key_prefix
+    );
+  }
+
+  /**
+   * Crée ou met à jour l'action HTTP et la règle qui préviennent l'API de chaque dépôt (réussi,
+   * en erreur ou refusé pour la taille) sur un compte caméra (`cam*`). Idempotent.
+   */
+  async ensureUploadHook(input: UploadHookInput): Promise<void> {
+    await this.upsert("/api/v2/eventactions", UPLOAD_HOOK_ACTION, "action de dépôt", {
+      name: UPLOAD_HOOK_ACTION,
+      description: "Camera FTP : signale chaque dépôt de caméra à l'API (ingestion).",
+      type: 1,
+      options: {
+        http_config: {
+          endpoint: input.endpoint,
+          method: "POST",
+          timeout: 10,
+          username: UPLOAD_HOOK_USERNAME,
+          password: { status: "Plain", payload: input.secret },
+          query_parameters: UPLOAD_HOOK_QUERY,
+        },
+      },
+    });
+    await this.upsert("/api/v2/eventrules", UPLOAD_HOOK_RULE, "règle de dépôt", {
+      name: UPLOAD_HOOK_RULE,
+      description: "Camera FTP : dépôts des comptes caméra (cam*).",
+      status: 1,
+      trigger: 1,
+      conditions: {
+        fs_events: ["upload"],
+        options: { names: [{ pattern: "cam*" }], event_statuses: [1, 2, 3] },
+      },
+      // Asynchrone : la caméra n'attend jamais l'API.
+      actions: [{ name: UPLOAD_HOOK_ACTION, order: 1, relation_options: { execute_sync: false } }],
+    });
+  }
+
+  private async upsert(
+    collection: string,
+    name: string,
+    operation: string,
+    body: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      await this.request(`${collection}/${encodeURIComponent(name)}`, operation, {
+        method: "PUT",
+        body,
+      });
+    } catch (error) {
+      if (!(error instanceof SftpgoError && error.statusCode === 404)) throw error;
+      await this.request(collection, operation, { method: "POST", body, parseResponse: false });
+    }
   }
 
   /**

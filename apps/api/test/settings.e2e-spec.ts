@@ -31,7 +31,7 @@ describe("Paramètres de réception (e2e)", () => {
 
   it("modifie la taille maximale, l'applique aux comptes caméra et l'audite", async () => {
     const apply = jest
-      .spyOn(ctx.app.get(CameraTransferAccountsService), "applyUploadLimit")
+      .spyOn(ctx.app.get(CameraTransferAccountsService), "alignAccounts")
       .mockResolvedValueOnce({ updated: 2, failed: 0 });
 
     const res = await superAdmin
@@ -55,7 +55,7 @@ describe("Paramètres de réception (e2e)", () => {
 
   it("signale sans annuler le réglage une application partielle sur SFTPGo", async () => {
     jest
-      .spyOn(ctx.app.get(CameraTransferAccountsService), "applyUploadLimit")
+      .spyOn(ctx.app.get(CameraTransferAccountsService), "alignAccounts")
       .mockResolvedValueOnce({ updated: 1, failed: 1 });
 
     const res = await superAdmin

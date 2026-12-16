@@ -1,11 +1,14 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { ReceptionOutcome, TransferProtocol } from "@prisma/client";
-import type { IngestionJobData, SftpgoUploadEvent } from "@camera-ftp/shared";
+import {
+  incomingCameraPrefix,
+  type IngestionJobData,
+  type SftpgoUploadEvent,
+} from "@camera-ftp/shared";
 import { posix } from "node:path";
 import { RedisService } from "../../common/redis/redis.service";
 import { PrismaService } from "../../database/prisma.service";
 import { CamerasRepository } from "../cameras/cameras.repository";
-import { SFTPGO_CONFIG, type SftpgoConfig } from "../cameras/sftpgo.config";
 import { INGESTION_JOB_QUEUE, type IngestionJobQueue } from "./ingestion.queue";
 
 export type IngestionEventResult = "queued" | "rejected" | "duplicate";
@@ -26,7 +29,6 @@ export class IngestionService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly cameras: CamerasRepository,
-    @Inject(SFTPGO_CONFIG) private readonly sftpgo: SftpgoConfig,
     @Inject(INGESTION_JOB_QUEUE) private readonly queue: IngestionJobQueue,
   ) {}
 
@@ -66,9 +68,10 @@ export class IngestionService {
       const detail = event.error ? ` (${event.error})` : "";
       return log("INCOMPLETE", `Dépôt interrompu ou en erreur${detail}`.slice(0, 255));
     }
-    // Le fichier doit se trouver dans le dossier de la caméra émettrice, jamais ailleurs.
-    const home = `${this.sftpgo.cameraHomePrefix}/${camera.cameraId}/`;
-    if (!posix.normalize(event.fsPath).startsWith(home)) {
+    // SFTPGo écrit dans MinIO : fsPath est la clé de l'objet, toujours sous le dossier de la
+    // caméra émettrice (incoming/<caméra>/), jamais ailleurs.
+    const objectKey = posix.normalize(event.fsPath);
+    if (!objectKey.startsWith(incomingCameraPrefix(camera.cameraId))) {
       return log("REJECTED_INVALID", "Fichier hors du dossier de la caméra.");
     }
 
@@ -77,7 +80,7 @@ export class IngestionService {
       cameraId: camera.cameraId,
       transferUsername: event.username,
       virtualPath: event.virtualPath,
-      storagePath: posix.normalize(event.fsPath),
+      objectKey,
       sizeBytes: event.fileSize,
       protocol: event.protocol === "SFTP" ? "SFTP" : "FTP",
       receivedAt: receivedAt.toISOString(),

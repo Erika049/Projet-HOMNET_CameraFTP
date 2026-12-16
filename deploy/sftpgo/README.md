@@ -90,16 +90,23 @@ SFTPGo applique les filtres configurés :
 
 Les fichiers rejetés doivent être traçables dans le journal de réception.
 
-## Intégration prévue
+## Intégration avec MinIO et l'API (ADR-0013)
 
 ```text
-Caméra -> SFTPGo -> MinIO (dossier de la caméra)
-                 -> webhook API -> validation -> métadonnées -> base
+Caméra -> SFTPGo -> MinIO incoming/<caméra>/<fichier>
+             \-> action HTTP -> API (file « ingestion ») -> worker : contrôles
+                                   refus -> quarantine/<caméra>/AAAA/MM/JJ/ + reception_logs
 ```
 
-L'intégration exacte entre SFTPGo et MinIO sera mise en place dans la story d'ingestion. En
-développement, le stockage local de SFTPGo peut être utilisé pour démarrer, mais la cible est
-MinIO.
+- Les comptes caméra sont créés par l'API avec le stockage S3 de SFTPGo vers MinIO
+  (`SFTPGO_S3_ENDPOINT`, bucket `MINIO_BUCKET`). Au démarrage, l'API réaligne les comptes
+  existants : un fichier déposé avant ce changement reste dans l'ancien disque local de SFTPGo.
+- Au démarrage, l'API installe aussi l'action `camera-ftp-ingestion` et la règle
+  `camera-ftp-ingestion-upload` (Admin SFTPGo → Event Manager), authentifiées par
+  `SFTPGO_WEBHOOK_SECRET`.
+- Vérifier un dépôt : console MinIO (http://localhost:9001), bucket `cameraftp`, dossier
+  `incoming/<id caméra>/` ; les refus sont dans `quarantine/` et dans la table
+  `reception_logs`.
 
 ## Sécurité
 

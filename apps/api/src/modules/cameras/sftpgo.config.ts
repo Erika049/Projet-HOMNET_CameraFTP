@@ -6,6 +6,17 @@ export type SftpgoConfig = {
   adminPassword: string;
   timeoutMs: number;
   cameraHomePrefix: string;
+  /** Stockage objet où SFTPGo écrit les dépôts des caméras (ADR-0013). */
+  storage: SftpgoStorageConfig;
+};
+
+export type SftpgoStorageConfig = {
+  bucket: string;
+  region: string;
+  /** Adresse de MinIO vue depuis le conteneur SFTPGo (et non depuis l'API). */
+  endpoint: string;
+  accessKey: string;
+  secretKey: string;
 };
 
 export function loadSftpgoConfig(): SftpgoConfig {
@@ -25,6 +36,13 @@ export function loadSftpgoConfig(): SftpgoConfig {
       /\/+$/,
       "",
     ),
+    storage: {
+      bucket: process.env.MINIO_BUCKET ?? "cameraftp",
+      region: process.env.MINIO_REGION ?? "us-east-1",
+      endpoint: (process.env.SFTPGO_S3_ENDPOINT ?? "http://minio:9000").replace(/\/+$/, ""),
+      accessKey: process.env.MINIO_ACCESS_KEY ?? "",
+      secretKey: process.env.MINIO_SECRET_KEY ?? "",
+    },
   };
 }
 

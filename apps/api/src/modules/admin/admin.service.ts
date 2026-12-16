@@ -631,7 +631,7 @@ export class AdminConsoleService {
   private async applySetting(key: string): Promise<string | null> {
     if (key !== RECEPTION_SETTINGS.maxFileSizeMb) return null;
     try {
-      const { failed } = await this.transferAccounts.applyUploadLimit();
+      const { failed } = await this.transferAccounts.alignAccounts();
       if (failed === 0) return null;
       this.logger.warn(`Limite de taille non appliquée à ${failed} compte(s) SFTPGo.`);
       return `Taille enregistrée, mais non appliquée à ${failed} compte(s) caméra sur le serveur de transfert. Nouvel essai au prochain démarrage.`;
