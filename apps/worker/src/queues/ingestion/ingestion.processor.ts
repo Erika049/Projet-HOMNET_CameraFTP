@@ -3,6 +3,7 @@ import {
   CAPTURE_INTERVAL_TOLERANCE,
   type CameraAlert,
   captureRateLabel,
+  formatStorageSize,
   type ImageFormat,
   type IngestionJobData,
   incomingCameraPrefix,
@@ -481,7 +482,7 @@ function violationReason(violation: PlanLimitViolation, plan: PlanLimits): strin
       `image prise trop près de celle du ${violation.neighbourCapturedAt.toISOString()}.`
     );
   }
-  return `Quota de stockage de l'offre atteint (${formatStorage(plan.storageQuotaBytes ?? 0)}).`;
+  return `Quota de stockage de l'offre atteint (${formatStorageSize(plan.storageQuotaBytes ?? 0)}).`;
 }
 /** Douala : UTC+1 toute l'année (pas d'heure d'été). */
 const DOUALA_OFFSET_MS = 60 * 60 * 1_000;
@@ -520,12 +521,6 @@ export function quarantineKeyFor(
   const day = doualaDay(receivedAt).replaceAll("-", "/");
   const safeName = filename.replace(/[^\w.-]/g, "_").slice(0, 120);
   return `${QUARANTINE_PREFIX}/${job.cameraId}/${day}/${job.eventId}_${safeName}`;
-}
-
-/** « 5 Go », « 512 Mo » (unités binaires, comme la taille maximale de fichier). */
-function formatStorage(bytes: number): string {
-  const gb = bytes / 1024 ** 3;
-  return gb >= 1 ? `${gb.toFixed(1).replace(/\.0$/, "")} Go` : `${formatMb(bytes)} Mo`;
 }
 
 function formatMb(bytes: number): string {

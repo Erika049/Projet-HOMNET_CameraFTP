@@ -62,6 +62,11 @@ export const AUDIT_ACTIONS = {
   "staff.reactivated": { label: "Réactivation d'un compte HOMNET", category: "CONFIGURATION" },
   // Caméras (§6.4)
   "camera.ownership_transferred": { label: "Transfert de propriété de caméra", category: "DATA" },
+  "camera.former_images_purged": {
+    label: "Suppression des images d'avant transfert (J+30)",
+    category: "DATA",
+  },
+  "reception.quarantine_purged": { label: "Purge de la quarantaine", category: "DATA" },
   // Abonnements (§13.2, §13.3)
   "subscription.assigned": { label: "Attribution d'une offre", category: "DATA" },
   "subscription.renewed": { label: "Renouvellement d'abonnement", category: "DATA" },

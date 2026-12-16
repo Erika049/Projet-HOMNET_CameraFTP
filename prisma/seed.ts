@@ -137,6 +137,11 @@ async function upsertSettings(): Promise<void> {
       description: "Formats d'image acceptés (JPEG et PNG obligatoires)",
     },
     {
+      key: "reception.quarantine_retention_days",
+      value: 30,
+      description: "Conservation des fichiers refusés en quarantaine avant suppression (jours)",
+    },
+    {
       key: "cameras.offline_missed_captures",
       value: 3,
       description: "Captures manquées avant de passer une caméra hors ligne",
