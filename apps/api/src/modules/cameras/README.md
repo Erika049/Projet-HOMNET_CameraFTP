@@ -46,3 +46,16 @@ Responsable : Erika DZEMAZO
   `camera.back_online`) si « Alerte caméra hors ligne » est activée (Paramètres →
   Notifications), au plus une alerte par caméra et par type toutes les 30 minutes.
 - La supervision et le tableau de bord admin lisent l'état « hors ligne » ainsi tenu à jour.
+
+## Historique des interruptions (CAM-08, §11.4)
+
+- Chaque passage hors ligne ↔ active de la détection est inscrit dans `camera_status_history`
+  (même transaction que le changement d'état) : début daté de la dernière image reçue, fin
+  datée de l'image de reprise. Les changements faits par un administrateur (suspension…)
+  y sont déjà inscrits.
+- Une interruption = une entrée vers « hors ligne », terminée par l'entrée suivante de la
+  même caméra (reprise des images, suspension, désassociation). Une caméra déjà hors ligne
+  sans entrée (passée hors ligne avant CAM-08) apparaît depuis sa dernière image.
+- `GET /api/v1/admin/supervision/interruptions` (`cameras.read`) : filtres `cameraId`,
+  `period` (`24h`, `7d`, `30d`, `90d`), pagination ; affiché dans Supervision →
+  « Historique des interruptions ».

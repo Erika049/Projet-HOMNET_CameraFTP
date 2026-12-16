@@ -1,5 +1,7 @@
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import type {
+  CameraInterruption,
+  CameraInterruptionPage,
   DashboardResponse,
   DemandeItem,
   DemandeKind,
@@ -7,6 +9,7 @@ import type {
   DemandeQuery,
   EvidenceStatus,
   ExportStatus,
+  InterruptionPeriod,
   SettingItem,
   SupervisionCamera,
   SupervisionResponse,
@@ -36,6 +39,33 @@ const DOUALA_OFFSET_MS = 60 * 60 * 1000; // Africa/Douala = UTC+1, sans heure d'
 function doualaDay(d: Date): string {
   return new Date(d.getTime() + DOUALA_OFFSET_MS).toISOString().slice(0, 10);
 }
+
+const INTERRUPTION_PERIOD_MS: Record<InterruptionPeriod, number> = {
+  "24h": DAY_MS,
+  "7d": 7 * DAY_MS,
+  "30d": 30 * DAY_MS,
+  "90d": 90 * DAY_MS,
+};
+
+/** Fin d'une interruption selon l'état suivant inscrit dans l'historique. */
+const INTERRUPTION_END_REASONS: Partial<Record<string, string>> = {
+  ACTIVE: "Reprise des images",
+  SUSPENDED: "Caméra suspendue",
+  DETACHED: "Caméra désassociée",
+  PENDING: "Caméra remise en attente",
+};
+
+type InterruptionRow = {
+  id: string;
+  camera_id: string;
+  camera_name: string;
+  client_name: string | null;
+  started_at: Date;
+  ended_at: Date | null;
+  next_status: string | null;
+  ongoing: boolean;
+  total: bigint;
+};
 
 function fmtSince(d: Date): string {
   return d.toLocaleString("fr-FR", {
@@ -323,6 +353,78 @@ export class AdminConsoleService {
       })),
       offlineCameras,
     };
+  }
+
+  /**
+   * Historique des interruptions (CAM-08, §11.4) : chaque passage à « hors ligne » inscrit dans
+   * l'historique des états, terminé par l'état suivant de la même caméra (reprise des images,
+   * suspension…). Une caméra hors ligne sans entrée d'historique (passée hors ligne avant
+   * l'enregistrement des interruptions) figure aussi, depuis sa dernière image.
+   */
+  async interruptions(query: {
+    cameraId?: string;
+    period: InterruptionPeriod;
+    page: number;
+    limit: number;
+  }): Promise<CameraInterruptionPage> {
+    const since = new Date(Date.now() - INTERRUPTION_PERIOD_MS[query.period]);
+    const offset = (query.page - 1) * query.limit;
+    const camera = query.cameraId
+      ? Prisma.sql`AND i.camera_id = ${query.cameraId}::uuid`
+      : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<InterruptionRow[]>`
+      WITH transitions AS (
+        SELECT h.id, h.camera_id, h.to_status, h.changed_at,
+               LEAD(h.changed_at) OVER w AS ended_at,
+               LEAD(h.to_status) OVER w AS next_status
+        FROM camera_status_history h
+        WINDOW w AS (PARTITION BY h.camera_id ORDER BY h.changed_at, h.id)
+      ),
+      interruptions AS (
+        SELECT t.id::text AS id, t.camera_id, t.changed_at AS started_at, t.ended_at,
+               t.next_status::text AS next_status
+        FROM transitions t
+        WHERE t.to_status = 'OFFLINE'
+        UNION ALL
+        SELECT 'camera:' || c.id::text, c.id, COALESCE(c.last_image_at, c.created_at), NULL, NULL
+        FROM cameras c
+        WHERE c.status = 'OFFLINE'
+          AND NOT EXISTS (
+            SELECT 1 FROM transitions t
+            WHERE t.camera_id = c.id AND t.to_status = 'OFFLINE' AND t.ended_at IS NULL
+          )
+      )
+      SELECT i.id, i.camera_id::text AS camera_id, c.name AS camera_name,
+             cl.name AS client_name, i.started_at, i.ended_at, i.next_status,
+             (i.ended_at IS NULL AND c.status = 'OFFLINE') AS ongoing,
+             COUNT(*) OVER () AS total
+      FROM interruptions i
+      JOIN cameras c ON c.id = i.camera_id
+      LEFT JOIN clients cl ON cl.id = c.client_id
+      WHERE (i.ended_at IS NULL OR i.ended_at >= ${since}) ${camera}
+      ORDER BY i.started_at DESC, i.id DESC
+      LIMIT ${query.limit} OFFSET ${offset}
+    `;
+
+    const items: CameraInterruption[] = rows.map((r) => ({
+      id: r.id,
+      cameraId: r.camera_id,
+      cameraName: r.camera_name,
+      clientName: r.client_name,
+      startedAt: r.started_at.toISOString(),
+      endedAt: r.ended_at?.toISOString() ?? null,
+      ongoing: r.ongoing,
+      endReason: r.next_status ? (INTERRUPTION_END_REASONS[r.next_status] ?? null) : null,
+    }));
+    // Page au-delà de la dernière : le total vient de la première page.
+    const total =
+      rows.length > 0
+        ? Number(rows[0]!.total)
+        : offset > 0
+          ? (await this.interruptions({ ...query, page: 1, limit: 1 })).total
+          : 0;
+    return { items, total, page: query.page, limit: query.limit };
   }
 
   // -------------------------------------------------------------------------

@@ -197,6 +197,45 @@ export interface SupervisionResponse {
   offlineCameras: SupervisionCamera[];
 }
 
+// --- Historique des interruptions (CAM-08, cahier des charges §11.4) ------------
+
+export const INTERRUPTION_PERIODS = ["24h", "7d", "30d", "90d"] as const;
+export type InterruptionPeriod = (typeof INTERRUPTION_PERIODS)[number];
+
+export const interruptionQuerySchema = z.object({
+  cameraId: z.uuid("Caméra inconnue.").optional(),
+  period: z.enum(INTERRUPTION_PERIODS, "Période inconnue.").default("7d"),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+export interface InterruptionQuery {
+  cameraId?: string;
+  period?: InterruptionPeriod;
+  page?: number;
+  limit?: number;
+}
+
+/** Période pendant laquelle une caméra n'a pas transmis d'images (état « hors ligne »). */
+export interface CameraInterruption {
+  id: string;
+  cameraId: string;
+  cameraName: string;
+  clientName: string | null;
+  /** Dernière image reçue avant l'interruption. */
+  startedAt: string;
+  /** Image de reprise, ou changement d'état (suspension…) ; null si en cours ou non enregistrée. */
+  endedAt: string | null;
+  ongoing: boolean;
+  endReason: string | null;
+}
+
+export interface CameraInterruptionPage {
+  items: CameraInterruption[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
 // --- Tableau de bord ------------------------------------------------------------
 
 export interface DashboardResponse {

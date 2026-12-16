@@ -1,17 +1,9 @@
-import {
-  Badge,
-  Card,
-  Group,
-  SimpleGrid,
-  Stack,
-  Table,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Badge, Card, Group, SimpleGrid, Stack, Table, Text, Title } from "@mantine/core";
 import type { SupervisionResponse } from "@camera-ftp/shared";
 import { useQuery } from "@tanstack/react-query";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatDateTime, formatElapsed } from "../../../lib/format";
+import { InterruptionHistory } from "./InterruptionHistory";
 
 const SERVICE_STATUS: Record<string, { label: string; color: string }> = {
   OK: { label: "Opérationnel", color: "green" },
@@ -95,7 +87,11 @@ export function SupervisionPage() {
               ? `${formatBytes(data.storage.usedBytes)} / ${formatBytes(data.storage.quotaBytes)}`
               : formatBytes(data.storage.usedBytes)
           }
-          hint={data.storage.percent !== null ? `${data.storage.percent.toFixed(1)} % utilisé` : "illimité"}
+          hint={
+            data.storage.percent !== null
+              ? `${data.storage.percent.toFixed(1)} % utilisé`
+              : "illimité"
+          }
         />
       </SimpleGrid>
 
@@ -150,7 +146,12 @@ export function SupervisionPage() {
       </SimpleGrid>
 
       {data.incidents.length > 0 && (
-        <Card withBorder radius="lg" padding="md" style={{ borderColor: "#FECACA", background: "#FEF2F2" }}>
+        <Card
+          withBorder
+          radius="lg"
+          padding="md"
+          style={{ borderColor: "#FECACA", background: "#FEF2F2" }}
+        >
           <Text fw={700} c="#991B1B" mb="sm">
             Incidents en cours
           </Text>
@@ -207,6 +208,8 @@ export function SupervisionPage() {
           </Table>
         )}
       </Card>
+
+      <InterruptionHistory />
     </Stack>
   );
 }
