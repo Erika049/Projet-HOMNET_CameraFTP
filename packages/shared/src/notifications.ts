@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { paginationSchema } from "./identity";
+
 /**
  * Événements notifiés (§14). Chaque module déclenche un événement par son code ; le module
  * notifications choisit les canaux, rédige le message et historise chaque envoi (NOT-01, NOT-02).
@@ -42,4 +45,18 @@ export interface PortalNotification {
   body: string;
   createdAt: string;
   readAt: string | null;
+}
+
+/** Liste de la cloche et de la page Notifications : toutes, ou seulement les non lues. */
+export const notificationListQuerySchema = paginationSchema.extend({
+  unread: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => value === "true"),
+});
+export type NotificationListQuery = z.output<typeof notificationListQuerySchema>;
+
+/** Résultat de « Tout marquer comme lu ». */
+export interface NotificationsReadAll {
+  updated: number;
 }

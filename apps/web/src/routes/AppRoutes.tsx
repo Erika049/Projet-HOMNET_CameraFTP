@@ -8,6 +8,7 @@ import { NewVideoPage } from "../pages/portal/NewVideoPage";
 import { OfferPage } from "../pages/portal/OfferPage";
 import { VideosPage } from "../pages/portal/VideosPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { NotificationsPage } from "../features/notifications/NotificationsPage";
 import { authRoutes } from "./AuthRoutes";
 import { consoleRoutes } from "./ConsoleRoutes";
 import { RequireClient } from "./guards";
@@ -33,6 +34,7 @@ export function AppRoutes() {
           <Route path="/galerie" element={<GalleryPage />} />
           <Route path="/videos" element={<VideosPage />} />
           <Route path="/videos/nouvelle" element={<NewVideoPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/exports" element={<ExportsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

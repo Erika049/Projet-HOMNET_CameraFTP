@@ -14,6 +14,7 @@ import type {
   OtpChallengeResponse,
   OtpChannel,
   Paginated,
+  NotificationsReadAll,
   PortalNotification,
   SessionUser,
   StaffCreateInput,
@@ -159,9 +160,11 @@ export const staffApi = {
 };
 
 export const notificationsApi = {
-  list: (page = 1, limit = 10) =>
+  /** `unreadOnly` : seulement les non lues ; `unread` (réponse) : total des non lues. */
+  list: (page = 1, limit = 10, unreadOnly = false) =>
     api<Paginated<PortalNotification> & { unread: number }>("/notifications", {
-      query: { page, limit },
+      query: { page, limit, ...(unreadOnly ? { unread: "true" } : {}) },
     }),
   markRead: (id: string) => api<void>(`/notifications/${id}/read`, { method: "POST" }),
+  markAllRead: () => api<NotificationsReadAll>("/notifications/read-all", { method: "POST" }),
 };

@@ -114,6 +114,9 @@ redirigent vers ces écrans.
 - `/galerie` : galerie des images par caméra et période.
 - `/videos` : bibliothèque et suivi des vidéos timelapse.
 - `/videos/nouvelle` : formulaire de génération d'une vidéo timelapse.
+- `/notifications` (client) et `/admin/notifications` (console) : page ouverte par la cloche,
+  qui affiche le nombre de notifications non lues ; filtre « Non lues », « Marquer comme lue »,
+  « Tout marquer comme lu ».
 - `/exports` : demandes d'export et protection des preuves.
 - `/offre` : offre et quotas.
 
