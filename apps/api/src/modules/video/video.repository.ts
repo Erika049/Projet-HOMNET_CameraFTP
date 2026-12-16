@@ -13,7 +13,10 @@ export type VideoPolicySnapshot = {
   images: VideoImage[];
   existingVideo: ExistingVideo | null;
   quota: VideoPolicyContext["quota"];
+  /** Conservation accessible : jours courants + prolongation de l'offre. */
   retentionDays: number;
+  /** Période maximale d'une vidéo selon l'offre (h), null sans abonnement. */
+  maxPeriodHours: number | null;
 };
 
 export type CreateVideoRequestRecord = {
@@ -90,7 +93,9 @@ export class VideoRepository {
               select: {
                 maxConcurrentVideoJobs: true,
                 maxStoredVideos: true,
+                maxVideoPeriodHours: true,
                 retentionDays: true,
+                extendedRetentionDays: true,
               },
             },
           },
@@ -116,7 +121,10 @@ export class VideoRepository {
         maxVideos: subscription?.plan.maxStoredVideos ?? null,
         totalVideos,
       },
-      retentionDays: subscription?.plan.retentionDays ?? DEFAULT_RETENTION_DAYS,
+      retentionDays: subscription
+        ? subscription.plan.retentionDays + subscription.plan.extendedRetentionDays
+        : DEFAULT_RETENTION_DAYS,
+      maxPeriodHours: subscription?.plan.maxVideoPeriodHours ?? null,
     };
   }
 

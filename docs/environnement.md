@@ -9,6 +9,12 @@
 | Git            | Version récente                        | `git --version`          |
 | Docker Desktop | Moteur démarré                         | `docker --version`       |
 | Docker Compose | v2 ou supérieur                        | `docker compose version` |
+| FFmpeg         | 6 ou supérieur, avec `libx264`         | `ffmpeg -version`        |
+
+FFmpeg assemble les vidéos timelapse dans le worker. Windows : `winget install Gyan.FFmpeg`,
+puis rouvrir le terminal ; macOS : `brew install ffmpeg` ; Linux : `apt install ffmpeg`. Sans
+FFmpeg dans le `PATH`, renseigner `FFMPEG_PATH` ; au démarrage, le worker affiche
+« Moteur vidéo : ffmpeg version … » ou « Moteur vidéo indisponible ».
 
 Configuration matérielle conseillée : 8 Go de RAM minimum, 16 Go conseillés, 15 Go d'espace disque
 libre. Les services du projet utilisent environ 1,5 à 2 Go.

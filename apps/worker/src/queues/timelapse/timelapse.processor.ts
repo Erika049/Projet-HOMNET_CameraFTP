@@ -5,6 +5,7 @@ import {
   VIDEO_CADENCES,
   type TimelapseJobData,
   type VideoCadence,
+  type VideoEvent,
   type VideoStatus,
 } from "@camera-ftp/shared";
 import {
@@ -18,8 +19,35 @@ const DOWNLOAD_BATCH_SIZE = 8;
 const VIDEO_CONTENT_TYPE = "video/mp4";
 const FALLBACK_FRAME_EXTENSION = ".jpg";
 const FRAME_EXTENSIONS = new Set([".jpg", ".jpeg", ".png"]);
-const FAILED_ERROR_CODE = "TIMELAPSE_FAILED";
-const FAILED_ERROR_MESSAGE = "La génération de la vidéo a échoué.";
+/**
+ * Motifs d'échec présentés au client (cahier des charges §9.5 : motif compréhensible). Le détail
+ * technique reste dans les journaux du worker pour HOMNET.
+ */
+export const TIMELAPSE_FAILURES = {
+  ENGINE_UNAVAILABLE: {
+    code: "VIDEO_ENGINE_UNAVAILABLE",
+    message:
+      "Le service de montage vidéo est momentanément indisponible. L'équipe HOMNET est prévenue ; vous pourrez relancer la demande.",
+  },
+  IMAGES_UNREADABLE: {
+    code: "IMAGES_UNREADABLE",
+    message:
+      "Certaines images de la période n'ont pas pu être lues. Vous pouvez relancer la demande.",
+  },
+  ENCODING_FAILED: {
+    code: "TIMELAPSE_FAILED",
+    message: "Le montage de la vidéo a échoué. Vous pouvez relancer la demande.",
+  },
+} as const;
+
+/** FFmpeg absent ou non exécutable : rejouer la tâche ne changerait rien. */
+export class TimelapseEngineUnavailableError extends Error {
+  override name = "TimelapseEngineUnavailableError";
+}
+
+class ImageDownloadError extends Error {
+  override name = "ImageDownloadError";
+}
 
 export type TimelapseSourceImage = {
   id: string;
@@ -65,7 +93,19 @@ export interface TimelapseJobRepository {
   markRunning(requestId: string): Promise<boolean>;
   markCompleted(requestId: string, completion: TimelapseCompletion): Promise<void>;
   markFailed(requestId: string, code: string, message: string): Promise<void>;
+  /** Erreur passagère avant une nouvelle tentative : la demande redevient « en attente ». */
+  markRetrying(requestId: string): Promise<void>;
 }
+
+/** Fin de génération signalée à l'API, qui prévient le client (§9.4). */
+export interface TimelapseEvents {
+  send(event: VideoEvent): Promise<void>;
+}
+
+export type TimelapseAttempt = {
+  /** Dernière tentative autorisée : un échec devient définitif et le client est prévenu. */
+  final: boolean;
+};
 
 export interface TimelapseObjectStorage {
   downloadObject(objectKey: string, destinationPath: string): Promise<void>;
@@ -87,12 +127,16 @@ export class TimelapseProcessor {
     private readonly repository: TimelapseJobRepository,
     private readonly storage: TimelapseObjectStorage,
     private readonly encoder: TimelapseEncoder,
+    private readonly events: TimelapseEvents,
     options: TimelapseProcessorOptions = {},
   ) {
     this.tempRoot = options.tempRoot ?? tmpdir();
   }
 
-  async process(data: TimelapseJobData): Promise<TimelapseJobResult> {
+  async process(
+    data: TimelapseJobData,
+    attempt: TimelapseAttempt = { final: true },
+  ): Promise<TimelapseJobResult> {
     const loaded = await this.repository.load(data.requestId, data.clientId, data.cameraId);
     if (!loaded) {
       throw new Error(`Demande vidéo ${data.requestId} introuvable pour ce client.`);
@@ -114,21 +158,18 @@ export class TimelapseProcessor {
 
     const cadence = findCadence(request.cadence);
     if (cadence === null) {
-      await this.repository.markFailed(
-        request.id,
-        "INVALID_VIDEO_CADENCE",
-        "La cadence vidéo demandée est invalide.",
-      );
-      return { status: "FAILED", frameCount: 0, storageKey: null };
+      return this.fail(request.id, {
+        code: "INVALID_VIDEO_CADENCE",
+        message: "La cadence vidéo demandée est invalide.",
+      });
     }
 
     if (images.length === 0) {
-      await this.repository.markFailed(
-        request.id,
-        "NO_IMAGES",
-        "Aucune image n'est disponible sur cette période.",
-      );
-      return { status: "FAILED", frameCount: 0, storageKey: null };
+      // Images supprimées entre la demande et son traitement (fin de conservation).
+      return this.fail(request.id, {
+        code: "NO_IMAGES",
+        message: "Aucune image n'est plus disponible sur cette période.",
+      });
     }
 
     const plan = buildTimelapsePlan(
@@ -142,12 +183,10 @@ export class TimelapseProcessor {
     );
 
     if (plan.frames.length === 0) {
-      await this.repository.markFailed(
-        request.id,
-        "NO_IMAGES",
-        "Aucune image exploitable n'est disponible sur cette période.",
-      );
-      return { status: "FAILED", frameCount: 0, storageKey: null };
+      return this.fail(request.id, {
+        code: "NO_IMAGES",
+        message: "Aucune image exploitable n'est disponible sur cette période.",
+      });
     }
 
     const storageKey = videoStorageKey(request);
@@ -184,15 +223,46 @@ export class TimelapseProcessor {
         imageCount: plan.frameCount,
         missingImageCount,
       });
+      await this.notify({ kind: "READY", requestId: request.id });
 
       return { status, frameCount: plan.frameCount, storageKey };
     } catch (error) {
-      await this.repository
-        .markFailed(request.id, FAILED_ERROR_CODE, FAILED_ERROR_MESSAGE)
-        .catch(() => undefined);
+      const engineDown = error instanceof TimelapseEngineUnavailableError;
+      if (engineDown || attempt.final) {
+        const failure = engineDown
+          ? TIMELAPSE_FAILURES.ENGINE_UNAVAILABLE
+          : error instanceof ImageDownloadError
+            ? TIMELAPSE_FAILURES.IMAGES_UNREADABLE
+            : TIMELAPSE_FAILURES.ENCODING_FAILED;
+        await this.repository
+          .markFailed(request.id, failure.code, failure.message)
+          .catch(() => undefined);
+        await this.notify({ kind: "FAILED", requestId: request.id });
+      } else {
+        await this.repository.markRetrying(request.id).catch(() => undefined);
+      }
       throw error;
     } finally {
       await rm(tempDirectory, { recursive: true, force: true });
+    }
+  }
+
+  /** Échec définitif connu d'avance : motif enregistré, client prévenu, pas de nouvelle tentative. */
+  private async fail(
+    requestId: string,
+    failure: { code: string; message: string },
+  ): Promise<TimelapseJobResult> {
+    await this.repository.markFailed(requestId, failure.code, failure.message);
+    await this.notify({ kind: "FAILED", requestId });
+    return { status: "FAILED", frameCount: 0, storageKey: null };
+  }
+
+  /** Un échec de signalement ne remet pas en cause la vidéo produite ni l'état enregistré. */
+  private async notify(event: VideoEvent): Promise<void> {
+    try {
+      await this.events.send(event);
+    } catch (error) {
+      console.error("Fin de génération vidéo non signalée.", (error as Error).message);
     }
   }
 
@@ -207,7 +277,13 @@ export class TimelapseProcessor {
       const downloaded = await Promise.all(
         batch.map(async (frame, offset) => {
           const destination = join(tempDirectory, localFrameName(frame, start + offset));
-          await this.storage.downloadObject(frame.objectKey, destination);
+          try {
+            await this.storage.downloadObject(frame.objectKey, destination);
+          } catch (error) {
+            throw new ImageDownloadError(
+              `Image ${frame.objectKey} illisible : ${(error as Error).message}`,
+            );
+          }
           return { ...frame, objectKey: destination };
         }),
       );

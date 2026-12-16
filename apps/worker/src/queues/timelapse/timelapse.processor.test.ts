@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { access, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { describe, it } from "node:test";
-import type { TimelapseJobData, VideoStatus } from "@camera-ftp/shared";
+import type { TimelapseJobData, VideoEvent, VideoStatus } from "@camera-ftp/shared";
 import {
+  TIMELAPSE_FAILURES,
+  TimelapseEngineUnavailableError,
+  type TimelapseEvents,
   TimelapseProcessor,
   type LoadedTimelapseJob,
   type TimelapseCompletion,
@@ -85,6 +88,18 @@ class FakeRepository implements TimelapseJobRepository {
   async markFailed(_requestId: string, code: string, message: string): Promise<void> {
     this.failures.push({ code, message });
   }
+
+  retries = 0;
+  async markRetrying(): Promise<void> {
+    this.retries += 1;
+  }
+}
+
+class FakeEvents implements TimelapseEvents {
+  readonly sent: VideoEvent[] = [];
+  async send(event: VideoEvent): Promise<void> {
+    this.sent.push(event);
+  }
 }
 
 class FakeStorage implements TimelapseObjectStorage {
@@ -125,9 +140,10 @@ describe("TimelapseProcessor", () => {
   it("génère, stocke et finalise une vidéo complète", async () => {
     const job = loadedJob();
     const repository = new FakeRepository(job);
+    const events = new FakeEvents();
     const storage = new FakeStorage();
     const encoder = new FakeEncoder();
-    const processor = new TimelapseProcessor(repository, storage, encoder);
+    const processor = new TimelapseProcessor(repository, storage, encoder, events);
 
     const result = await processor.process(jobData());
 
@@ -152,6 +168,7 @@ describe("TimelapseProcessor", () => {
     assert.equal(completion.missingImageCount, 0);
     assert.equal(completion.durationSeconds, 1);
     assert.equal(completion.sizeBytes, 5);
+    assert.deepEqual(events.sent, [{ kind: "READY", requestId: REQUEST_ID }]);
 
     const outputPath = encoder.calls[0]?.at(-1);
     assert.ok(outputPath);
@@ -165,7 +182,13 @@ describe("TimelapseProcessor", () => {
       images: [sourceImage(0, 0), sourceImage(1, 3), sourceImage(2, 33)],
     });
     const repository = new FakeRepository(job);
-    const processor = new TimelapseProcessor(repository, new FakeStorage(), new FakeEncoder());
+    const events = new FakeEvents();
+    const processor = new TimelapseProcessor(
+      repository,
+      new FakeStorage(),
+      new FakeEncoder(),
+      events,
+    );
 
     const result = await processor.process(jobData({ to: to.toISOString() }));
 
@@ -178,14 +201,16 @@ describe("TimelapseProcessor", () => {
   it("échoue sans lancer FFmpeg lorsqu'aucune image n'est disponible", async () => {
     const job = loadedJob({ images: [] });
     const repository = new FakeRepository(job);
+    const events = new FakeEvents();
     const storage = new FakeStorage();
     const encoder = new FakeEncoder();
-    const processor = new TimelapseProcessor(repository, storage, encoder);
+    const processor = new TimelapseProcessor(repository, storage, encoder, events);
 
     const result = await processor.process(jobData());
 
     assert.equal(result.status, "FAILED");
     assert.equal(repository.failures[0]?.code, "NO_IMAGES");
+    assert.deepEqual(events.sent, [{ kind: "FAILED", requestId: REQUEST_ID }]);
     assert.equal(storage.downloads.length, 0);
     assert.equal(storage.uploads.length, 0);
     assert.equal(encoder.calls.length, 0);
@@ -194,8 +219,9 @@ describe("TimelapseProcessor", () => {
   it("refuse une cadence inconnue", async () => {
     const job = loadedJob({ cadence: 7 });
     const repository = new FakeRepository(job);
+    const events = new FakeEvents();
     const storage = new FakeStorage();
-    const processor = new TimelapseProcessor(repository, storage, new FakeEncoder());
+    const processor = new TimelapseProcessor(repository, storage, new FakeEncoder(), events);
 
     const result = await processor.process(jobData());
 
@@ -207,9 +233,10 @@ describe("TimelapseProcessor", () => {
   it("ignore une demande déjà terminée", async () => {
     const job = loadedJob({ status: "COMPLETED" });
     const repository = new FakeRepository(job);
+    const events = new FakeEvents();
     const storage = new FakeStorage();
     const encoder = new FakeEncoder();
-    const processor = new TimelapseProcessor(repository, storage, encoder);
+    const processor = new TimelapseProcessor(repository, storage, encoder, events);
 
     const result = await processor.process(jobData());
 
@@ -222,18 +249,86 @@ describe("TimelapseProcessor", () => {
   it("nettoie les fichiers temporaires et marque l'échec si FFmpeg échoue", async () => {
     const job = loadedJob();
     const repository = new FakeRepository(job);
+    const events = new FakeEvents();
     const storage = new FakeStorage();
     const encoder = new FakeEncoder();
-    encoder.failure = new Error("ffmpeg introuvable");
-    const processor = new TimelapseProcessor(repository, storage, encoder);
+    encoder.failure = new Error("FFmpeg : codec en erreur");
+    const processor = new TimelapseProcessor(repository, storage, encoder, events);
 
-    await assert.rejects(processor.process(jobData()), /ffmpeg introuvable/);
+    await assert.rejects(processor.process(jobData()), /codec en erreur/);
 
-    assert.equal(repository.failures[0]?.code, "TIMELAPSE_FAILED");
+    assert.deepEqual(repository.failures[0], TIMELAPSE_FAILURES.ENCODING_FAILED);
+    assert.deepEqual(events.sent, [{ kind: "FAILED", requestId: REQUEST_ID }]);
     assert.equal(storage.uploads.length, 0);
 
     const outputPath = encoder.calls[0]?.at(-1);
     assert.ok(outputPath);
     await assert.rejects(access(dirname(outputPath)));
+  });
+
+  it("erreur passagère avant la dernière tentative : remise en attente, sans notification", async () => {
+    const job = loadedJob();
+    const repository = new FakeRepository(job);
+    const events = new FakeEvents();
+    const encoder = new FakeEncoder();
+    encoder.failure = new Error("FFmpeg : ressource indisponible");
+    const processor = new TimelapseProcessor(repository, new FakeStorage(), encoder, events);
+
+    await assert.rejects(processor.process(jobData(), { final: false }));
+
+    assert.equal(repository.retries, 1);
+    assert.equal(repository.failures.length, 0, "pas d'« Échec » affiché entre deux tentatives");
+    assert.equal(events.sent.length, 0);
+  });
+
+  it("FFmpeg absent : échec définitif dès la première tentative, motif compréhensible", async () => {
+    const job = loadedJob();
+    const repository = new FakeRepository(job);
+    const events = new FakeEvents();
+    const encoder = new FakeEncoder();
+    encoder.failure = new TimelapseEngineUnavailableError("FFmpeg introuvable");
+    const processor = new TimelapseProcessor(repository, new FakeStorage(), encoder, events);
+
+    await assert.rejects(
+      processor.process(jobData(), { final: false }),
+      TimelapseEngineUnavailableError,
+    );
+
+    assert.deepEqual(repository.failures, [TIMELAPSE_FAILURES.ENGINE_UNAVAILABLE]);
+    assert.equal(repository.retries, 0);
+    assert.deepEqual(events.sent, [{ kind: "FAILED", requestId: REQUEST_ID }]);
+  });
+
+  it("image illisible dans le stockage : motif dédié à la dernière tentative", async () => {
+    const job = loadedJob();
+    const repository = new FakeRepository(job);
+    const events = new FakeEvents();
+    const storage = new FakeStorage();
+    storage.downloadObject = async () => {
+      throw new Error("NoSuchKey");
+    };
+    const processor = new TimelapseProcessor(repository, storage, new FakeEncoder(), events);
+
+    await assert.rejects(processor.process(jobData()), /illisible/);
+
+    assert.deepEqual(repository.failures, [TIMELAPSE_FAILURES.IMAGES_UNREADABLE]);
+    assert.deepEqual(events.sent, [{ kind: "FAILED", requestId: REQUEST_ID }]);
+  });
+
+  it("un échec de signalement n'empêche pas la vidéo d'être finalisée", async () => {
+    const repository = new FakeRepository(loadedJob());
+    const events = new FakeEvents();
+    events.send = async () => {
+      throw new Error("Redis indisponible");
+    };
+    const processor = new TimelapseProcessor(
+      repository,
+      new FakeStorage(),
+      new FakeEncoder(),
+      events,
+    );
+
+    assert.equal((await processor.process(jobData())).status, "COMPLETED");
+    assert.equal(repository.completions.length, 1);
   });
 });

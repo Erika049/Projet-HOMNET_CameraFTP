@@ -1,5 +1,10 @@
 import { Injectable, OnModuleDestroy } from "@nestjs/common";
-import { TIMELAPSE_JOB_NAME, TIMELAPSE_QUEUE, type TimelapseJobData } from "@camera-ftp/shared";
+import {
+  TIMELAPSE_ATTEMPTS,
+  TIMELAPSE_JOB_NAME,
+  TIMELAPSE_QUEUE,
+  type TimelapseJobData,
+} from "@camera-ftp/shared";
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
 import type { VideoJobQueue } from "./video.queue";
@@ -12,7 +17,7 @@ export class BullVideoJobQueue implements VideoJobQueue, OnModuleDestroy {
   async enqueue(data: TimelapseJobData): Promise<void> {
     await this.getQueue().add(TIMELAPSE_JOB_NAME, data, {
       jobId: data.requestId,
-      attempts: 3,
+      attempts: TIMELAPSE_ATTEMPTS,
       backoff: { type: "exponential", delay: 5_000 },
       removeOnComplete: 100,
       removeOnFail: 100,

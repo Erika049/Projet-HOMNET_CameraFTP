@@ -22,9 +22,32 @@ export const FINAL_VIDEO_STATUSES: readonly VideoStatus[] = [
   "CANCELLED",
 ];
 
+/** Plafond technique d'une période : une date, une heure de début et une heure de fin (§9.2). */
 export const MAX_VIDEO_PERIOD_MS = 86_400_000;
+export const MAX_VIDEO_PERIOD_HOURS = MAX_VIDEO_PERIOD_MS / 3_600_000;
 export const TIMELAPSE_QUEUE = "timelapse";
 export const TIMELAPSE_JOB_NAME = "generate";
+/** Tentatives d'une génération avant échec définitif (erreurs passagères : stockage, réseau). */
+export const TIMELAPSE_ATTEMPTS = 3;
+
+/** Période maximale effective d'une vidéo pour une offre (§9.9), en heures. */
+export function effectiveVideoPeriodHours(planMaxHours: number | null | undefined): number {
+  return planMaxHours && planMaxHours > 0
+    ? Math.min(planMaxHours, MAX_VIDEO_PERIOD_HOURS)
+    : MAX_VIDEO_PERIOD_HOURS;
+}
+
+/**
+ * Fin d'une génération signalée par le worker à l'API, qui prévient le client (§9.4) :
+ * vidéo prête (avec ou sans avertissement) ou échec définitif.
+ */
+export const VIDEO_EVENTS_QUEUE = "video-events";
+export const VIDEO_EVENT_JOB_NAME = "generation-finished";
+export const videoEventSchema = z.object({
+  kind: z.enum(["READY", "FAILED"]),
+  requestId: z.uuid(),
+});
+export type VideoEvent = z.infer<typeof videoEventSchema>;
 
 export type TimelapseJobData = {
   requestId: string;

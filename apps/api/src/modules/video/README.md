@@ -27,6 +27,18 @@ Responsable : Lionel YOUASSA
 - La suppression d'une vidéo ne supprime jamais les images originales.
 - Le nombre de générations simultanées et les quotas dépendent de l'offre.
 
+## Contrôles et erreurs
+
+- Erreurs renvoyées par `AppException` : le portail reçoit le code et le message exacts
+  (ex. `NO_IMAGES`, `PERIOD_TOO_LONG`, `VIDEO_ALREADY_EXISTS` avec `details.videoId`).
+- Période maximale : `maxVideoPeriodHours` de l'offre, plafonnée à 24 h (une date, une heure
+  de début, une heure de fin, §9.2) ; exposée au portail dans `/portal/offer`.
+- Période accessible : conservation courante + prolongation de l'offre, à partir de minuit
+  (heure de Douala), comme la galerie.
+- Fin de génération : `VideoEventsConsumer` lit la file `video-events` du worker et
+  `VideoNotifierService` prévient le client (`video.ready` avec l'avertissement des images
+  manquantes, `video.failed` avec le motif ; console HOMNET pour les échecs).
+
 ## Cadences
 
 5, 10, 15 (défaut) et 25 images par seconde. La cadence est indépendante de la fréquence de

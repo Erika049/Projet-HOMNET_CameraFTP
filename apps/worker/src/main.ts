@@ -6,6 +6,7 @@ import {
   ingestionJobDataSchema,
   TIMELAPSE_QUEUE,
   VIDEO_CADENCES,
+  VIDEO_EVENTS_QUEUE,
   type TimelapseJobData,
   type VideoCadence,
 } from "@camera-ftp/shared";
@@ -22,7 +23,11 @@ import { BullIngestionAlerts } from "./queues/ingestion/bull-ingestion-alerts";
 import { sweepIncoming } from "./queues/ingestion/ingestion-sweep";
 import { PrismaIngestionRepository } from "./queues/ingestion/prisma-ingestion.repository";
 import { PrismaTimelapseRepository } from "./queues/timelapse/prisma-timelapse.repository";
-import { TimelapseProcessor } from "./queues/timelapse/timelapse.processor";
+import { BullTimelapseEvents } from "./queues/timelapse/bull-timelapse-events";
+import {
+  TimelapseEngineUnavailableError,
+  TimelapseProcessor,
+} from "./queues/timelapse/timelapse.processor";
 
 function integerFromEnv(name: string, fallback: number): number {
   const value = Number(process.env[name] ?? fallback);
@@ -86,16 +91,37 @@ async function start(): Promise<void> {
     throw error;
   }
 
+  const ffmpeg = new FfmpegRunner();
+  // Sans FFmpeg, chaque vidéo échouerait : l'erreur est signalée dès le démarrage.
+  try {
+    console.info(`Moteur vidéo : ${await ffmpeg.version()}.`);
+  } catch (error) {
+    console.error(`Moteur vidéo indisponible : ${(error as Error).message}`);
+  }
+
+  const videoEventsQueue = new Queue(VIDEO_EVENTS_QUEUE, { connection });
   const processor = new TimelapseProcessor(
     new PrismaTimelapseRepository(prisma),
     storage,
-    new FfmpegRunner(),
+    ffmpeg,
+    new BullTimelapseEvents(videoEventsQueue),
     { tempRoot: process.env.WORKER_TMP_DIR || undefined },
   );
 
   const worker = new Worker(
     TIMELAPSE_QUEUE,
-    async (job) => processor.process(timelapseJobData(job.data)),
+    async (job) => {
+      // attemptsMade : tentatives déjà échouées ; la dernière rend l'échec définitif.
+      const final = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      try {
+        return await processor.process(timelapseJobData(job.data), { final });
+      } catch (error) {
+        if (error instanceof TimelapseEngineUnavailableError) {
+          throw new UnrecoverableError(error.message);
+        }
+        throw error;
+      }
+    },
     {
       connection,
       concurrency: integerFromEnv("TIMELAPSE_CONCURRENCY", 2),
@@ -170,6 +196,7 @@ async function start(): Promise<void> {
       ingestionWorker.close(),
       ingestionQueue.close(),
       cameraAlertsQueue.close(),
+      videoEventsQueue.close(),
     ]);
     await prisma.$disconnect();
     await connection.quit();

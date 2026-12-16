@@ -1,15 +1,13 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
   HttpCode,
-  NotFoundException,
+  HttpStatus,
   Param,
   Post,
   Query,
-  UnprocessableEntityException,
   UseGuards,
 } from "@nestjs/common";
 import {
@@ -41,6 +39,7 @@ import {
 } from "@nestjs/swagger";
 import type { ZodError } from "zod";
 import { ClientAuthGuard, CurrentClientId } from "../../auth/client-auth.guard";
+import { AppException, notFound, unprocessable } from "../../common/errors";
 import { VideoPresenter } from "./video.presenter";
 import { VideoService } from "./video.service";
 
@@ -218,10 +217,10 @@ export class VideoController {
     const record = await this.service.get(clientId, parseId(id));
     const link = await this.presenter.downloadLink(record);
     if (!link) {
-      throw new NotFoundException({
-        code: "VIDEO_NOT_READY",
-        message: "Cette vidéo n'est pas encore disponible au téléchargement.",
-      });
+      throw notFound(
+        "VIDEO_NOT_READY",
+        "Cette vidéo n'est pas encore disponible au téléchargement.",
+      );
     }
     return link;
   }
@@ -258,20 +257,18 @@ function parseStatus(value: string | undefined): VideoStatus | undefined {
   if (value === undefined || value === "") return undefined;
   const parsed = videoStatusSchema.safeParse(value);
   if (!parsed.success) {
-    throw new UnprocessableEntityException({
-      code: "INVALID_VIDEO_STATUS",
-      message: "Le statut vidéo demandé est invalide.",
-    });
+    throw unprocessable("INVALID_VIDEO_STATUS", "Le statut vidéo demandé est invalide.");
   }
   return parsed.data;
 }
 
 function parseId(value: string): string {
   if (!UUID_PATTERN.test(value)) {
-    throw new BadRequestException({
-      code: "INVALID_VIDEO_ID",
-      message: "L'identifiant de la vidéo est invalide.",
-    });
+    throw new AppException(
+      "INVALID_VIDEO_ID",
+      "L'identifiant de la vidéo est invalide.",
+      HttpStatus.BAD_REQUEST,
+    );
   }
   return value;
 }
@@ -281,10 +278,11 @@ function positiveInteger(value: string | undefined, fallback: number): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function invalidRequest(error: ZodError): UnprocessableEntityException {
-  return new UnprocessableEntityException({
-    code: "INVALID_VIDEO_REQUEST",
-    message: "Les paramètres de la vidéo sont invalides.",
-    details: error.issues,
-  });
+/** Premier motif de validation (ex. « L'heure de fin doit être postérieure… ») affiché tel quel. */
+function invalidRequest(error: ZodError): AppException {
+  return unprocessable(
+    "INVALID_VIDEO_REQUEST",
+    error.issues[0]?.message ?? "Les paramètres de la vidéo sont invalides.",
+    error.issues,
+  );
 }

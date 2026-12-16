@@ -74,6 +74,11 @@ export type PortalOffer = {
   supportLabel: string;
   maxVideos: number | null;
   concurrentGenerations: number | null;
+  /**
+   * Période maximale d'une vidéo (h) : limite de l'offre, plafonnée à 24 h car le formulaire
+   * porte sur une date et une plage horaire (cahier des charges §9.2, §9.9).
+   */
+  maxVideoPeriodHours: number;
 };
 
 export type PortalSummary = {
