@@ -1,9 +1,10 @@
 import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
-import type { Client } from "minio";
+import { type Client, CopyConditions } from "minio";
+import type { IngestionStorage } from "../queues/ingestion/ingestion.processor";
 import type { TimelapseObjectStorage } from "../queues/timelapse/timelapse.processor";
 
-export class MinioObjectStorage implements TimelapseObjectStorage {
+export class MinioObjectStorage implements TimelapseObjectStorage, IngestionStorage {
   constructor(
     private readonly client: Client,
     private readonly bucket: string,
@@ -27,4 +28,39 @@ export class MinioObjectStorage implements TimelapseObjectStorage {
       "Content-Type": contentType,
     });
   }
+
+  async size(key: string): Promise<number | null> {
+    try {
+      return (await this.client.statObject(this.bucket, key)).size;
+    } catch (error) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
+  }
+
+  async read(key: string): Promise<Buffer> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of await this.client.getObject(this.bucket, key)) {
+      chunks.push(chunk as Buffer);
+    }
+    return Buffer.concat(chunks);
+  }
+
+  async copy(sourceKey: string, targetKey: string): Promise<void> {
+    await this.client.copyObject(
+      this.bucket,
+      targetKey,
+      `/${this.bucket}/${sourceKey}`,
+      new CopyConditions(),
+    );
+  }
+
+  async remove(key: string): Promise<void> {
+    await this.client.removeObject(this.bucket, key);
+  }
+}
+
+function isNotFound(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return code === "NotFound" || code === "NoSuchKey";
 }

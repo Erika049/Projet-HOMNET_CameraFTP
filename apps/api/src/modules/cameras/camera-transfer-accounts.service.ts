@@ -88,6 +88,7 @@ export class CameraTransferAccountsService implements OnModuleInit, OnApplicatio
 
     await this.gateway.createCameraUser({
       ...credentials,
+      cameraId,
       enabled,
       maxUploadFileSize: maxFileSizeBytes,
     });
@@ -114,28 +115,27 @@ export class CameraTransferAccountsService implements OnModuleInit, OnApplicatio
   }
 
   /**
-   * Au démarrage, réaligne les comptes existants sur la taille maximale en vigueur (comptes
-   * créés avant le réglage, ou mise à jour précédente interrompue). Sans effet bloquant.
+   * Au démarrage, réaligne les comptes existants (taille maximale en vigueur, stockage MinIO)
+   * : comptes créés avant ces réglages, ou mise à jour précédente interrompue. Non bloquant.
    */
   onApplicationBootstrap(): void {
-    void this.applyUploadLimit().then(
+    void this.alignAccounts().then(
       ({ failed }) => {
-        if (failed > 0)
-          this.logger.warn(`Limite de taille non appliquée à ${failed} compte(s) SFTPGo.`);
+        if (failed > 0) this.logger.warn(`${failed} compte(s) SFTPGo non alignés.`);
       },
-      () => this.logger.warn("Limite de taille SFTPGo non vérifiée au démarrage."),
+      () => this.logger.warn("Comptes SFTPGo non vérifiés au démarrage."),
     );
   }
 
-  /** Applique la taille maximale de réception en vigueur à tous les comptes de transfert. */
-  async applyUploadLimit(): Promise<{ updated: number; failed: number }> {
+  /** Applique la taille maximale de réception et le stockage MinIO à tous les comptes. */
+  async alignAccounts(): Promise<{ updated: number; failed: number }> {
     const { maxFileSizeBytes } = await readReceptionSettings(this.settings);
-    const usernames = await this.repository.listTransferAccountUsernames();
+    const accounts = await this.repository.listTransferAccounts();
     let updated = 0;
     let failed = 0;
-    for (const username of usernames) {
+    for (const { username, cameraId } of accounts) {
       try {
-        if (await this.gateway.setMaxUploadFileSize(username, maxFileSizeBytes)) updated += 1;
+        if (await this.gateway.alignCameraUser(username, cameraId, maxFileSizeBytes)) updated += 1;
       } catch {
         failed += 1;
       }

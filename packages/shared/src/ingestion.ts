@@ -4,20 +4,45 @@ import { z } from "zod";
 export const INGESTION_QUEUE = "ingestion";
 export const INGESTION_JOB_NAME = "process-upload";
 
+/**
+ * Stockage des dépôts (ADR-0013) : SFTPGo écrit chaque fichier de caméra directement dans
+ * MinIO, sous `incoming/<caméra>/`. Les fichiers refusés par les contrôles sont isolés sous
+ * `quarantine/<caméra>/AAAA/MM/JJ/`.
+ */
+export const INCOMING_PREFIX = "incoming";
+export const QUARANTINE_PREFIX = "quarantine";
+
+export function incomingCameraPrefix(cameraId: string): string {
+  return `${INCOMING_PREFIX}/${cameraId}/`;
+}
+
 /** Dépôt réussi signalé par SFTPGo, à contrôler puis classer (étapes CAM-04 et CAM-05). */
-export interface IngestionJobData {
+export const ingestionJobDataSchema = z.object({
   /** Identifiant unique de l'événement SFTPGo : sert d'identifiant de tâche (pas de doublon). */
-  eventId: string;
-  cameraId: string;
-  transferUsername: string;
+  eventId: z.string().min(1).max(64),
+  cameraId: z.string().uuid(),
+  transferUsername: z.string().min(1).max(60),
   /** Chemin du fichier vu par la caméra, depuis la racine de son compte (ex. /img.jpg). */
-  virtualPath: string;
-  /** Chemin du fichier sur le stockage de SFTPGo. */
-  storagePath: string;
-  sizeBytes: number;
-  protocol: "FTP" | "SFTP";
+  virtualPath: z.string().startsWith("/").max(1024),
+  /** Clé de l'objet déposé dans MinIO, toujours sous incoming/<caméra>/. */
+  objectKey: z.string().min(1).max(1024),
+  sizeBytes: z.number().int().nonnegative(),
+  protocol: z.enum(["FTP", "SFTP"]),
   /** Date de réception (J0 contractuel), ISO 8601. */
-  receivedAt: string;
+  receivedAt: z.string().datetime(),
+});
+export type IngestionJobData = z.infer<typeof ingestionJobDataSchema>;
+
+/** Image ayant passé tous les contrôles, prête à être classée (CAM-05). */
+export interface AcceptedUpload {
+  objectKey: string;
+  format: "JPEG" | "PNG" | "BMP" | "WEBP";
+  width: number;
+  height: number;
+  sizeBytes: number;
+  sha256: string;
+  /** Date de prise de vue, si disponible et plausible (nom Hikvision ou EXIF), ISO 8601. */
+  capturedAt: string | null;
 }
 
 /**

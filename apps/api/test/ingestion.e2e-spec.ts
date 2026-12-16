@@ -65,7 +65,7 @@ describe("Ingestion : événements SFTPGo (e2e)", () => {
       status: "1",
       username,
       virtualPath: "/192.168.1.177_01_20261216101500123_TIMING.jpg",
-      fsPath: `/srv/sftpgo/data/cameras/${cameraId}/192.168.1.177_01_20261216101500123_TIMING.jpg`,
+      fsPath: `incoming/${cameraId}/192.168.1.177_01_20261216101500123_TIMING.jpg`,
       fileSize: "31734",
       protocol: "FTP",
       timestamp: "1797375563773614633",

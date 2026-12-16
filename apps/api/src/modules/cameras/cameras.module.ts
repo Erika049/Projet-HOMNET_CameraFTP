@@ -26,7 +26,6 @@ import { SftpgoGateway } from "./sftpgo.gateway";
     CamerasService,
     CameraTransferAccountsService,
     SftpgoGateway,
-    SFTPGO_CONFIG,
   ],
 })
 export class CamerasModule {}

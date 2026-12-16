@@ -37,6 +37,7 @@ Impacts positifs, négatifs et actions induites
 | ADR-0010 | Profil Installateur exclu de la version initiale                                                                         | Acceptée |
 | ADR-0011 | Seule une caméra Hikvision est testée en recette ; Dahua et Uniview marqués non vérifiés                                 | Acceptée |
 | ADR-0012 | Prisma 6.16.0 épinglé pour compatibilité CommonJS NestJS ; migration vers Prisma 7 planifiée                             | Acceptée |
+| ADR-0013 | Réception : SFTPGo écrit les dépôts des caméras directement dans MinIO, l'API est prévenue par l'Event Manager           | Proposée |
 
 ### ADR-0012 - Version de Prisma
 
@@ -47,11 +48,42 @@ CommonJS. La base du projet épingle donc Prisma 6.16.0, compatible avec `prisma
 la compilation CommonJS de NestJS. Le passage à Prisma 7 fera l'objet d'une story dédiée,
 avec un paquet de base partagé et des tests de non-régression.
 
+### ADR-0013 - Intégration SFTPGo vers MinIO
+
+**Statut.** Proposée (validation de l'équipe attendue).
+
+**Contexte.** Le worker doit lire chaque fichier déposé par une caméra pour le contrôler puis le
+classer. Avec le stockage local de SFTPGo, les fichiers restent dans le disque du conteneur
+SFTPGo, que le worker ne voit pas, et un volume partagé lierait le worker à la machine de
+SFTPGo. L'architecture cible prévoit MinIO pour toutes les images.
+
+**Décision.**
+
+- Chaque compte caméra utilise le stockage S3 de SFTPGo vers MinIO : bucket `MINIO_BUCKET`,
+  préfixe `incoming/<id caméra>/`. Le compte reste limité à ce préfixe. L'API crée les comptes
+  ainsi et réaligne au démarrage les comptes existants (taille maximale, stockage).
+- SFTPGo prévient l'API de chaque dépôt (Event Manager, action HTTP). L'API identifie la caméra,
+  vérifie que la clé de l'objet est bien sous son préfixe et met le dépôt en file BullMQ
+  `ingestion`.
+- Le worker contrôle le fichier (émetteur, abonnement, taille, image complète, format autorisé,
+  doublon). Un fichier refusé est copié sous `quarantine/<caméra>/AAAA/MM/JJ/`, tracé dans
+  `reception_logs`, puis retiré de `incoming/` ; un doublon est supprimé et tracé. Une image
+  acceptée est classée sous `clients/<login>/…` (CAM-05).
+
+**Conséquences.**
+
+- Plus de fichier image dans le disque de SFTPGo ; le worker et l'API n'accèdent qu'à MinIO.
+- SFTPGo stocke chiffrée la clé d'accès MinIO. En production, utiliser une clé MinIO dédiée,
+  limitée en écriture au préfixe `incoming/`, plutôt que la clé principale.
+- `SFTPGO_S3_ENDPOINT` désigne MinIO vu depuis le conteneur SFTPGo (`http://minio:9000` en
+  développement).
+- L'action HTTP de SFTPGo n'est pas rejouée si l'API est indisponible : un rattrapage périodique
+  des objets restés dans `incoming/` est à prévoir.
+
 ## Décisions à documenter
 
 Les sujets suivants devront faire l'objet d'une décision lorsqu'ils seront traités :
 
-- stratégie exacte d'intégration SFTPGo vers MinIO ;
 - stratégie de notification WhatsApp et SMS avec le fournisseur Techsoft ;
 - modèle de rôles et de permissions ;
 - format des vidéos timelapse et paramètres FFmpeg ;

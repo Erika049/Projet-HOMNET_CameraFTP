@@ -27,6 +27,13 @@ const CONFIG: SftpgoConfig = {
   adminPassword: "admin",
   timeoutMs: 5_000,
   cameraHomePrefix: "/srv/sftpgo/data/cameras",
+  storage: {
+    bucket: "cameraftp",
+    region: "us-east-1",
+    endpoint: "http://minio:9000",
+    accessKey: "cameraftp",
+    secretKey: "cameraftp-secret",
+  },
 };
 const RECORD = {
   id: CAMERA_ID,
@@ -44,13 +51,13 @@ describe("CameraTransferAccountsService", () => {
     setUserEnabled: jest.fn(),
     resetPassword: jest.fn(),
     deleteUser: jest.fn(),
-    setMaxUploadFileSize: jest.fn(),
+    alignCameraUser: jest.fn(),
   };
   const repository = {
     markPasswordReset: jest.fn(),
     findTransferAccountsByClient: jest.fn(),
     updateTransferAccountStatus: jest.fn(),
-    listTransferAccountUsernames: jest.fn(),
+    listTransferAccounts: jest.fn(),
   };
   const hooks = { register: jest.fn() };
   // Paramètres en base : taille maximale de réception (Mo).
@@ -97,6 +104,7 @@ describe("CameraTransferAccountsService", () => {
     });
     expect(gateway.createCameraUser).toHaveBeenCalledWith({
       ...result.credentials,
+      cameraId: CAMERA_ID,
       enabled: true,
       maxUploadFileSize: 8 * 1024 * 1024,
     });
@@ -112,16 +120,20 @@ describe("CameraTransferAccountsService", () => {
     );
   });
 
-  it("applique la taille maximale à tous les comptes et compte les échecs", async () => {
-    repository.listTransferAccountUsernames.mockResolvedValue(["cam-a", "cam-b", "cam-c"]);
-    gateway.setMaxUploadFileSize
+  it("aligne tous les comptes (taille, stockage) et compte les échecs", async () => {
+    repository.listTransferAccounts.mockResolvedValue([
+      { username: "cam-a", cameraId: "id-a" },
+      { username: "cam-b", cameraId: "id-b" },
+      { username: "cam-c", cameraId: "id-c" },
+    ]);
+    gateway.alignCameraUser
       .mockResolvedValueOnce(true)
       .mockRejectedValueOnce(new Error("SFTPGo indisponible"))
       .mockResolvedValueOnce(false);
 
-    await expect(service.applyUploadLimit()).resolves.toEqual({ updated: 1, failed: 1 });
-    expect(gateway.setMaxUploadFileSize).toHaveBeenCalledWith("cam-a", 8 * 1024 * 1024);
-    expect(gateway.setMaxUploadFileSize).toHaveBeenCalledTimes(3);
+    await expect(service.alignAccounts()).resolves.toEqual({ updated: 1, failed: 1 });
+    expect(gateway.alignCameraUser).toHaveBeenCalledWith("cam-a", "id-a", 8 * 1024 * 1024);
+    expect(gateway.alignCameraUser).toHaveBeenCalledTimes(3);
   });
 
   it("provisionne un compte suspendu si le client est suspendu", async () => {

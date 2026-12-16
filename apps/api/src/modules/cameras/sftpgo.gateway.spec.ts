@@ -6,6 +6,13 @@ const CONFIG = {
   adminPassword: "admin",
   timeoutMs: 5_000,
   cameraHomePrefix: "/srv/sftpgo/data/cameras",
+  storage: {
+    bucket: "cameraftp",
+    region: "us-east-1",
+    endpoint: "http://minio:9000",
+    accessKey: "cameraftp",
+    secretKey: "cameraftp-secret",
+  },
 };
 
 type Call = { url: string; method: string; body: Record<string, unknown> | null };
@@ -90,5 +97,92 @@ describe("SftpgoGateway.ensureUploadHook", () => {
         secret: "x".repeat(20),
       }),
     ).rejects.toThrow(/action de dépôt/);
+  });
+});
+
+describe("SftpgoGateway : sessions ouvertes des caméras", () => {
+  const user = (over: Record<string, unknown> = {}) => ({
+    username: "cam-a",
+    status: 1,
+    home_dir: "/srv/sftpgo/data/cameras/id-a",
+    permissions: { "/": ["list"] },
+    filters: { max_upload_file_size: 5 },
+    filesystem: { provider: 0 },
+    ...over,
+  });
+
+  /** Faux SFTPGo : compte, connexions de deux comptes, et trace des appels d'écriture. */
+  function stub(current: Record<string, unknown>): Call[] {
+    const calls: Call[] = [];
+    jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input).replace(CONFIG.baseUrl, "");
+      const method = init?.method ?? "GET";
+      if (url === "/api/v2/token") return new Response(JSON.stringify({ access_token: "t" }));
+      if (method === "GET" && url.startsWith("/api/v2/users/")) {
+        return new Response(JSON.stringify(current));
+      }
+      if (method === "GET" && url === "/api/v2/connections") {
+        return new Response(
+          JSON.stringify([
+            { connection_id: "FTP_1", username: "cam-a" },
+            { connection_id: "FTP_2", username: "cam-b" },
+          ]),
+        );
+      }
+      calls.push({
+        url,
+        method,
+        body: init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null,
+      });
+      return new Response("{}", { status: 200 });
+    });
+    return calls;
+  }
+
+  it("bascule un ancien compte sur MinIO et ferme sa session pour qu'il se reconnecte", async () => {
+    const calls = stub(user());
+    await expect(new SftpgoGateway(CONFIG).alignCameraUser("cam-a", "id-a", 5)).resolves.toBe(true);
+
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "PUT /api/v2/users/cam-a",
+      "DELETE /api/v2/connections/FTP_1",
+    ]);
+    expect(calls[0]?.body?.filesystem).toMatchObject({
+      provider: 1,
+      s3config: { key_prefix: "incoming/id-a/", endpoint: "http://minio:9000" },
+    });
+  });
+
+  it("ne ferme pas la session si seule la taille maximale change", async () => {
+    const aligned = {
+      provider: 1,
+      s3config: {
+        bucket: "cameraftp",
+        region: "us-east-1",
+        endpoint: "http://minio:9000",
+        access_key: "cameraftp",
+        key_prefix: "incoming/id-a/",
+      },
+    };
+    const calls = stub(user({ filesystem: aligned }));
+    await new SftpgoGateway(CONFIG).alignCameraUser("cam-a", "id-a", 9);
+    expect(calls.map((c) => c.method)).toEqual(["PUT"]);
+
+    const none = stub(user({ filesystem: aligned }));
+    await new SftpgoGateway(CONFIG).alignCameraUser("cam-a", "id-a", 5);
+    expect(none).toHaveLength(0);
+  });
+
+  it("ferme les sessions ouvertes d'un compte suspendu, pas celles des autres", async () => {
+    const calls = stub(user());
+    await new SftpgoGateway(CONFIG).setUserEnabled("cam-a", false);
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "PUT /api/v2/users/cam-a",
+      "DELETE /api/v2/connections/FTP_1",
+    ]);
+
+    const enabling = stub(user());
+    await new SftpgoGateway(CONFIG).setUserEnabled("cam-a", true);
+    expect(enabling.map((c) => c.method)).toEqual(["PUT"]);
   });
 });
