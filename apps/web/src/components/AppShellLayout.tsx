@@ -32,6 +32,8 @@ interface Props {
    * `nav` sont regroupées sous « Plus ». Sans onglets, la barre latérale se replie en ligne.
    */
   mobileTabs?: NavItem[];
+  /** Page ouverte par la cloche : /notifications (client) ou /admin/notifications. */
+  notificationsPath: string;
 }
 
 /**
@@ -46,6 +48,7 @@ export function AppShellLayout({
   onSearch,
   footer,
   mobileTabs,
+  notificationsPath,
 }: Props) {
   const { data: user } = useSession();
   const navigate = useNavigate();
@@ -144,7 +147,7 @@ export function AppShellLayout({
             />
           )}
           <Group gap="md" wrap="nowrap">
-            <NotificationsBell />
+            <NotificationsBell to={notificationsPath} />
             <Box className={classes.divider} />
             <Menu position="bottom-end" width={220}>
               <Menu.Target>

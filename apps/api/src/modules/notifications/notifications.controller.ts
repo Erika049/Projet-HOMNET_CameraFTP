@@ -2,6 +2,9 @@ import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from "@n
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   hasPermission,
+  type NotificationListQuery,
+  notificationListQuerySchema,
+  type NotificationsReadAll,
   paginationSchema,
   type Paginated,
   type PortalNotification,
@@ -24,15 +27,25 @@ export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 
   @Get("notifications")
-  @ApiOperation({ summary: "Cloche : notifications du portail (client) ou de la console (HOMNET)" })
+  @ApiOperation({
+    summary: "Cloche et page Notifications : portail (client) ou console (HOMNET)",
+    description: "`unread=true` : non lues seulement. `unread` (réponse) : total des non lues.",
+  })
   list(
     @CurrentUser() user: AuthUser,
-    @Query(new ZodValidationPipe(paginationSchema)) q: z.output<typeof paginationSchema>,
+    @Query(new ZodValidationPipe(notificationListQuerySchema)) q: NotificationListQuery,
   ): Promise<Paginated<PortalNotification> & { unread: number }> {
-    if (user.role !== "CLIENT" && hasPermission(user.role, "notifications.console")) {
-      return this.notifications.listConsole(q.page, q.limit);
-    }
-    return this.notifications.listPortal(user.id, q.page, q.limit);
+    if (isStaff(user)) return this.notifications.listConsole(q.page, q.limit, q.unread);
+    return this.notifications.listPortal(user.id, q.page, q.limit, q.unread);
+  }
+
+  @Post("notifications/read-all")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Tout marquer comme lu (portail : les siennes ; console : toutes)" })
+  async markAllRead(@CurrentUser() user: AuthUser): Promise<NotificationsReadAll> {
+    return {
+      updated: await this.notifications.markAllRead({ userId: user.id, staff: isStaff(user) }),
+    };
   }
 
   @Post("notifications/:id/read")
@@ -41,8 +54,7 @@ export class NotificationsController {
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<void> {
-    const staff = user.role !== "CLIENT" && hasPermission(user.role, "notifications.console");
-    const ok = await this.notifications.markRead(id, { userId: user.id, staff });
+    const ok = await this.notifications.markRead(id, { userId: user.id, staff: isStaff(user) });
     if (!ok) throw notFound("NOTIFICATION_NOT_FOUND", "Notification introuvable.");
   }
 
@@ -52,4 +64,9 @@ export class NotificationsController {
   history(@Query(new ZodValidationPipe(historySchema)) q: z.output<typeof historySchema>) {
     return this.notifications.history(q);
   }
+}
+
+/** Le support et les administrateurs voient la cloche de la console, les clients la leur. */
+function isStaff(user: AuthUser): boolean {
+  return user.role !== "CLIENT" && hasPermission(user.role, "notifications.console");
 }

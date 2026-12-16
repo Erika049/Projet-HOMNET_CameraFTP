@@ -24,6 +24,7 @@ import { OffersPage } from "../features/admin/offers/OffersPage";
 import { RequestsPage } from "../features/admin/requests/RequestsPage";
 import { ParametresPage } from "../features/admin/settings/ParametresPage";
 import { SupervisionPage } from "../features/admin/supervision/SupervisionPage";
+import { NotificationsPage } from "../features/notifications/NotificationsPage";
 import { can, useSession } from "../lib/session";
 import { RequireStaff } from "./guards";
 
@@ -38,6 +39,7 @@ export function consoleRoutes() {
         <Route element={<AdminShell />}>
           <Route path="/admin" element={<Navigate to="/admin/tableau-de-bord" replace />} />
           <Route path="/admin/tableau-de-bord" element={<DashboardPage />} />
+          <Route path="/admin/notifications" element={<NotificationsPage />} />
           <Route
             path="/admin/clients"
             element={
@@ -177,6 +179,7 @@ function AdminShell() {
   return (
     <AppShellLayout
       section="Administration"
+      notificationsPath="/admin/notifications"
       nav={nav}
       mobileTabs={mobileTabs}
       searchPlaceholder="Rechercher un client…"

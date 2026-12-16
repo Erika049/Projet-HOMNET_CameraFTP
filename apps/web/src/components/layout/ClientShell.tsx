@@ -43,6 +43,7 @@ export function ClientShell({ children }: { children: ReactNode }) {
       searchPlaceholder="Rechercher une caméra…"
       onSearch={(term) => navigate(`/cameras?q=${encodeURIComponent(term)}`)}
       footer={<SupportCard />}
+      notificationsPath="/notifications"
     >
       {children}
     </AppShellLayout>

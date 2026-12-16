@@ -40,8 +40,10 @@ Fournisseurs WhatsApp et SMS, SMTP, module `audit`.
   est masqué. `sendOtp(...)` : codes OTP, jamais écrits en base ni dans la file.
 - Contrôle de fréquence : `dedupeKey` + `dedupeWindowSeconds` (ex. une alerte « caméra hors ligne »
   par caméra toutes les 30 min).
-- Routes : `GET /notifications` (cloche du portail ou de la console), `POST /notifications/:id/read`,
-  `GET /admin/notifications/history` (destinataires masqués).
+- Routes : `GET /notifications` (cloche et page Notifications du portail ou de la console ;
+  `unread=true` pour les non lues, `unread` dans la réponse = total des non lues),
+  `POST /notifications/:id/read`, `POST /notifications/read-all` (portail : les siennes ;
+  console : toutes celles de la console), `GET /admin/notifications/history` (destinataires masqués).
 
 ### Événements à déclencher par les autres modules
 

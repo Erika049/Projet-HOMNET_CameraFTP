@@ -298,33 +298,49 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   // Portail et console
   // -------------------------------------------------------------------------
 
+  /** Notifications du portail d'un utilisateur client ; `unreadOnly` : non lues seulement. */
   async listPortal(
     userId: string,
     page: number,
     limit: number,
+    unreadOnly = false,
   ): Promise<Paginated<PortalNotification> & { unread: number }> {
-    const where: Prisma.NotificationWhereInput = { userId, channel: "PORTAL" };
-    const [total, unread, rows] = await this.prisma.$transaction([
-      this.prisma.notification.count({ where }),
-      this.prisma.notification.count({ where: { ...where, readAt: null } }),
-      this.prisma.notification.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-    ]);
-    return { items: rows.map(toPortal), total, unread, page, limit };
+    return this.listScope({ userId, channel: "PORTAL" }, page, limit, unreadOnly);
   }
 
+  /** Notifications de la console HOMNET, partagées par le support et les administrateurs. */
   async listConsole(
     page: number,
     limit: number,
+    unreadOnly = false,
   ): Promise<Paginated<PortalNotification> & { unread: number }> {
-    const where: Prisma.NotificationWhereInput = { channel: "CONSOLE" };
+    return this.listScope({ channel: "CONSOLE" }, page, limit, unreadOnly);
+  }
+
+  /** Marque comme lues toutes les notifications non lues du portail (les siennes) ou de la console. */
+  async markAllRead(scope: { userId: string; staff: boolean }): Promise<number> {
+    const result = await this.prisma.notification.updateMany({
+      where: {
+        readAt: null,
+        ...(scope.staff
+          ? { channel: "CONSOLE" as const }
+          : { channel: "PORTAL" as const, userId: scope.userId }),
+      },
+      data: { readAt: new Date(), status: "READ" },
+    });
+    return result.count;
+  }
+
+  private async listScope(
+    scope: Prisma.NotificationWhereInput,
+    page: number,
+    limit: number,
+    unreadOnly: boolean,
+  ): Promise<Paginated<PortalNotification> & { unread: number }> {
+    const where: Prisma.NotificationWhereInput = unreadOnly ? { ...scope, readAt: null } : scope;
     const [total, unread, rows] = await this.prisma.$transaction([
       this.prisma.notification.count({ where }),
-      this.prisma.notification.count({ where: { ...where, readAt: null } }),
+      this.prisma.notification.count({ where: { ...scope, readAt: null } }),
       this.prisma.notification.findMany({
         where,
         orderBy: { createdAt: "desc" },
