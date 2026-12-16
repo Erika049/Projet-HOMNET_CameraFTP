@@ -2,9 +2,13 @@ import { createWriteStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { type Client, CopyConditions } from "minio";
 import type { IngestionStorage } from "../queues/ingestion/ingestion.processor";
+import type { IncomingLister, IncomingObject } from "../queues/ingestion/ingestion-sweep";
+import { INCOMING_PREFIX } from "@camera-ftp/shared";
 import type { TimelapseObjectStorage } from "../queues/timelapse/timelapse.processor";
 
-export class MinioObjectStorage implements TimelapseObjectStorage, IngestionStorage {
+export class MinioObjectStorage
+  implements TimelapseObjectStorage, IngestionStorage, IncomingLister
+{
   constructor(
     private readonly client: Client,
     private readonly bucket: string,
@@ -57,6 +61,17 @@ export class MinioObjectStorage implements TimelapseObjectStorage, IngestionStor
 
   async remove(key: string): Promise<void> {
     await this.client.removeObject(this.bucket, key);
+  }
+
+  async *listIncoming(): AsyncIterable<IncomingObject> {
+    const stream = this.client.listObjectsV2(this.bucket, `${INCOMING_PREFIX}/`, true);
+    for await (const item of stream as AsyncIterable<{
+      name?: string;
+      size: number;
+      lastModified: Date;
+    }>) {
+      if (item.name) yield { key: item.name, size: item.size, lastModified: item.lastModified };
+    }
   }
 }
 

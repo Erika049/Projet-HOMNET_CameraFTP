@@ -77,8 +77,11 @@ SFTPGo. L'architecture cible prévoit MinIO pour toutes les images.
   limitée en écriture au préfixe `incoming/`, plutôt que la clé principale.
 - `SFTPGO_S3_ENDPOINT` désigne MinIO vu depuis le conteneur SFTPGo (`http://minio:9000` en
   développement).
-- L'action HTTP de SFTPGo n'est pas rejouée si l'API est indisponible : un rattrapage périodique
-  des objets restés dans `incoming/` est à prévoir.
+- L'action HTTP de SFTPGo n'est pas rejouée si l'API est indisponible : le worker remet en
+  file, toutes les 5 minutes (`INGESTION_SWEEP_INTERVAL_SECONDS`), les fichiers restés plus de
+  2 minutes dans `incoming/`.
+- Classement (CAM-05) : `clients/<login>/<id caméra>/AAAA/MM/JJ/<fichier>`, jour de réception à
+  Douala (J0). L'identifiant de caméra, stable, est préféré à son nom, modifiable.
 
 ## Décisions à documenter
 

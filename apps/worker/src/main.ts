@@ -8,7 +8,7 @@ import {
   type TimelapseJobData,
   type VideoCadence,
 } from "@camera-ftp/shared";
-import { UnrecoverableError, Worker } from "bullmq";
+import { Queue, UnrecoverableError, Worker } from "bullmq";
 import IORedis from "ioredis";
 import { Client as MinioClient } from "minio";
 import { FfmpegRunner } from "./lib/ffmpeg-runner";
@@ -17,6 +17,7 @@ import {
   IngestionProcessor,
   InvalidIngestionJobError,
 } from "./queues/ingestion/ingestion.processor";
+import { sweepIncoming } from "./queues/ingestion/ingestion-sweep";
 import { PrismaIngestionRepository } from "./queues/ingestion/prisma-ingestion.repository";
 import { PrismaTimelapseRepository } from "./queues/timelapse/prisma-timelapse.repository";
 import { TimelapseProcessor } from "./queues/timelapse/timelapse.processor";
@@ -99,7 +100,10 @@ async function start(): Promise<void> {
     },
   );
 
-  const ingestion = new IngestionProcessor(new PrismaIngestionRepository(prisma), storage);
+  const ingestionRepository = new PrismaIngestionRepository(prisma);
+  const ingestion = new IngestionProcessor(ingestionRepository, storage, {
+    retentionTotalDays: integerFromEnv("RETENTION_TOTAL_DAYS", 97),
+  });
   const ingestionWorker = new Worker(
     INGESTION_QUEUE,
     async (job) => {
@@ -125,12 +129,35 @@ async function start(): Promise<void> {
     console.error("Erreur du worker de réception.", error);
   });
 
+  // Rattrapage des dépôts non signalés par SFTPGo (API indisponible au moment du dépôt).
+  const ingestionQueue = new Queue(INGESTION_QUEUE, { connection });
+  const sweepEveryMs = integerFromEnv("INGESTION_SWEEP_INTERVAL_SECONDS", 300) * 1_000;
+  let sweeping = false;
+  const sweep = async (): Promise<void> => {
+    if (sweeping) return;
+    sweeping = true;
+    try {
+      const queued = await sweepIncoming(storage, ingestionRepository, ingestionQueue, {
+        now: new Date(),
+        minAgeMs: 2 * 60 * 1_000,
+      });
+      if (queued > 0) console.info(`Rattrapage : ${queued} dépôt(s) remis en file.`);
+    } catch (error) {
+      console.error("Rattrapage des dépôts impossible.", error);
+    } finally {
+      sweeping = false;
+    }
+  };
+  void sweep();
+  const sweepTimer = setInterval(() => void sweep(), sweepEveryMs);
+
   let shuttingDown = false;
 
   async function shutdown(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
-    await Promise.all([worker.close(), ingestionWorker.close()]);
+    clearInterval(sweepTimer);
+    await Promise.all([worker.close(), ingestionWorker.close(), ingestionQueue.close()]);
     await prisma.$disconnect();
     await connection.quit();
   }

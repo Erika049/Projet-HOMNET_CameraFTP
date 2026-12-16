@@ -33,16 +33,24 @@ export const ingestionJobDataSchema = z.object({
 });
 export type IngestionJobData = z.infer<typeof ingestionJobDataSchema>;
 
-/** Image ayant passé tous les contrôles, prête à être classée (CAM-05). */
+/** Image ayant passé tous les contrôles, classée chez son client (CAM-05). */
 export interface AcceptedUpload {
+  /** Identifiant de l'image créée (table images). */
+  imageId: string;
+  dayFolderId: string;
+  /** Clé définitive : clients/<login>/<caméra>/AAAA/MM/JJ/<fichier>. */
   objectKey: string;
   format: "JPEG" | "PNG" | "BMP" | "WEBP";
   width: number;
   height: number;
   sizeBytes: number;
   sha256: string;
-  /** Date de prise de vue, si disponible et plausible (nom Hikvision ou EXIF), ISO 8601. */
-  capturedAt: string | null;
+  /**
+   * Date de prise de vue (EXIF ou nom Hikvision) si elle est plausible ; à défaut, la date de
+   * réception sert de référence (cahier des charges §10.2).
+   */
+  capturedAt: string;
+  capturedAtReliable: boolean;
 }
 
 /**
