@@ -1,5 +1,8 @@
 import {
   type AcceptedUpload,
+  CAPTURE_INTERVAL_TOLERANCE,
+  type CameraAlert,
+  captureRateLabel,
   type ImageFormat,
   type IngestionJobData,
   incomingCameraPrefix,
@@ -8,6 +11,7 @@ import {
   RECEPTION_SETTINGS,
   receptionAllowedFormatsSchema,
   receptionMaxFileSizeSchema,
+  STORAGE_ALERT_RATIO,
 } from "@camera-ftp/shared";
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
@@ -39,11 +43,42 @@ export type IngestionContext = {
     storagePrefix: string;
   } | null;
   /**
-   * Conservation de l'offre en vigueur (abonnement actif ou en période de grâce couvrant la
-   * réception), ou null si aucun abonnement ne la couvre.
+   * Offre en vigueur (abonnement actif ou en période de grâce couvrant la réception), ou null si
+   * aucun abonnement ne la couvre.
    */
-  plan: { retentionDays: number; extendedRetentionDays: number } | null;
+  plan: PlanLimits | null;
 };
+
+/** Conservation et limites de l'offre (paramétrage des offres, ABO-01 ; décision PC-2). */
+export type PlanLimits = {
+  retentionDays: number;
+  extendedRetentionDays: number;
+  /** Intervalle minimal entre deux images d'une caméra : 3 = 1 image / 3 s. */
+  minCaptureIntervalSec: number;
+  /** Résolution maximale, comparée en nombre de pixels ; null = illimitée. */
+  maxImageWidth: number | null;
+  maxImageHeight: number | null;
+  /** Quota de stockage du client ; null = illimité. */
+  storageQuotaBytes: number | null;
+};
+
+/**
+ * Limites rejouées dans la transaction d'enregistrement, sous verrou du client : deux dépôts
+ * traités en parallèle ne peuvent pas dépasser ensemble la fréquence ou le quota.
+ */
+export type ReceptionLimits = {
+  /** Écart minimal (ms) avec la prise de vue d'une autre image acceptée de la caméra. */
+  minIntervalMs: number;
+  storage: { quotaBytes: number; sinceDay: string } | null;
+};
+
+export type PlanLimitViolation =
+  | { kind: "RATE_LIMITED"; neighbourCapturedAt: Date }
+  | { kind: "STORAGE_QUOTA"; usedBytes: number };
+
+export type RecordAcceptedResult =
+  | { status: "ACCEPTED"; imageId: string; dayFolderId: string; storageUsedBytes: number | null }
+  | { status: "LIMIT"; violation: PlanLimitViolation };
 
 /** Image acceptée à enregistrer : dossier du jour, image, journal, caméra. */
 export type AcceptedImageRecord = {
@@ -86,11 +121,25 @@ export interface IngestionRepository {
   logRejection(entry: ReceptionLogEntry): Promise<void>;
   /** Une image enregistrée utilise déjà cette clé (nom de fichier déjà pris ce jour-là). */
   objectKeyInUse(objectKey: string): Promise<boolean>;
+  /** Dépassement de fréquence ou de quota, vérifié sans verrou avant la copie de l'image. */
+  findLimitViolation(
+    record: Pick<AcceptedImageRecord, "clientId" | "cameraId" | "capturedAt" | "sizeBytes">,
+    limits: ReceptionLimits,
+  ): Promise<PlanLimitViolation | null>;
   /**
-   * En une transaction : dossier du jour (créé ou complété), image, journal « accepté », date
-   * de dernière image de la caméra, passage de la caméra en ACTIVE si elle était en attente.
+   * En une transaction, sous verrou du client : limites de l'offre vérifiées de nouveau, puis
+   * dossier du jour (créé ou complété), image, journal « accepté », date de dernière image de
+   * la caméra, passage de la caméra en ACTIVE si elle était en attente.
    */
-  recordAccepted(record: AcceptedImageRecord): Promise<{ imageId: string; dayFolderId: string }>;
+  recordAccepted(
+    record: AcceptedImageRecord,
+    limits: ReceptionLimits,
+  ): Promise<RecordAcceptedResult>;
+}
+
+/** Signalement des dépassements de l'offre à l'API, qui prévient le client et HOMNET. */
+export interface IngestionAlerts {
+  send(alert: CameraAlert): Promise<void>;
 }
 
 export type IngestionOptions = {
@@ -134,6 +183,7 @@ export class IngestionProcessor {
   constructor(
     private readonly repository: IngestionRepository,
     private readonly storage: IngestionStorage,
+    private readonly alerts: IngestionAlerts,
     private readonly options: IngestionOptions = { retentionTotalDays: 97 },
   ) {}
 
@@ -192,6 +242,26 @@ export class IngestionProcessor {
     if (!settings.allowedFormats.includes(FORMAT_KEYS[inspection.format])) {
       return reject("REJECTED_FORMAT", `Format ${inspection.format} non autorisé.`);
     }
+    // Résolution de l'offre (PC-2) : comparée en nombre de pixels, quelle que soit l'orientation.
+    if (
+      plan.maxImageWidth !== null &&
+      plan.maxImageHeight !== null &&
+      inspection.width * inspection.height > plan.maxImageWidth * plan.maxImageHeight
+    ) {
+      await this.alert({
+        kind: "RESOLUTION_EXCEEDED",
+        cameraId: job.cameraId,
+        width: inspection.width,
+        height: inspection.height,
+        maxWidth: plan.maxImageWidth,
+        maxHeight: plan.maxImageHeight,
+      });
+      return reject(
+        "REJECTED_PLAN_LIMIT",
+        `Résolution ${inspection.width} × ${inspection.height} supérieure à celle de l'offre ` +
+          `(${plan.maxImageWidth} × ${plan.maxImageHeight}).`,
+      );
+    }
 
     const sha256 = createHash("sha256").update(data).digest("hex");
     const duplicate = await this.repository.findDuplicate(job.cameraId, sha256);
@@ -218,28 +288,73 @@ export class IngestionProcessor {
     );
     const capturedAt = captured ?? receivedAt;
 
+    // Fréquence et quota de l'offre (PC-2) : les images en trop sont ignorées, sans quarantaine.
+    const limits = receptionLimits(plan, receivedAt);
+    const ignore = async (violation: PlanLimitViolation): Promise<IngestionResult> => {
+      await this.alert(this.violationAlert(violation, job.cameraId, client.id, plan, actualSize));
+      await this.repository.logRejection({
+        receivedAt,
+        cameraId: job.cameraId,
+        transferUsername: job.transferUsername,
+        filename,
+        sizeBytes: actualSize,
+        protocol,
+        outcome: "REJECTED_PLAN_LIMIT",
+        reason: violationReason(violation, plan),
+        quarantineKey: null,
+      });
+      await this.storage.remove(job.objectKey);
+      return { outcome: "REJECTED_PLAN_LIMIT", quarantineKey: null };
+    };
+    const precheck = await this.repository.findLimitViolation(
+      { clientId: client.id, cameraId: job.cameraId, capturedAt, sizeBytes: actualSize },
+      limits,
+    );
+    if (precheck) return ignore(precheck);
+
     // Classement (CAM-05) : clients/<login>/<caméra>/AAAA/MM/JJ/<fichier>, jour de réception.
     const day = doualaDay(receivedAt);
     const objectKey = await this.targetKey(client.storagePrefix, job, day, filename);
     await this.storage.copy(job.objectKey, objectKey);
-    const { imageId, dayFolderId } = await this.repository.recordAccepted({
-      clientId: client.id,
-      cameraId: job.cameraId,
-      receivedAt,
-      capturedAt,
-      day,
-      retention: retentionDates(day, plan, this.options.retentionTotalDays),
-      originalFilename: filename,
-      objectKey,
-      format: inspection.format,
-      width: inspection.width,
-      height: inspection.height,
-      sizeBytes: actualSize,
-      sha256,
-      transferUsername: job.transferUsername,
-      protocol,
-    });
+    const recorded = await this.repository.recordAccepted(
+      {
+        clientId: client.id,
+        cameraId: job.cameraId,
+        receivedAt,
+        capturedAt,
+        day,
+        retention: retentionDates(day, plan, this.options.retentionTotalDays),
+        originalFilename: filename,
+        objectKey,
+        format: inspection.format,
+        width: inspection.width,
+        height: inspection.height,
+        sizeBytes: actualSize,
+        sha256,
+        transferUsername: job.transferUsername,
+        protocol,
+      },
+      limits,
+    );
+    if (recorded.status === "LIMIT") {
+      // Dépôt simultané passé entre la vérification et l'enregistrement : la copie est retirée.
+      await this.storage.remove(objectKey);
+      return ignore(recorded.violation);
+    }
+    const { imageId, dayFolderId } = recorded;
     await this.storage.remove(job.objectKey);
+    if (
+      limits.storage &&
+      recorded.storageUsedBytes !== null &&
+      recorded.storageUsedBytes >= limits.storage.quotaBytes * STORAGE_ALERT_RATIO
+    ) {
+      await this.alert({
+        kind: "STORAGE_THRESHOLD",
+        clientId: client.id,
+        usedBytes: recorded.storageUsedBytes,
+        quotaBytes: limits.storage.quotaBytes,
+      });
+    }
 
     return {
       outcome: "ACCEPTED",
@@ -278,6 +393,35 @@ export class IngestionProcessor {
     return `${prefix}${base}_${job.eventId}${ext}`;
   }
 
+  private violationAlert(
+    violation: PlanLimitViolation,
+    cameraId: string,
+    clientId: string,
+    plan: PlanLimits,
+    sizeBytes: number,
+  ): CameraAlert {
+    return violation.kind === "RATE_LIMITED"
+      ? { kind: "RATE_LIMITED", cameraId, minCaptureIntervalSec: plan.minCaptureIntervalSec }
+      : {
+          kind: "STORAGE_THRESHOLD",
+          clientId,
+          usedBytes: violation.usedBytes + sizeBytes,
+          quotaBytes: plan.storageQuotaBytes ?? 0,
+        };
+  }
+
+  /**
+   * Un échec de signalement n'empêche pas le contrôle : l'image est traitée et le refus reste
+   * tracé au journal de réception.
+   */
+  private async alert(alert: CameraAlert): Promise<void> {
+    try {
+      await this.alerts.send(alert);
+    } catch (error) {
+      console.error("Alerte de limite d'offre non transmise.", (error as Error).message);
+    }
+  }
+
   /** Isole le fichier en quarantaine, trace le refus, puis libère le dossier de dépôt. */
   private async reject(
     job: IngestionJobData,
@@ -311,6 +455,34 @@ export class IngestionProcessor {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
+
+/**
+ * Limites à appliquer à une réception. Le stockage compté est celui que le client voit dans son
+ * espace : les dossiers du jour de sa période de conservation (accès courant + étendue).
+ */
+export function receptionLimits(plan: PlanLimits, receivedAt: Date): ReceptionLimits {
+  const windowDays = plan.retentionDays + plan.extendedRetentionDays;
+  return {
+    minIntervalMs: plan.minCaptureIntervalSec * 1_000 * (1 - CAPTURE_INTERVAL_TOLERANCE),
+    storage:
+      plan.storageQuotaBytes !== null && plan.storageQuotaBytes > 0
+        ? {
+            quotaBytes: plan.storageQuotaBytes,
+            sinceDay: doualaDay(new Date(receivedAt.getTime() - windowDays * DAY_MS)),
+          }
+        : null,
+  };
+}
+
+function violationReason(violation: PlanLimitViolation, plan: PlanLimits): string {
+  if (violation.kind === "RATE_LIMITED") {
+    return (
+      `Fréquence supérieure à celle de l'offre (${captureRateLabel(plan.minCaptureIntervalSec)}) : ` +
+      `image prise trop près de celle du ${violation.neighbourCapturedAt.toISOString()}.`
+    );
+  }
+  return `Quota de stockage de l'offre atteint (${formatStorage(plan.storageQuotaBytes ?? 0)}).`;
+}
 /** Douala : UTC+1 toute l'année (pas d'heure d'été). */
 const DOUALA_OFFSET_MS = 60 * 60 * 1_000;
 
@@ -326,7 +498,7 @@ export function doualaDay(at: Date): string {
  */
 export function retentionDates(
   day: string,
-  plan: { retentionDays: number; extendedRetentionDays: number },
+  plan: Pick<PlanLimits, "retentionDays" | "extendedRetentionDays">,
   totalDays: number,
 ): { currentUntil: Date; extendedUntil: Date | null; retentionEndsAt: Date } {
   const start = Date.parse(`${day}T00:00:00.000Z`) - DOUALA_OFFSET_MS;
@@ -348,6 +520,12 @@ export function quarantineKeyFor(
   const day = doualaDay(receivedAt).replaceAll("-", "/");
   const safeName = filename.replace(/[^\w.-]/g, "_").slice(0, 120);
   return `${QUARANTINE_PREFIX}/${job.cameraId}/${day}/${job.eventId}_${safeName}`;
+}
+
+/** « 5 Go », « 512 Mo » (unités binaires, comme la taille maximale de fichier). */
+function formatStorage(bytes: number): string {
+  const gb = bytes / 1024 ** 3;
+  return gb >= 1 ? `${gb.toFixed(1).replace(/\.0$/, "")} Go` : `${formatMb(bytes)} Mo`;
 }
 
 function formatMb(bytes: number): string {

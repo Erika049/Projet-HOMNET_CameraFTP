@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test src/queues/timelapse/timelapse-plan.test.ts src/queues/timelapse/timelapse.processor.test.ts src/queues/ingestion/image-inspection.test.ts src/queues/ingestion/ingestion.processor.test.ts src/queues/ingestion/ingestion-sweep.test.ts"
+    "test": "tsx --test src/queues/timelapse/timelapse-plan.test.ts src/queues/timelapse/timelapse.processor.test.ts src/queues/ingestion/image-inspection.test.ts src/queues/ingestion/ingestion.processor.test.ts src/queues/ingestion/ingestion-sweep.test.ts src/queues/ingestion/bull-ingestion-alerts.test.ts"
   },
   "dependencies": {
     "@camera-ftp/shared": "0.1.0",

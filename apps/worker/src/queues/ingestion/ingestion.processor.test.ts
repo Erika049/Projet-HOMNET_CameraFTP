@@ -1,17 +1,22 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, describe, it } from "node:test";
-import type { IngestionJobData } from "@camera-ftp/shared";
+import type { CameraAlert, IngestionJobData } from "@camera-ftp/shared";
 import sharp from "sharp";
 import {
   type AcceptedImageRecord,
   doualaDay,
+  type IngestionAlerts,
   type IngestionContext,
   IngestionProcessor,
   type IngestionRepository,
   type IngestionStorage,
   InvalidIngestionJobError,
+  type PlanLimits,
+  type PlanLimitViolation,
+  type ReceptionLimits,
   type ReceptionLogEntry,
+  receptionLimits,
   retentionDates,
 } from "./ingestion.processor";
 
@@ -38,8 +43,16 @@ const OPEN: IngestionContext = {
   cameraStatus: "PENDING",
   cameraProtocol: "FTP",
   client: { id: CLIENT_ID, status: "ACTIVE", storagePrefix: "clients/erika.dzemazo/" },
-  plan: { retentionDays: 7, extendedRetentionDays: 0 },
+  plan: {
+    retentionDays: 7,
+    extendedRetentionDays: 0,
+    minCaptureIntervalSec: 3,
+    maxImageWidth: 1920,
+    maxImageHeight: 1080,
+    storageQuotaBytes: 5 * 1024 ** 3,
+  },
 };
+const PLAN = OPEN.plan as PlanLimits;
 
 class MemoryStorage implements IngestionStorage {
   objects = new Map<string, Buffer>();
@@ -85,10 +98,34 @@ class MemoryRepository implements IngestionRepository {
   async objectKeyInUse(objectKey: string) {
     return this.usedKeys.has(objectKey);
   }
-  async recordAccepted(record: AcceptedImageRecord) {
+  /** Dépassement constaté avant la copie, puis sous verrou dans la transaction. */
+  precheckViolation: PlanLimitViolation | null = null;
+  lockedViolation: PlanLimitViolation | null = null;
+  storageUsedBytes = 0;
+  limits: ReceptionLimits[] = [];
+  async findLimitViolation(_record: unknown, limits: ReceptionLimits) {
+    this.limits.push(limits);
+    return this.precheckViolation;
+  }
+  async recordAccepted(record: AcceptedImageRecord, limits: ReceptionLimits) {
+    if (this.lockedViolation) return { status: "LIMIT" as const, violation: this.lockedViolation };
     this.accepted.push(record);
     this.usedKeys.add(record.objectKey);
-    return { imageId: String(this.accepted.length), dayFolderId: "folder-1" };
+    return {
+      status: "ACCEPTED" as const,
+      imageId: String(this.accepted.length),
+      dayFolderId: "folder-1",
+      storageUsedBytes: limits.storage ? this.storageUsedBytes + record.sizeBytes : null,
+    };
+  }
+}
+
+class MemoryAlerts implements IngestionAlerts {
+  sent: CameraAlert[] = [];
+  failing = false;
+  async send(alert: CameraAlert) {
+    if (this.failing) throw new Error("Redis indisponible");
+    this.sent.push(alert);
   }
 }
 
@@ -100,12 +137,14 @@ const jpeg = () =>
 describe("IngestionProcessor", () => {
   let storage: MemoryStorage;
   let repository: MemoryRepository;
+  let alerts: MemoryAlerts;
   let processor: IngestionProcessor;
 
   beforeEach(() => {
     storage = new MemoryStorage();
     repository = new MemoryRepository();
-    processor = new IngestionProcessor(repository, storage);
+    alerts = new MemoryAlerts();
+    processor = new IngestionProcessor(repository, storage, alerts);
   });
 
   it("accepte une image valide et la classe chez son client, par jour de réception", async () => {
@@ -140,7 +179,7 @@ describe("IngestionProcessor", () => {
       receivedAt: new Date("2026-12-16T09:15:01.000Z"),
       capturedAt: new Date("2026-12-16T09:15:00.123Z"),
       day: "2026-12-16",
-      retention: retentionDates("2026-12-16", { retentionDays: 7, extendedRetentionDays: 0 }, 97),
+      retention: retentionDates("2026-12-16", PLAN, 97),
       originalFilename: FILENAME,
       objectKey: finalKey,
       format: "JPEG",
@@ -282,6 +321,167 @@ describe("IngestionProcessor", () => {
     repository.context = { ...OPEN, cameraProtocol: "FTPS" };
     await processor.process(job());
     assert.equal(repository.logs[0]?.protocol, "FTPS");
+  });
+});
+
+describe("limites de l'offre à la réception (CAM-11)", () => {
+  let storage: MemoryStorage;
+  let repository: MemoryRepository;
+  let alerts: MemoryAlerts;
+  let processor: IngestionProcessor;
+  const finalKey = `clients/erika.dzemazo/${CAMERA_ID}/2026/12/16/${FILENAME}`;
+  const image = (width: number, height: number) =>
+    sharp({ create: { width, height, channels: 3, background: "#64748B" } })
+      .jpeg()
+      .toBuffer();
+
+  beforeEach(() => {
+    storage = new MemoryStorage();
+    repository = new MemoryRepository();
+    alerts = new MemoryAlerts();
+    processor = new IngestionProcessor(repository, storage, alerts);
+  });
+
+  it("applique les limites de l'offre en vigueur : intervalle avec tolérance, quota", async () => {
+    storage.objects.set(KEY, await jpeg());
+    await processor.process(job());
+    assert.deepEqual(repository.limits[0], {
+      minIntervalMs: 2_700,
+      // Fenêtre de conservation de 7 jours : dossiers à partir du 9 décembre.
+      storage: { quotaBytes: 5 * 1024 ** 3, sinceDay: "2026-12-09" },
+    });
+  });
+
+  it("Premium sans quota : seule la fréquence est contrôlée", () => {
+    const premium = { ...PLAN, minCaptureIntervalSec: 1, storageQuotaBytes: null };
+    assert.deepEqual(receptionLimits(premium, new Date("2026-12-16T09:00:00Z")), {
+      minIntervalMs: 900,
+      storage: null,
+    });
+  });
+
+  it("image prise trop tôt après la précédente : ignorée, journalisée, alerte", async () => {
+    storage.objects.set(KEY, await jpeg());
+    repository.precheckViolation = {
+      kind: "RATE_LIMITED",
+      neighbourCapturedAt: new Date("2026-12-16T09:14:59.000Z"),
+    };
+
+    const result = await processor.process(job());
+
+    assert.deepEqual(result, { outcome: "REJECTED_PLAN_LIMIT", quarantineKey: null });
+    assert.equal(storage.objects.size, 0, "ni classée ni isolée : supprimée de incoming/");
+    assert.equal(repository.accepted.length, 0);
+    assert.equal(repository.logs[0]?.outcome, "REJECTED_PLAN_LIMIT");
+    assert.equal(repository.logs[0]?.quarantineKey, null);
+    assert.match(repository.logs[0]?.reason ?? "", /1 image \/ 3 s.*2026-12-16T09:14:59\.000Z/);
+    assert.deepEqual(alerts.sent, [
+      { kind: "RATE_LIMITED", cameraId: CAMERA_ID, minCaptureIntervalSec: 3 },
+    ]);
+  });
+
+  it("dépôt simultané détecté sous verrou : la copie classée est retirée", async () => {
+    storage.objects.set(KEY, await jpeg());
+    repository.lockedViolation = {
+      kind: "RATE_LIMITED",
+      neighbourCapturedAt: new Date("2026-12-16T09:15:00.000Z"),
+    };
+
+    const result = await processor.process(job());
+
+    assert.equal(result.outcome, "REJECTED_PLAN_LIMIT");
+    assert.equal(storage.objects.has(finalKey), false);
+    assert.equal(storage.objects.size, 0);
+    assert.equal(repository.logs.length, 1);
+  });
+
+  it("résolution supérieure à l'offre : refusée, isolée en quarantaine, alerte", async () => {
+    storage.objects.set(KEY, await image(2560, 1440));
+
+    const result = await processor.process(job());
+
+    assert.equal(result.outcome, "REJECTED_PLAN_LIMIT");
+    const quarantineKey = "quarantineKey" in result ? result.quarantineKey : null;
+    assert.match(quarantineKey ?? "", /^quarantine\//);
+    assert.deepEqual([...storage.objects.keys()], [quarantineKey]);
+    assert.match(repository.logs[0]?.reason ?? "", /2560 × 1440.*1920 × 1080/);
+    assert.deepEqual(alerts.sent, [
+      {
+        kind: "RESOLUTION_EXCEEDED",
+        cameraId: CAMERA_ID,
+        width: 2560,
+        height: 1440,
+        maxWidth: 1920,
+        maxHeight: 1080,
+      },
+    ]);
+  });
+
+  it("résolution comparée en pixels : une image en portrait de l'offre est acceptée", async () => {
+    repository.context = {
+      ...OPEN,
+      plan: { ...PLAN, maxImageWidth: 160, maxImageHeight: 120 },
+    };
+    storage.objects.set(KEY, await image(120, 160));
+    assert.equal((await processor.process(job())).outcome, "ACCEPTED");
+  });
+
+  it("offre sans résolution maximale : toute taille acceptée", async () => {
+    repository.context = { ...OPEN, plan: { ...PLAN, maxImageWidth: null, maxImageHeight: null } };
+    storage.objects.set(KEY, await image(2688, 1520));
+    assert.equal((await processor.process(job())).outcome, "ACCEPTED");
+    assert.equal(alerts.sent.length, 0);
+  });
+
+  it("quota atteint : image refusée sans quarantaine, alerte au palier 100 %", async () => {
+    const data = await jpeg();
+    storage.objects.set(KEY, data);
+    const used = 5 * 1024 ** 3 - 10;
+    repository.precheckViolation = { kind: "STORAGE_QUOTA", usedBytes: used };
+
+    const result = await processor.process(job());
+
+    assert.deepEqual(result, { outcome: "REJECTED_PLAN_LIMIT", quarantineKey: null });
+    assert.equal(storage.objects.size, 0);
+    assert.match(repository.logs[0]?.reason ?? "", /Quota de stockage de l'offre atteint \(5 Go\)/);
+    assert.deepEqual(alerts.sent, [
+      {
+        kind: "STORAGE_THRESHOLD",
+        clientId: CLIENT_ID,
+        usedBytes: used + data.length,
+        quotaBytes: 5 * 1024 ** 3,
+      },
+    ]);
+  });
+
+  it("stockage à 90 % du quota après acceptation : alerte de seuil", async () => {
+    const data = await jpeg();
+    storage.objects.set(KEY, data);
+    repository.storageUsedBytes = Math.ceil(5 * 1024 ** 3 * 0.9);
+
+    assert.equal((await processor.process(job())).outcome, "ACCEPTED");
+    assert.deepEqual(alerts.sent, [
+      {
+        kind: "STORAGE_THRESHOLD",
+        clientId: CLIENT_ID,
+        usedBytes: repository.storageUsedBytes + data.length,
+        quotaBytes: 5 * 1024 ** 3,
+      },
+    ]);
+  });
+
+  it("sous le seuil : aucune alerte", async () => {
+    storage.objects.set(KEY, await jpeg());
+    repository.storageUsedBytes = 1024;
+    assert.equal((await processor.process(job())).outcome, "ACCEPTED");
+    assert.equal(alerts.sent.length, 0);
+  });
+
+  it("alerte non transmise (Redis indisponible) : le contrôle aboutit quand même", async () => {
+    storage.objects.set(KEY, await image(2560, 1440));
+    alerts.failing = true;
+    assert.equal((await processor.process(job())).outcome, "REJECTED_PLAN_LIMIT");
+    assert.equal(repository.logs.length, 1);
   });
 });
 

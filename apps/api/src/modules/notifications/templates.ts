@@ -121,6 +121,16 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
         `Les images en trop sont ignorées. Réglez l'intervalle de capture de la caméra ou changez d'offre.`,
     }),
   },
+  "camera.resolution_exceeded": {
+    clientChannels: ["PORTAL", "EMAIL"],
+    console: true,
+    render: (p) => ({
+      subject: `Résolution trop élevée : ${v(p.cameraName)}`,
+      text:
+        `La caméra « ${v(p.cameraName)} » envoie des images en ${v(p.resolution)}, au-delà de la résolution de votre offre (${v(p.limit)}). ` +
+        `Ces images sont refusées. Réduisez la résolution de capture de la caméra ou changez d'offre.`,
+    }),
+  },
   "video.ready": {
     clientChannels: ["PORTAL", "EMAIL"],
     console: false,

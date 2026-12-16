@@ -105,7 +105,7 @@ enum ReceptionOutcome {
   REJECTED_SIZE
   REJECTED_INVALID // fichier qui n'est pas une image exploitable
   REJECTED_SENDER // émetteur non reconnu ou bloqué
-  REJECTED_PLAN_LIMIT // fréquence ou résolution hors offre (règle à confirmer : Q-02, Q-03)
+  REJECTED_PLAN_LIMIT // hors offre (CAM-11, PC-2) : sans abonnement, fréquence, résolution ou quota
   DUPLICATE
   INCOMPLETE
 

@@ -72,3 +72,49 @@ export const sftpgoUploadEventSchema = z.object({
   error: z.string().max(1000).optional().default(""),
 });
 export type SftpgoUploadEvent = z.output<typeof sftpgoUploadEventSchema>;
+
+/**
+ * Limites de l'offre appliquées à la réception (CAM-11, décision HOMNET PC-2). Le worker les
+ * contrôle et signale chaque dépassement dans cette file ; l'API prévient le client et HOMNET.
+ */
+export const CAMERA_ALERTS_QUEUE = "camera-alerts";
+export const CAMERA_ALERT_JOB_NAME = "plan-limit";
+
+/**
+ * Tolérance sur l'intervalle minimal de l'offre : l'horloge d'une caméra réglée sur
+ * l'intervalle exact de l'offre dérive de quelques centaines de millisecondes.
+ */
+export const CAPTURE_INTERVAL_TOLERANCE = 0.1;
+/** Seuil d'alerte de stockage, en part du quota de l'offre. */
+export const STORAGE_ALERT_RATIO = 0.9;
+
+export const cameraAlertSchema = z.discriminatedUnion("kind", [
+  /** Images reçues plus vite que l'offre ne le permet : les images en trop sont ignorées. */
+  z.object({
+    kind: z.literal("RATE_LIMITED"),
+    cameraId: z.string().uuid(),
+    minCaptureIntervalSec: z.number().int().positive(),
+  }),
+  /** Image plus grande que la résolution de l'offre : refusée et isolée. */
+  z.object({
+    kind: z.literal("RESOLUTION_EXCEEDED"),
+    cameraId: z.string().uuid(),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    maxWidth: z.number().int().positive(),
+    maxHeight: z.number().int().positive(),
+  }),
+  /** Stockage du client au seuil d'alerte ou au quota : au-delà, les images sont refusées. */
+  z.object({
+    kind: z.literal("STORAGE_THRESHOLD"),
+    clientId: z.string().uuid(),
+    usedBytes: z.number().int().nonnegative(),
+    quotaBytes: z.number().int().positive(),
+  }),
+]);
+export type CameraAlert = z.infer<typeof cameraAlertSchema>;
+
+/** Fréquence maximale d'une offre en clair : « 1 image / 3 s », « 1 image / s ». */
+export function captureRateLabel(minCaptureIntervalSec: number): string {
+  return minCaptureIntervalSec === 1 ? "1 image / s" : `1 image / ${minCaptureIntervalSec} s`;
+}

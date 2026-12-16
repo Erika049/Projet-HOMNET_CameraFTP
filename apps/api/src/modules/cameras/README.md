@@ -78,3 +78,31 @@ Responsable : Erika DZEMAZO
   réservés au propriétaire actuel. La suppression à J+30 relève de CON-08.
 - Dossiers du jour uniques par caméra, **client** et jour : le jour d'un transfert, les
   images du nouveau propriétaire ouvrent leur propre dossier.
+
+## Limites de l'offre à la réception (CAM-11, §13.1, PC-2)
+
+Contrôlées par le worker de réception (`apps/worker/src/queues/ingestion`) avec les valeurs de
+l'offre en vigueur, réglables dans Console → Offres (aucune valeur figée dans le code).
+
+| Limite     | Champ de l'offre                   | Dépassement                                 |
+| ---------- | ---------------------------------- | ------------------------------------------- |
+| Fréquence  | `minCaptureIntervalSec`            | Image ignorée (supprimée, sans quarantaine) |
+| Résolution | `maxImageWidth` × `maxImageHeight` | Image refusée, isolée en quarantaine        |
+| Stockage   | `storageQuotaBytes`                | Image ignorée (supprimée, sans quarantaine) |
+
+- Fréquence : refus si une autre image acceptée de la caméra a été prise moins de
+  l'intervalle de l'offre avant **ou après** (images d'un rattrapage reçues dans le désordre),
+  avec une tolérance de 10 % pour la dérive de l'horloge de la caméra. Référence : date de prise
+  de vue (EXIF ou nom Hikvision), sinon date de réception.
+- Résolution : comparée en nombre de pixels (une image en portrait passe comme en paysage).
+  Champs vides = illimitée.
+- Stockage : volume des dossiers du jour de la période de conservation du client (la même
+  fenêtre que l'espace client), quota vide = illimité.
+- Fréquence et quota sont revérifiés dans la transaction d'enregistrement, sous verrou du
+  client (`pg_advisory_xact_lock`) : des dépôts traités en parallèle ne dépassent pas l'offre.
+- Chaque refus est inscrit au journal de réception (`REJECTED_PLAN_LIMIT`, motif détaillé).
+- Alertes : le worker dépose l'alerte dans la file `camera-alerts` (une par heure et par
+  caméra, une par jour et par palier de stockage), consommée par `CameraAlertsConsumer`, qui
+  prévient le client et HOMNET : `camera.rate_limited` (portail + console),
+  `camera.resolution_exceeded` (portail, e-mail + console), `storage.threshold` à 90 % puis à
+  100 % du quota (portail, e-mail + console).
