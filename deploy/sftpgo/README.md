@@ -96,6 +96,7 @@ Les fichiers rejetés doivent être traçables dans le journal de réception.
 Caméra -> SFTPGo -> MinIO incoming/<caméra>/<fichier>
              \-> action HTTP -> API (file « ingestion ») -> worker : contrôles
                                    refus -> quarantine/<caméra>/AAAA/MM/JJ/ + reception_logs
+                                   accepté -> clients/<login>/<caméra>/AAAA/MM/JJ/ + images
 ```
 
 - Les comptes caméra sont créés par l'API avec le stockage S3 de SFTPGo vers MinIO
@@ -104,9 +105,11 @@ Caméra -> SFTPGo -> MinIO incoming/<caméra>/<fichier>
 - Au démarrage, l'API installe aussi l'action `camera-ftp-ingestion` et la règle
   `camera-ftp-ingestion-upload` (Admin SFTPGo → Event Manager), authentifiées par
   `SFTPGO_WEBHOOK_SECRET`.
-- Vérifier un dépôt : console MinIO (http://localhost:9001), bucket `cameraftp`, dossier
-  `incoming/<id caméra>/` ; les refus sont dans `quarantine/` et dans la table
-  `reception_logs`.
+- Vérifier un dépôt : console MinIO (http://localhost:9001), bucket `cameraftp`. Une image
+  acceptée est classée sous `clients/<login>/<id caméra>/AAAA/MM/JJ/` (table `images`, dossier
+  du jour `day_folders`) ; les refus sont dans `quarantine/` et dans `reception_logs`.
+  `incoming/` ne garde un fichier que le temps de son traitement : un fichier qui y reste est
+  repris par le rattrapage du worker (toutes les 5 minutes).
 
 ## Sécurité
 

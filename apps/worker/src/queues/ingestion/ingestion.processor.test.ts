@@ -4,12 +4,15 @@ import { beforeEach, describe, it } from "node:test";
 import type { IngestionJobData } from "@camera-ftp/shared";
 import sharp from "sharp";
 import {
+  type AcceptedImageRecord,
+  doualaDay,
   type IngestionContext,
   IngestionProcessor,
   type IngestionRepository,
   type IngestionStorage,
   InvalidIngestionJobError,
   type ReceptionLogEntry,
+  retentionDates,
 } from "./ingestion.processor";
 
 const CAMERA_ID = "da5a88a1-397d-4a10-bb8e-7b5cecf9ef1a";
@@ -30,11 +33,12 @@ function job(over: Partial<IngestionJobData> = {}): IngestionJobData {
   };
 }
 
+const CLIENT_ID = "b4f2c1d8-2f1a-4f6c-9d3e-7a1b2c3d4e5f";
 const OPEN: IngestionContext = {
   cameraStatus: "PENDING",
   cameraProtocol: "FTP",
-  clientStatus: "ACTIVE",
-  subscriptionOpen: true,
+  client: { id: CLIENT_ID, status: "ACTIVE", storagePrefix: "clients/erika.dzemazo/" },
+  plan: { retentionDays: 7, extendedRetentionDays: 0 },
 };
 
 class MemoryStorage implements IngestionStorage {
@@ -76,6 +80,16 @@ class MemoryRepository implements IngestionRepository {
   async logRejection(entry: ReceptionLogEntry) {
     this.logs.push(entry);
   }
+  usedKeys = new Set<string>();
+  accepted: AcceptedImageRecord[] = [];
+  async objectKeyInUse(objectKey: string) {
+    return this.usedKeys.has(objectKey);
+  }
+  async recordAccepted(record: AcceptedImageRecord) {
+    this.accepted.push(record);
+    this.usedKeys.add(record.objectKey);
+    return { imageId: String(this.accepted.length), dayFolderId: "folder-1" };
+  }
 }
 
 const jpeg = () =>
@@ -94,27 +108,79 @@ describe("IngestionProcessor", () => {
     processor = new IngestionProcessor(repository, storage);
   });
 
-  it("accepte une image valide et la laisse dans incoming/ pour le classement", async () => {
+  it("accepte une image valide et la classe chez son client, par jour de réception", async () => {
     const data = await jpeg();
     storage.objects.set(KEY, data);
 
     const result = await processor.process(job());
 
+    const finalKey = `clients/erika.dzemazo/${CAMERA_ID}/2026/12/16/${FILENAME}`;
+    const sha256 = createHash("sha256").update(data).digest("hex");
     assert.deepEqual(result, {
       outcome: "ACCEPTED",
       upload: {
-        objectKey: KEY,
+        imageId: "1",
+        dayFolderId: "folder-1",
+        objectKey: finalKey,
         format: "JPEG",
         width: 64,
         height: 48,
         sizeBytes: data.length,
-        sha256: createHash("sha256").update(data).digest("hex"),
+        sha256,
         // Nom Hikvision 10:15:00.123 à Douala → 09:15:00.123 UTC.
         capturedAt: "2026-12-16T09:15:00.123Z",
+        capturedAtReliable: true,
       },
     });
-    assert.ok(storage.objects.has(KEY));
+    assert.deepEqual([...storage.objects.keys()], [finalKey], "retirée de incoming/");
     assert.equal(repository.logs.length, 0);
+    assert.deepEqual(repository.accepted[0], {
+      clientId: CLIENT_ID,
+      cameraId: CAMERA_ID,
+      receivedAt: new Date("2026-12-16T09:15:01.000Z"),
+      capturedAt: new Date("2026-12-16T09:15:00.123Z"),
+      day: "2026-12-16",
+      retention: retentionDates("2026-12-16", { retentionDays: 7, extendedRetentionDays: 0 }, 97),
+      originalFilename: FILENAME,
+      objectKey: finalKey,
+      format: "JPEG",
+      width: 64,
+      height: 48,
+      sizeBytes: data.length,
+      sha256,
+      transferUsername: "cam7i5e2xrmz",
+      protocol: "FTP",
+    });
+  });
+
+  it("horloge de caméra non réglée : la date de réception sert de référence", async () => {
+    const name = "192.168.1.177_01_19700101001441851_TIMING.jpg";
+    const key = `incoming/${CAMERA_ID}/${name}`;
+    storage.objects.set(key, await jpeg());
+    const result = await processor.process(job({ objectKey: key, virtualPath: `/${name}` }));
+    assert.equal(
+      result.outcome === "ACCEPTED" && result.upload.capturedAt,
+      "2026-12-16T09:15:01.000Z",
+    );
+    assert.equal(result.outcome === "ACCEPTED" && result.upload.capturedAtReliable, false);
+  });
+
+  it("classe une réception après 23 h UTC dans le jour suivant (heure de Douala)", async () => {
+    storage.objects.set(KEY, await jpeg());
+    const result = await processor.process(job({ receivedAt: "2026-12-16T23:30:00.000Z" }));
+    assert.match(result.outcome === "ACCEPTED" ? result.upload.objectKey : "", /\/2026\/12\/17\//);
+    assert.equal(repository.accepted[0]?.day, "2026-12-17");
+  });
+
+  it("ne remplace jamais une autre image du jour portant le même nom", async () => {
+    const finalKey = `clients/erika.dzemazo/${CAMERA_ID}/2026/12/16/${FILENAME}`;
+    repository.usedKeys.add(finalKey);
+    storage.objects.set(KEY, await jpeg());
+    const result = await processor.process(job());
+    assert.equal(
+      result.outcome === "ACCEPTED" && result.upload.objectKey,
+      finalKey.replace(".jpg", "_CwWSpkbihQ5CCBQmDE74Ta.jpg"),
+    );
   });
 
   const cases: [string, (r: MemoryRepository) => void, string][] = [
@@ -126,14 +192,10 @@ describe("IngestionProcessor", () => {
     ["caméra inconnue", (r) => (r.context = null), "REJECTED_SENDER"],
     [
       "client désactivé",
-      (r) => (r.context = { ...OPEN, clientStatus: "DEACTIVATED" }),
+      (r) => (r.context = { ...OPEN, client: { ...OPEN.client!, status: "DEACTIVATED" } }),
       "REJECTED_SENDER",
     ],
-    [
-      "abonnement échu",
-      (r) => (r.context = { ...OPEN, subscriptionOpen: false }),
-      "REJECTED_PLAN_LIMIT",
-    ],
+    ["abonnement échu", (r) => (r.context = { ...OPEN, plan: null }), "REJECTED_PLAN_LIMIT"],
     [
       "taille réglée plus petite que le fichier",
       (r) => (r.settings["reception.max_file_size_mb"] = 1),
@@ -220,5 +282,29 @@ describe("IngestionProcessor", () => {
     repository.context = { ...OPEN, cameraProtocol: "FTPS" };
     await processor.process(job());
     assert.equal(repository.logs[0]?.protocol, "FTPS");
+  });
+});
+
+describe("conservation et jour de réception", () => {
+  it("jour calendaire à Douala (UTC+1)", () => {
+    assert.equal(doualaDay(new Date("2026-12-16T22:59:59.999Z")), "2026-12-16");
+    assert.equal(doualaDay(new Date("2026-12-16T23:00:00.000Z")), "2026-12-17");
+  });
+
+  it("Standard : accès courant jusqu'à la fin de J7, fin de conservation à la fin de J97", () => {
+    assert.deepEqual(
+      retentionDates("2026-12-16", { retentionDays: 7, extendedRetentionDays: 0 }, 97),
+      {
+        currentUntil: new Date("2026-12-23T23:00:00.000Z"),
+        extendedUntil: null,
+        retentionEndsAt: new Date("2027-03-23T23:00:00.000Z"),
+      },
+    );
+  });
+
+  it("Premium : conservation étendue jusqu'à la fin de J37", () => {
+    const dates = retentionDates("2026-12-16", { retentionDays: 7, extendedRetentionDays: 30 }, 97);
+    assert.equal(dates.extendedUntil?.toISOString(), "2027-01-22T23:00:00.000Z");
+    assert.equal(dates.retentionEndsAt.toISOString(), "2027-03-23T23:00:00.000Z");
   });
 });
