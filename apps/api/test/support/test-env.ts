@@ -22,6 +22,8 @@ process.env.SMS_PROVIDER = "mock";
 process.env.MOCK_WHATSAPP_FAIL = "false";
 process.env.JWT_ACCESS_SECRET ??= "e2e-access-secret-not-for-prod";
 process.env.JWT_REFRESH_SECRET ??= "e2e-refresh-secret-not-for-prod";
+// Secret de l'appel SFTPGo -> API (ingestion) : exigé au démarrage de l'API, absent en CI.
+process.env.SFTPGO_WEBHOOK_SECRET ??= "e2e-webhook-secret-not-for-prod";
 process.env.APP_URL = "http://localhost:5173";
 process.env.MINIO_ENDPOINT ??= "localhost";
 process.env.MINIO_PORT ??= "9000";
