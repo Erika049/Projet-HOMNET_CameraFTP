@@ -88,8 +88,7 @@ export interface IngestionRepository {
   objectKeyInUse(objectKey: string): Promise<boolean>;
   /**
    * En une transaction : dossier du jour (créé ou complété), image, journal « accepté », date
-   * de dernière image de la caméra, passage de la caméra en ACTIVE si elle était en attente ou
-   * hors ligne.
+   * de dernière image de la caméra, passage de la caméra en ACTIVE si elle était en attente.
    */
   recordAccepted(record: AcceptedImageRecord): Promise<{ imageId: string; dayFolderId: string }>;
 }

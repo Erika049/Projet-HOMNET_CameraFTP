@@ -137,6 +137,16 @@ async function upsertSettings(): Promise<void> {
       description: "Formats d'image acceptés (JPEG et PNG obligatoires)",
     },
     {
+      key: "cameras.offline_missed_captures",
+      value: 3,
+      description: "Captures manquées avant de passer une caméra hors ligne",
+    },
+    {
+      key: "cameras.offline_min_minutes",
+      value: 10,
+      description: "Délai minimal sans image avant de passer une caméra hors ligne (minutes)",
+    },
+    {
       key: "retention.grace_period_days",
       value: 7,
       description: "Délai de grâce avant suppression (jours)",

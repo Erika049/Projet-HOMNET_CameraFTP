@@ -149,9 +149,11 @@ export class PrismaIngestionRepository implements IngestionRepository, SweepRepo
         },
         data: { lastImageAt: record.receivedAt },
       });
-      // Première image reçue (en attente) ou reprise après une absence (hors ligne).
+      // Première image reçue : la caméra en attente devient active. Le retour d'une caméra
+      // hors ligne est constaté par la détection d'inactivité de l'API (CAM-06), qui prévient
+      // le client.
       await tx.camera.updateMany({
-        where: { id: record.cameraId, status: { in: ["PENDING", "OFFLINE"] } },
+        where: { id: record.cameraId, status: "PENDING" },
         data: { status: "ACTIVE" },
       });
 

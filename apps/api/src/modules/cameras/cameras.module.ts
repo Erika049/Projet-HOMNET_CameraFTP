@@ -1,3 +1,5 @@
+import { CameraActivityScheduler } from "./camera-activity.scheduler";
+import { CameraActivityService } from "./camera-activity.service";
 import { Module } from "@nestjs/common";
 import { ClientsModule } from "../clients/clients.module";
 import { AdminCamerasController } from "./admin-cameras.controller";
@@ -13,6 +15,8 @@ import { SftpgoGateway } from "./sftpgo.gateway";
   imports: [ClientsModule],
   controllers: [AdminCamerasController, PortalCamerasController],
   providers: [
+    CameraActivityService,
+    CameraActivityScheduler,
     CamerasPresenter,
     CamerasRepository,
     CamerasService,
