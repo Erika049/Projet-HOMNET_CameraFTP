@@ -56,6 +56,7 @@ export default defineConfig({
         COOKIE_SECURE: "false",
         JWT_ACCESS_SECRET: "e2e-access-secret-not-for-prod",
         JWT_REFRESH_SECRET: "e2e-refresh-secret-not-for-prod",
+        SFTPGO_WEBHOOK_SECRET: "e2e-webhook-secret-not-for-prod",
         EMAIL_DISABLED: "true",
         WHATSAPP_PROVIDER: "mock",
         SMS_PROVIDER: "mock",
