@@ -1,6 +1,7 @@
 import "./load-env";
 import { PrismaClient } from "@prisma/client";
 import {
+  CAMERA_ALERTS_QUEUE,
   INGESTION_QUEUE,
   ingestionJobDataSchema,
   TIMELAPSE_QUEUE,
@@ -17,6 +18,7 @@ import {
   IngestionProcessor,
   InvalidIngestionJobError,
 } from "./queues/ingestion/ingestion.processor";
+import { BullIngestionAlerts } from "./queues/ingestion/bull-ingestion-alerts";
 import { sweepIncoming } from "./queues/ingestion/ingestion-sweep";
 import { PrismaIngestionRepository } from "./queues/ingestion/prisma-ingestion.repository";
 import { PrismaTimelapseRepository } from "./queues/timelapse/prisma-timelapse.repository";
@@ -101,9 +103,15 @@ async function start(): Promise<void> {
   );
 
   const ingestionRepository = new PrismaIngestionRepository(prisma);
-  const ingestion = new IngestionProcessor(ingestionRepository, storage, {
-    retentionTotalDays: integerFromEnv("RETENTION_TOTAL_DAYS", 97),
-  });
+  const cameraAlertsQueue = new Queue(CAMERA_ALERTS_QUEUE, { connection });
+  const ingestion = new IngestionProcessor(
+    ingestionRepository,
+    storage,
+    new BullIngestionAlerts(cameraAlertsQueue),
+    {
+      retentionTotalDays: integerFromEnv("RETENTION_TOTAL_DAYS", 97),
+    },
+  );
   const ingestionWorker = new Worker(
     INGESTION_QUEUE,
     async (job) => {
@@ -157,7 +165,12 @@ async function start(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(sweepTimer);
-    await Promise.all([worker.close(), ingestionWorker.close(), ingestionQueue.close()]);
+    await Promise.all([
+      worker.close(),
+      ingestionWorker.close(),
+      ingestionQueue.close(),
+      cameraAlertsQueue.close(),
+    ]);
     await prisma.$disconnect();
     await connection.quit();
   }

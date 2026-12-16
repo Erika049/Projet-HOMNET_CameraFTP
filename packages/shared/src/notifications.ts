@@ -14,6 +14,7 @@ export const NOTIFICATION_EVENTS = [
   "camera.offline",
   "camera.back_online",
   "camera.rate_limited",
+  "camera.resolution_exceeded",
   // Vidéos (Dév. 3)
   "video.ready",
   "video.failed",

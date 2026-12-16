@@ -1,3 +1,5 @@
+import { CameraAlertsConsumer } from "./camera-alerts.consumer";
+import { CameraAlertsService } from "./camera-alerts.service";
 import { CameraActivityScheduler } from "./camera-activity.scheduler";
 import { CameraActivityService } from "./camera-activity.service";
 import { Module } from "@nestjs/common";
@@ -17,6 +19,8 @@ import { SftpgoGateway } from "./sftpgo.gateway";
   providers: [
     CameraActivityService,
     CameraActivityScheduler,
+    CameraAlertsConsumer,
+    CameraAlertsService,
     CamerasPresenter,
     CamerasRepository,
     CamerasService,
