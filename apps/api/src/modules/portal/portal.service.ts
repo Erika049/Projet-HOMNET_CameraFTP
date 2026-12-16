@@ -88,7 +88,8 @@ export class PortalService {
   }
 
   async images(clientId: string, query: PortalImageQueryOutput): Promise<PortalImagePage> {
-    if (query.cameraId) await this.assertCamera(clientId, query.cameraId);
+    // Une caméra cédée reste consultable pour ses anciennes images jusqu'à J+30 (PC-9).
+    if (query.cameraId) await this.assertViewableCamera(clientId, query.cameraId);
     const retentionDays = await this.retentionDays(clientId);
     const retentionStart = new Date(Date.now() - retentionDays * DAY_MS);
     const record = await this.repository.listImages({
@@ -347,6 +348,13 @@ export class PortalService {
     const subscription = await this.repository.findLatestSubscription(clientId);
     if (!subscription) return PORTAL_RETENTION_STANDARD_DAYS;
     return Math.max(0, subscription.plan.retentionDays + subscription.plan.extendedRetentionDays);
+  }
+
+  private async assertViewableCamera(clientId: string, cameraId: string): Promise<void> {
+    const camera = await this.repository.findViewableCamera(clientId, cameraId, new Date());
+    if (!camera) {
+      throw notFound("CAMERA_NOT_FOUND", "Cette caméra est introuvable.");
+    }
   }
 
   private async assertCamera(clientId: string, cameraId: string): Promise<{ name: string }> {

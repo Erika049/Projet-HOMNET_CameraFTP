@@ -80,3 +80,33 @@ export type UpdateCameraRecord = {
   protocol?: TransferProtocol;
   captureIntervalSeconds?: number;
 };
+
+export const ownershipTransferInclude = {
+  fromClient: { select: { name: true } },
+  toClient: { select: { name: true } },
+  performedBy: { select: { fullName: true } },
+} satisfies Prisma.CameraOwnershipTransferInclude;
+
+export type OwnershipTransferRecord = Prisma.CameraOwnershipTransferGetPayload<{
+  include: typeof ownershipTransferInclude;
+}>;
+
+export type OwnershipTransferInput = {
+  cameraId: string;
+  transferredAt: Date;
+  fromClientId: string | null;
+  toClientId: string;
+  performedById: string;
+  note: string | null;
+  previousStatus: CameraStatus;
+  status: CameraStatus;
+  transferStatus: TransferAccountStatus | undefined;
+  oldImagesDeleteAt: Date;
+};
+
+export type FormerCameraRecord = {
+  cameraId: string;
+  name: string;
+  transferredAt: Date;
+  oldImagesDeleteAt: Date;
+};

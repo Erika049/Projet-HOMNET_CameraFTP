@@ -98,6 +98,28 @@ export class PortalRepository {
     });
   }
 
+  /**
+   * Caméra dont le client peut consulter les images : la sienne, ou une caméra qu'il a cédée
+   * et dont les anciennes images sont encore conservées (CAM-07, PC-9). Les images restent
+   * filtrées par client : il ne voit que celles reçues avant le transfert.
+   */
+  findViewableCamera(clientId: string, cameraId: string, now: Date) {
+    return this.prisma.camera.findFirst({
+      where: {
+        id: cameraId,
+        OR: [
+          { clientId },
+          {
+            ownershipTransfers: {
+              some: { fromClientId: clientId, oldImagesDeleteAt: { gt: now } },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+  }
+
   findCamera(clientId: string, cameraId: string) {
     return this.prisma.camera.findFirst({
       where: { id: cameraId, clientId },

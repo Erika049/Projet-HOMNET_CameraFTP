@@ -7,6 +7,7 @@ import {
   createVideoRequest,
   deleteVideo,
   fetchCameras,
+  fetchFormerCameras,
   fetchClientProfile,
   fetchEvidenceProtections,
   fetchExportRequests,
@@ -29,6 +30,7 @@ import type {
 export const portalQueryKeys = {
   profile: ["portal", "profile"] as const,
   cameras: ["portal", "cameras"] as const,
+  formerCameras: ["portal", "cameras", "former"] as const,
   summary: ["portal", "summary"] as const,
   offer: ["portal", "offer"] as const,
   images: (query: ImageQuery) => ["portal", "images", query] as const,
@@ -44,6 +46,10 @@ export function useClientProfile() {
 
 export function useCameras() {
   return useQuery({ queryKey: portalQueryKeys.cameras, queryFn: fetchCameras });
+}
+
+export function useFormerCameras() {
+  return useQuery({ queryKey: portalQueryKeys.formerCameras, queryFn: fetchFormerCameras });
 }
 
 export function useSummary() {

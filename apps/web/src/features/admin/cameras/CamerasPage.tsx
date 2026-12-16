@@ -32,6 +32,7 @@ import {
 } from "@camera-ftp/shared";
 import { IconCheck, IconCopy, IconDots, IconPlus, IconSearch } from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
+import { TransferOwnershipModal } from "./TransferOwnershipModal";
 import { clientsApi } from "../../../lib/api/identity";
 import { formatElapsed, formatFrequencyLabel, formatNumber } from "../../../lib/format";
 import { can, useSession } from "../../../lib/session";
@@ -97,6 +98,7 @@ export function CamerasPage() {
   const [filter, setFilter] = useState<Filter>("ALL");
   const [page, setPage] = useState(1);
   const [credentials, setCredentials] = useState<CameraTransferCredentials | null>(null);
+  const [transferCamera, setTransferCamera] = useState<CameraItem | null>(null);
   const [params, setParams] = useSearchParams();
   // ?nouveau=1 vient du bouton « Nouvelle caméra » du tableau de bord.
   const [createOpen, setCreateOpen] = useState(
@@ -374,6 +376,9 @@ export function CamerasPage() {
                                 Régénérer le mot de passe FTP
                               </Menu.Item>
                             )}
+                            <Menu.Item onClick={() => setTransferCamera(camera)}>
+                              Transférer à un autre client
+                            </Menu.Item>
                             {camera.status !== "SUSPENDED" && camera.status !== "DETACHED" && (
                               <Menu.Item
                                 disabled={statusMutation.isPending}
@@ -550,6 +555,20 @@ export function CamerasPage() {
           </Group>
         </Stack>
       </Modal>
+
+      <TransferOwnershipModal
+        camera={transferCamera}
+        onClose={() => setTransferCamera(null)}
+        onTransferred={(result) => {
+          setTransferCamera(null);
+          notifications.show({
+            color: "teal",
+            message: `Caméra « ${result.camera.name} » transférée à ${result.transfer.toClientName}.`,
+          });
+          if (result.transferAccount) setCredentials(result.transferAccount);
+          invalidate();
+        }}
+      />
 
       <CredentialsModal credentials={credentials} onClose={() => setCredentials(null)} />
     </Stack>

@@ -1,5 +1,5 @@
 import { Controller, Get } from "@nestjs/common";
-import type { PortalCameraItem } from "@camera-ftp/shared";
+import type { PortalCameraItem, PortalFormerCameraItem } from "@camera-ftp/shared";
 import {
   ApiCookieAuth,
   ApiForbiddenResponse,
@@ -27,5 +27,14 @@ export class PortalCamerasController {
   @ApiOkResponse({ description: "Caméras appartenant au client connecté." })
   list(@CurrentUser() user: AuthUser): Promise<PortalCameraItem[]> {
     return this.service.portalList(user.clientId ?? "");
+  }
+
+  @Get("former")
+  @ApiOperation({ summary: "Caméras transférées dont les anciennes images restent visibles" })
+  @ApiOkResponse({
+    description: "Caméras cédées à un autre client ; anciennes images visibles jusqu'à J+30.",
+  })
+  former(@CurrentUser() user: AuthUser): Promise<PortalFormerCameraItem[]> {
+    return this.service.portalFormerList(user.clientId ?? "");
   }
 }

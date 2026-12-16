@@ -9,6 +9,10 @@ import {
   type CameraRecord,
   type CreateCameraRecord,
   type CreateTransferAccountRecord,
+  type FormerCameraRecord,
+  ownershipTransferInclude,
+  type OwnershipTransferInput,
+  type OwnershipTransferRecord,
   type PortalCameraRecord,
   type UpdateCameraRecord,
 } from "./cameras.types";
@@ -57,9 +61,100 @@ export class CamerasRepository {
   findPortalCameras(clientId: string): Promise<PortalCameraRecord[]> {
     return this.prisma.camera.findMany({
       where: { clientId },
-      select: portalCameraSelect,
+      // Après un transfert, seules les images de ce client comptent (pas celles de l'ancien).
+      select: { ...portalCameraSelect, _count: { select: { images: { where: { clientId } } } } },
       orderBy: { name: "asc" },
     });
+  }
+
+  /**
+   * Transfert de propriété (CAM-07) en une transaction : historique du transfert, nouveau
+   * client et état, compte de transfert, et entrée d'audit via `record`.
+   */
+  transferOwnership(
+    input: OwnershipTransferInput,
+    record: (transaction: Prisma.TransactionClient, transferId: string) => Promise<unknown>,
+  ): Promise<{ camera: CameraRecord; transfer: OwnershipTransferRecord }> {
+    return this.prisma.$transaction(async (transaction) => {
+      const transfer = await transaction.cameraOwnershipTransfer.create({
+        data: {
+          cameraId: input.cameraId,
+          fromClientId: input.fromClientId,
+          toClientId: input.toClientId,
+          performedById: input.performedById,
+          transferredAt: input.transferredAt,
+          oldImagesDeleteAt: input.oldImagesDeleteAt,
+          note: input.note,
+        },
+        include: ownershipTransferInclude,
+      });
+      await transaction.camera.update({
+        where: { id: input.cameraId },
+        data: { clientId: input.toClientId, status: input.status },
+      });
+      if (input.previousStatus !== input.status) {
+        await transaction.cameraStatusHistory.create({
+          data: {
+            cameraId: input.cameraId,
+            fromStatus: input.previousStatus,
+            toStatus: input.status,
+            reason: "Transfert de propriété",
+          },
+        });
+      }
+      if (input.transferStatus) {
+        await transaction.transferAccount.updateMany({
+          where: { cameraId: input.cameraId },
+          data: { status: input.transferStatus, passwordSetAt: input.transferredAt },
+        });
+      }
+      await record(transaction, transfer.id);
+      const camera = await transaction.camera.findUniqueOrThrow({
+        where: { id: input.cameraId },
+        include: cameraListInclude,
+      });
+      return { camera, transfer };
+    });
+  }
+
+  listOwnershipTransfers(cameraId: string): Promise<OwnershipTransferRecord[]> {
+    return this.prisma.cameraOwnershipTransfer.findMany({
+      where: { cameraId },
+      include: ownershipTransferInclude,
+      orderBy: { transferredAt: "desc" },
+    });
+  }
+
+  /**
+   * Caméras cédées par ce client dont les anciennes images sont encore conservées (PC-9) :
+   * dernier transfert de chaque caméra sortie de chez lui, si elle n'y est pas revenue.
+   */
+  async findFormerCameras(clientId: string, now: Date): Promise<FormerCameraRecord[]> {
+    const transfers = await this.prisma.cameraOwnershipTransfer.findMany({
+      where: {
+        fromClientId: clientId,
+        oldImagesDeleteAt: { gt: now },
+        camera: { NOT: { clientId } },
+      },
+      select: {
+        cameraId: true,
+        transferredAt: true,
+        oldImagesDeleteAt: true,
+        camera: { select: { name: true } },
+      },
+      orderBy: { transferredAt: "desc" },
+    });
+    const latest = new Map<string, FormerCameraRecord>();
+    for (const t of transfers) {
+      if (latest.has(t.cameraId)) continue;
+      latest.set(t.cameraId, {
+        cameraId: t.cameraId,
+        name: t.camera.name,
+        transferredAt: t.transferredAt,
+        oldImagesDeleteAt: t.oldImagesDeleteAt,
+      });
+    }
+    return [...latest.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
   }
 
   findClient(clientId: string): Promise<CameraClientRecord | null> {

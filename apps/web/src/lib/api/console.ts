@@ -6,6 +6,9 @@ import type {
   CameraItem,
   CameraInterruptionPage,
   CameraListPage,
+  CameraOwnershipTransferInput,
+  CameraOwnershipTransferItem,
+  CameraOwnershipTransferResult,
   InterruptionQuery,
   CameraManagedStatus,
   CameraTransferCredentials,
@@ -55,6 +58,15 @@ export const consoleApi = {
     api<CameraTransferCredentials>(`/admin/cameras/${id}/transfer-account/reset-password`, {
       method: "POST",
     }),
+
+  transferCameraOwnership: (id: string, body: CameraOwnershipTransferInput) =>
+    api<CameraOwnershipTransferResult>(`/admin/cameras/${id}/ownership-transfer`, {
+      method: "POST",
+      body,
+    }),
+
+  ownershipTransfers: (id: string) =>
+    api<CameraOwnershipTransferItem[]>(`/admin/cameras/${id}/ownership-transfers`),
 
   plans: () => api<PlanSummary[]>("/admin/plans"),
   createPlan: (body: PlanCreateInput) => api<PlanSummary>("/admin/plans", { method: "POST", body }),

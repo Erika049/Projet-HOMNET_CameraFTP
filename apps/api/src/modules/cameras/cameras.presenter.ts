@@ -1,11 +1,18 @@
 import { Injectable } from "@nestjs/common";
 import type {
   CameraItem,
+  CameraOwnershipTransferItem,
   CameraStatus,
+  PortalFormerCameraItem,
   PortalCameraItem,
   PortalCameraStatus,
 } from "@camera-ftp/shared";
-import type { CameraRecord, PortalCameraRecord } from "./cameras.types";
+import type {
+  CameraRecord,
+  FormerCameraRecord,
+  OwnershipTransferRecord,
+  PortalCameraRecord,
+} from "./cameras.types";
 
 @Injectable()
 export class CamerasPresenter {
@@ -39,6 +46,29 @@ export class CamerasPresenter {
         : null,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
+    };
+  }
+
+  presentTransfer(record: OwnershipTransferRecord): CameraOwnershipTransferItem {
+    return {
+      id: record.id,
+      fromClientId: record.fromClientId,
+      fromClientName: record.fromClient?.name ?? null,
+      toClientId: record.toClientId,
+      toClientName: record.toClient.name,
+      performedByName: record.performedBy.fullName,
+      transferredAt: record.transferredAt.toISOString(),
+      oldImagesDeleteAt: record.oldImagesDeleteAt.toISOString(),
+      note: record.note,
+    };
+  }
+
+  presentFormer(record: FormerCameraRecord): PortalFormerCameraItem {
+    return {
+      id: record.cameraId,
+      name: record.name,
+      transferredAt: record.transferredAt.toISOString(),
+      imagesAvailableUntil: record.oldImagesDeleteAt.toISOString(),
     };
   }
 
