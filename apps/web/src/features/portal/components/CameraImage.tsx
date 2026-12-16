@@ -21,7 +21,7 @@ export function portalImageUrl(imageId: string, attempt = 0): string {
 
 /**
  * Image telle que reçue de la caméra, servie par l'API (session et droits vérifiés à chaque
- * image). Une session expirée est rafraîchie une fois avant d'afficher l'erreur.
+ * image). Une session expirée (401) est rafraîchie une fois avant d'afficher l'erreur.
  */
 export function CameraImage({ imageId, alt, fit = "cover", lazy = true }: CameraImageProps) {
   const [attempt, setAttempt] = useState(0);
@@ -32,9 +32,24 @@ export function CameraImage({ imageId, alt, fit = "cover", lazy = true }: Camera
     setState("loading");
   }, [imageId]);
 
-  const handleError = () => {
-    if (attempt === 0) {
-      void refreshSession().then(() => setAttempt(1));
+  // Un <img> ne donne pas le statut HTTP de l'échec : on le lit une fois avant d'agir. La session
+  // n'est rafraîchie que si elle a réellement expiré (401) ; un rafraîchissement à l'aveugle
+  // consommerait le jeton pour rien, et sa réutilisation révoquerait toute la session.
+  const handleError = async () => {
+    if (attempt > 0) {
+      setState("error");
+      return;
+    }
+    const status = await fetch(portalImageUrl(imageId), { method: "HEAD", credentials: "include" })
+      .then((response) => response.status)
+      .catch(() => 0);
+    if (status === 401 && (await refreshSession())) {
+      setAttempt(1);
+      return;
+    }
+    // Échec passager (image servie normalement au second essai) : une seule nouvelle tentative.
+    if (status >= 200 && status < 300) {
+      setAttempt(1);
       return;
     }
     setState("error");
@@ -81,7 +96,7 @@ export function CameraImage({ imageId, alt, fit = "cover", lazy = true }: Camera
           decoding="async"
           draggable={false}
           onLoad={() => setState("loaded")}
-          onError={handleError}
+          onError={() => void handleError()}
           style={{
             position: "absolute",
             inset: 0,

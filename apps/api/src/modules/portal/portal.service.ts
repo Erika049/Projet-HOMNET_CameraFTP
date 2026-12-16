@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { HttpStatus, Injectable } from "@nestjs/common";
 import {
   PORTAL_ARCHIVE_MAX_DAYS,
   PORTAL_DOWNLOAD_MAX_BYTES,
@@ -18,7 +18,7 @@ import type { ImageFormat } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import type { RequestMeta } from "../../common/request-meta";
-import { forbidden, notFound, unprocessable } from "../../common/errors";
+import { AppException, forbidden, notFound, unprocessable } from "../../common/errors";
 import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import { MinioStorageService } from "../../storage/minio-storage.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
@@ -127,9 +127,26 @@ export class PortalService {
       throw notFound("IMAGE_NOT_FOUND", "Cette image est introuvable ou n'est plus conservée.");
     }
     return {
-      stream: await this.storage.getObject(image.objectKey),
+      stream: await this.openStoredImage(image.objectKey),
       contentType: IMAGE_CONTENT_TYPES[image.format],
     };
+  }
+
+  /** Fichier absent du stockage : 404 ; stockage injoignable : 503 (jamais une erreur 500). */
+  private async openStoredImage(objectKey: string): Promise<Readable> {
+    try {
+      return await this.storage.getObject(objectKey);
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === "NoSuchKey" || code === "NotFound") {
+        throw notFound("IMAGE_NOT_FOUND", "Le fichier de cette image est introuvable.");
+      }
+      throw new AppException(
+        "STORAGE_UNAVAILABLE",
+        "Les images sont momentanément indisponibles. Réessayez dans un instant.",
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
   }
 
   async downloadImages(
