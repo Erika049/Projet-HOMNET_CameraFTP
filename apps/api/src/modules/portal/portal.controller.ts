@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Res,
 } from "@nestjs/common";
 import {
   portalEvidenceProtectionRequestSchema,
@@ -24,6 +25,7 @@ import {
   type PortalSummary,
 } from "@camera-ftp/shared";
 import { ApiCookieAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import type { Response } from "express";
 import type { z } from "zod";
 import { forbidden } from "../../common/errors";
 import { ReqMeta, type RequestMeta } from "../../common/request-meta";
@@ -63,10 +65,24 @@ export class PortalController {
     @Query(new ZodValidationPipe(portalImageQuerySchema))
     query: z.output<typeof portalImageQuerySchema>,
   ): Promise<PortalImagePage> {
-    return this.service.images(
-      clientIdOf(user),
-      query satisfies PortalImageQueryOutput,
-    );
+    return this.service.images(clientIdOf(user), query satisfies PortalImageQueryOutput);
+  }
+
+  @Get("images/:id/content")
+  @ApiOperation({ summary: "Afficher une image conservée telle que reçue de la caméra" })
+  async imageContent(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const image = await this.service.imageContent(clientIdOf(user), id);
+    res.setHeader("Content-Type", image.contentType);
+    // Contenu immuable mais privé : jamais mis en cache par un intermédiaire.
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Disposition", "inline");
+    image.stream.on("error", () => res.destroy());
+    image.stream.pipe(res);
   }
 
   @Post("images/download")

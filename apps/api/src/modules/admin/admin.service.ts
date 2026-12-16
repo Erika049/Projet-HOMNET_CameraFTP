@@ -11,9 +11,17 @@ import type {
   SupervisionCamera,
   SupervisionResponse,
 } from "@camera-ftp/shared";
-import { RECEPTION_SETTINGS, SETTING_VALUE_SCHEMAS } from "@camera-ftp/shared";
+import {
+  cameraOfflineDelaySeconds,
+  RECEPTION_SETTINGS,
+  SETTING_VALUE_SCHEMAS,
+} from "@camera-ftp/shared";
 import { Prisma } from "@prisma/client";
 import { AppException, notFound, unprocessable } from "../../common/errors";
+import {
+  type CameraActivitySettings,
+  readCameraActivitySettings,
+} from "../../common/settings/camera-activity-settings";
 import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import type { RequestMeta } from "../../common/request-meta";
 import { PrismaService } from "../../database/prisma.service";
@@ -23,7 +31,6 @@ import { CameraTransferAccountsService } from "../cameras/camera-transfer-accoun
 import { NotificationsService } from "../notifications/notifications.service";
 
 const DAY_MS = 86_400_000;
-const OFFLINE_THRESHOLD_MS = 30 * 60 * 1000;
 const DOUALA_OFFSET_MS = 60 * 60 * 1000; // Africa/Douala = UTC+1, sans heure d'été
 
 function doualaDay(d: Date): string {
@@ -61,7 +68,7 @@ export class AdminConsoleService {
   async dashboard(): Promise<DashboardResponse> {
     const now = Date.now();
     const since24h = new Date(now - DAY_MS);
-    const offlineThreshold = new Date(now - OFFLINE_THRESHOLD_MS);
+    const activity = await readCameraActivitySettings(this.settings);
     const retentionHorizon = new Date(now + 7 * DAY_MS);
     const subscriptionHorizon = new Date(now + 15 * DAY_MS);
 
@@ -119,10 +126,8 @@ export class AdminConsoleService {
         },
       }),
       this.prisma.camera.findMany({
-        where: {
-          status: { in: ["ACTIVE", "OFFLINE"] },
-          OR: [{ lastImageAt: null }, { lastImageAt: { lt: offlineThreshold } }],
-        },
+        // État tenu à jour par la détection d'inactivité (CAM-06).
+        where: { status: "OFFLINE" },
         select: {
           id: true,
           name: true,
@@ -161,7 +166,7 @@ export class AdminConsoleService {
         total: cameraTotal,
         active: perStatus.ACTIVE ?? 0,
         pending: perStatus.PENDING ?? 0,
-        offline: offlineRows.length,
+        offline: perStatus.OFFLINE ?? 0,
         clientCount: cameraClientCount.length,
       },
       images24h,
@@ -179,7 +184,7 @@ export class AdminConsoleService {
         planName: p.name,
         clients: p._count.subscriptions,
       })),
-      offlineCameras: offlineRows.map((c) => this.toSupervisionCamera(c)),
+      offlineCameras: offlineRows.map((c) => this.toSupervisionCamera(c, activity)),
     };
   }
 
@@ -191,7 +196,7 @@ export class AdminConsoleService {
     const now = Date.now();
     const since5min = new Date(now - 5 * 60 * 1000);
     const since24h = new Date(now - DAY_MS);
-    const offlineThreshold = new Date(now - OFFLINE_THRESHOLD_MS);
+    const activity = await readCameraActivitySettings(this.settings);
 
     const [
       images5min,
@@ -219,10 +224,8 @@ export class AdminConsoleService {
       }),
       this.prisma.image.aggregate({ _sum: { sizeBytes: true } }),
       this.prisma.camera.findMany({
-        where: {
-          status: { in: ["ACTIVE", "OFFLINE"] },
-          OR: [{ lastImageAt: null }, { lastImageAt: { lt: offlineThreshold } }],
-        },
+        // État tenu à jour par la détection d'inactivité (CAM-06).
+        where: { status: "OFFLINE" },
         select: {
           id: true,
           name: true,
@@ -248,7 +251,7 @@ export class AdminConsoleService {
     });
     const quota = quotaBytes?.value != null ? Number(quotaBytes.value) : null;
 
-    const offlineCameras = offlineRows.map((c) => this.toSupervisionCamera(c));
+    const offlineCameras = offlineRows.map((c) => this.toSupervisionCamera(c, activity));
     const services = [
       {
         name: "Réception FTP / FTPS / SFTP",
@@ -643,17 +646,24 @@ export class AdminConsoleService {
 
   // -------------------------------------------------------------------------
 
-  private toSupervisionCamera(c: {
-    id: string;
-    name: string;
-    lastImageAt: Date | null;
-    captureIntervalSeconds: number;
-    client: { name: string } | null;
-  }): SupervisionCamera {
+  private toSupervisionCamera(
+    c: {
+      id: string;
+      name: string;
+      lastImageAt: Date | null;
+      captureIntervalSeconds: number;
+      client: { name: string } | null;
+    },
+    activity: CameraActivitySettings,
+  ): SupervisionCamera {
+    // Passage hors ligne : dernière image + délai propre à la caméra.
     const offlineSince =
       c.lastImageAt === null
         ? null
-        : new Date(c.lastImageAt.getTime() + OFFLINE_THRESHOLD_MS).toISOString();
+        : new Date(
+            c.lastImageAt.getTime() +
+              cameraOfflineDelaySeconds(c.captureIntervalSeconds, activity) * 1_000,
+          ).toISOString();
     return {
       id: c.id,
       name: c.name,

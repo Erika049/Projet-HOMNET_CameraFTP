@@ -15,6 +15,8 @@ describe("Paramètres de réception (e2e)", () => {
       data: [
         { key: "reception.max_file_size_mb", value: 5, description: "Taille maximale" },
         { key: "reception.allowed_formats", value: ["jpeg", "png"], description: "Formats" },
+        { key: "cameras.offline_missed_captures", value: 3, description: "Captures manquées" },
+        { key: "cameras.offline_min_minutes", value: 10, description: "Délai minimal" },
       ],
       skipDuplicates: true,
     });
@@ -105,6 +107,35 @@ describe("Paramètres de réception (e2e)", () => {
       where: { key: "reception.allowed_formats" },
     });
     expect(row.value).toEqual(["jpeg", "png", "webp", "bmp"]);
+  });
+
+  it("détection d'inactivité : accepte des réglages bornés, refuse les autres (CAM-06)", async () => {
+    await superAdmin
+      .patch("/api/v1/admin/settings/cameras.offline_missed_captures")
+      .send({ value: 5 })
+      .expect(200);
+    await superAdmin
+      .patch("/api/v1/admin/settings/cameras.offline_min_minutes")
+      .send({ value: 15 })
+      .expect(200);
+    for (const [key, value] of [
+      ["cameras.offline_missed_captures", 1],
+      ["cameras.offline_missed_captures", 2.5],
+      ["cameras.offline_min_minutes", 0],
+      ["cameras.offline_min_minutes", 1441],
+      ["cameras.offline_min_minutes", "15"],
+    ] as const) {
+      const res = await superAdmin
+        .patch(`/api/v1/admin/settings/${key}`)
+        .send({ value })
+        .expect(400);
+      expect(res.body.code).toBe("VALIDATION_ERROR");
+    }
+    const rows = await ctx.prisma.setting.findMany({
+      where: { key: { in: ["cameras.offline_missed_captures", "cameras.offline_min_minutes"] } },
+      orderBy: { key: "asc" },
+    });
+    expect(rows.map((r) => r.value)).toEqual([15, 5]);
   });
 
   it("réservé au super-administrateur : un administrateur reçoit 403", async () => {

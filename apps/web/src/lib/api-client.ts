@@ -33,7 +33,7 @@ const NO_REFRESH = [
 ];
 let refreshing: Promise<boolean> | null = null;
 
-async function refreshSession(): Promise<boolean> {
+export async function refreshSession(): Promise<boolean> {
   refreshing ??= fetch(`${API_BASE}/auth/refresh`, { method: "POST", credentials: "include" })
     .then((r) => r.ok)
     .catch(() => false)

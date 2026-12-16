@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { IconChevronLeft, IconChevronRight, IconDownload } from "../../../components/icons";
 import { formatBytes, formatDate, formatDateTime, formatNumber } from "../../../lib/format";
 import type { PortalImage } from "../types";
-import { ScenePlaceholder } from "./ScenePlaceholder";
+import { CameraImage } from "./CameraImage";
 
 interface ImageViewerProps {
   image: PortalImage;
@@ -102,7 +102,12 @@ export function ImageViewer({
             background: "#0b1220",
           }}
         >
-          <ScenePlaceholder cameraId={image.cameraId} seed={image.id} />
+          <CameraImage
+            imageId={image.id}
+            alt={`${image.cameraName}, ${formatDateTime(image.capturedAt)}`}
+            fit="contain"
+            lazy={false}
+          />
           <Box
             style={{
               position: "absolute",

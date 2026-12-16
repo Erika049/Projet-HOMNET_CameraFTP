@@ -14,7 +14,9 @@ import {
   type PortalSummary,
   type PortalSupportContact,
 } from "@camera-ftp/shared";
+import type { ImageFormat } from "@prisma/client";
 import { randomUUID } from "node:crypto";
+import type { Readable } from "node:stream";
 import type { RequestMeta } from "../../common/request-meta";
 import { forbidden, notFound, unprocessable } from "../../common/errors";
 import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
@@ -28,6 +30,12 @@ import { PortalRepository, type PortalExportRecord } from "./portal.repository";
 const DOUALA_OFFSET_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 const MAX_BIGINT = 9_223_372_036_854_775_807n;
+const IMAGE_CONTENT_TYPES: Record<ImageFormat, string> = {
+  JPEG: "image/jpeg",
+  PNG: "image/png",
+  BMP: "image/bmp",
+  WEBP: "image/webp",
+};
 
 @Injectable()
 export class PortalService {
@@ -94,6 +102,34 @@ export class PortalService {
       order: query.order,
     });
     return this.presenter.presentImagePage(record, retentionDays, query.page, query.pageSize);
+  }
+
+  /**
+   * Image d'origine pour l'affichage dans la galerie : mêmes règles que le téléchargement
+   * (image du client, disponible, dans la durée de conservation de son offre). L'affichage
+   * n'est pas audité image par image ; les téléchargements le sont.
+   */
+  async imageContent(
+    clientId: string,
+    imageId: string,
+  ): Promise<{ stream: Readable; contentType: string }> {
+    if (!/^\d{1,19}$/.test(imageId)) {
+      throw notFound("IMAGE_NOT_FOUND", "Cette image est introuvable.");
+    }
+    const [numericId] = parseImageIds([imageId]);
+    const retentionDays = await this.retentionDays(clientId);
+    const [image] = await this.repository.findImagesForDownload(
+      clientId,
+      numericId === undefined ? [] : [numericId],
+      new Date(Date.now() - retentionDays * DAY_MS),
+    );
+    if (!image) {
+      throw notFound("IMAGE_NOT_FOUND", "Cette image est introuvable ou n'est plus conservée.");
+    }
+    return {
+      stream: await this.storage.getObject(image.objectKey),
+      contentType: IMAGE_CONTENT_TYPES[image.format],
+    };
   }
 
   async downloadImages(

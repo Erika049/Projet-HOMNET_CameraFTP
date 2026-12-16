@@ -16,6 +16,9 @@ import {
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
+  CAMERA_ACTIVITY_SETTINGS,
+  CAMERA_OFFLINE_MIN_MINUTES,
+  CAMERA_OFFLINE_MISSED_CAPTURES,
   IMAGE_FORMAT_LABELS,
   IMAGE_FORMATS,
   type ImageFormat,
@@ -155,7 +158,7 @@ const NOTIFICATION_FIELDS: FieldDef[] = [
     key: "notifications.camera_offline_alert_enabled",
     label: "Alerte caméra hors ligne",
     kind: "toggle",
-    hint: "Prévient le client et HOMNET après 30 minutes sans image",
+    hint: "Prévient le client et HOMNET quand une caméra passe hors ligne puis à son retour",
   },
   {
     key: "notifications.daily_summary_enabled",
@@ -180,6 +183,23 @@ const RECEPTION_FIELDS: FieldDef[] = [
     label: "Formats acceptés",
     kind: "formats",
     hint: "JPEG et PNG sont toujours acceptés.",
+  },
+  {
+    key: CAMERA_ACTIVITY_SETTINGS.offlineMissedCaptures,
+    label: "Captures manquées avant « hors ligne »",
+    kind: "number",
+    min: CAMERA_OFFLINE_MISSED_CAPTURES.min,
+    max: CAMERA_OFFLINE_MISSED_CAPTURES.max,
+    hint: "Délai calculé sur la fréquence de chaque caméra : 3 captures manquées à 1 image/min = 3 minutes.",
+  },
+  {
+    key: CAMERA_ACTIVITY_SETTINGS.offlineMinMinutes,
+    label: "Délai minimal avant « hors ligne »",
+    kind: "number",
+    min: CAMERA_OFFLINE_MIN_MINUTES.min,
+    max: CAMERA_OFFLINE_MIN_MINUTES.max,
+    suffix: " min",
+    hint: "Jamais moins que ce délai, pour absorber les retards ordinaires du réseau.",
   },
 ];
 

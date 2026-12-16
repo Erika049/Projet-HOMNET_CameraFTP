@@ -1,0 +1,123 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { cameraOfflineDelaySeconds } from "@camera-ftp/shared";
+import { readCameraActivitySettings } from "../../common/settings/camera-activity-settings";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
+import { PrismaService } from "../../database/prisma.service";
+import { NotificationsService } from "../notifications/notifications.service";
+
+/** Réglage existant (Paramètres → Notifications) : prévenir le client et HOMNET. */
+const ALERT_SETTING = "notifications.camera_offline_alert_enabled";
+
+export type ActivitySweepResult = { wentOffline: number; backOnline: number };
+
+type CameraRow = {
+  id: string;
+  name: string;
+  clientId: string | null;
+  captureIntervalSeconds: number;
+  lastImageAt: Date | null;
+};
+
+/**
+ * États de la caméra et détection d'inactivité (CAM-06, cahier des charges §6.5).
+ *
+ * - Active → hors ligne : aucune image depuis le délai propre à la caméra (N captures
+ *   manquées selon sa fréquence configurée, avec un minimum), tous deux paramétrables.
+ * - Hors ligne → active : une image est de nouveau reçue dans ce délai.
+ * - En attente (aucune première image), suspendue et désassociée ne sont jamais modifiées ici.
+ *
+ * Chaque changement prévient le client et HOMNET (`camera.offline`, `camera.back_online`) si
+ * l'alerte est activée dans les paramètres.
+ */
+@Injectable()
+export class CameraActivityService {
+  private readonly logger = new Logger(CameraActivityService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: PlatformSettingsService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  async sweep(now: Date = new Date()): Promise<ActivitySweepResult> {
+    const activity = await readCameraActivitySettings(this.settings);
+    const alerts = await this.settings.getBoolean(ALERT_SETTING, true);
+    const delayMs = (camera: CameraRow) =>
+      cameraOfflineDelaySeconds(camera.captureIntervalSeconds, activity) * 1_000;
+    // Aucun délai n'est inférieur au minimum : seules ces caméras peuvent être en retard.
+    const earliestLate = new Date(now.getTime() - activity.offlineMinMinutes * 60_000);
+    const select = {
+      id: true,
+      name: true,
+      clientId: true,
+      captureIntervalSeconds: true,
+      lastImageAt: true,
+    } as const;
+
+    const [activeCandidates, offline] = await Promise.all([
+      this.prisma.camera.findMany({
+        where: { status: "ACTIVE", lastImageAt: { lt: earliestLate } },
+        select,
+      }),
+      this.prisma.camera.findMany({ where: { status: "OFFLINE" }, select }),
+    ]);
+
+    let wentOffline = 0;
+    for (const camera of activeCandidates) {
+      if (!camera.lastImageAt) continue;
+      if (now.getTime() - camera.lastImageAt.getTime() < delayMs(camera)) continue;
+      // Garde : la caméra n'a pas changé d'état ni reçu d'image entre-temps.
+      const { count } = await this.prisma.camera.updateMany({
+        where: { id: camera.id, status: "ACTIVE", lastImageAt: camera.lastImageAt },
+        data: { status: "OFFLINE" },
+      });
+      if (count === 0) continue;
+      wentOffline += 1;
+      if (alerts) await this.notify("camera.offline", camera, camera.lastImageAt);
+    }
+
+    let backOnline = 0;
+    for (const camera of offline) {
+      if (!camera.lastImageAt) continue;
+      if (now.getTime() - camera.lastImageAt.getTime() >= delayMs(camera)) continue;
+      const { count } = await this.prisma.camera.updateMany({
+        where: { id: camera.id, status: "OFFLINE" },
+        data: { status: "ACTIVE" },
+      });
+      if (count === 0) continue;
+      backOnline += 1;
+      if (alerts) await this.notify("camera.back_online", camera, camera.lastImageAt);
+    }
+
+    return { wentOffline, backOnline };
+  }
+
+  private async notify(
+    event: "camera.offline" | "camera.back_online",
+    camera: CameraRow,
+    since: Date,
+  ): Promise<void> {
+    if (!camera.clientId) return;
+    try {
+      await this.notifications.notify({
+        event,
+        clientId: camera.clientId,
+        payload: { cameraName: camera.name, since: formatDouala(since) },
+        // Une alerte par caméra et par type toutes les 30 minutes au plus (caméra instable).
+        dedupeKey: `camera:${camera.id}`,
+        dedupeWindowSeconds: 30 * 60,
+      });
+    } catch {
+      // L'état reste à jour même si l'envoi échoue ; l'échec est visible dans les journaux.
+      this.logger.warn(`Notification ${event} non envoyée pour la caméra ${camera.id}.`);
+    }
+  }
+}
+
+function formatDouala(at: Date): string {
+  return at.toLocaleString("fr-FR", {
+    timeZone: "Africa/Douala",
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}

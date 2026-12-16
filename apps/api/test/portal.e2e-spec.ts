@@ -1,4 +1,6 @@
+import { Readable } from "node:stream";
 import type TestAgent from "supertest/lib/agent";
+import { MinioStorageService } from "../src/storage/minio-storage.service";
 import {
   createTestApp,
   createUser,
@@ -17,6 +19,7 @@ describe("Portail client (e2e)", () => {
   let cameraId: string;
   let otherCameraId: string;
   let imageId: string;
+  let otherImageId: string;
 
   beforeAll(async () => {
     ctx = await createTestApp();
@@ -147,6 +150,33 @@ describe("Portail client (e2e)", () => {
       },
     });
     imageId = image.id.toString();
+    const otherFolder = await ctx.prisma.dayFolder.create({
+      data: {
+        clientId: otherClient.id,
+        cameraId: otherCamera.id,
+        day: folder.day,
+        currentUntil: folder.currentUntil,
+        retentionEndsAt: folder.retentionEndsAt,
+      },
+    });
+    const otherImage = await ctx.prisma.image.create({
+      data: {
+        clientId: otherClient.id,
+        cameraId: otherCamera.id,
+        folderId: otherFolder.id,
+        objectKey: `clients/${otherLogin}/camera/${uid()}.jpg`,
+        originalFilename: "autre.jpg",
+        capturedAt,
+        receivedAt,
+        format: "JPEG",
+        width: 1280,
+        height: 720,
+        sizeBytes: 3,
+        sha256: "b".repeat(64),
+        status: "AVAILABLE",
+      },
+    });
+    otherImageId = otherImage.id.toString();
 
     agent = await signIn(ctx, user.login, user.password, user.phone);
   });
@@ -221,6 +251,39 @@ describe("Portail client (e2e)", () => {
       fileName: expect.stringMatching(/^image-.*\.jpeg$/i),
       url: expect.stringContaining("http"),
     });
+  });
+
+  it("affiche l'image reçue de la caméra, uniquement à son propriétaire", async () => {
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const getObject = jest
+      .spyOn(ctx.app.get(MinioStorageService), "getObject")
+      .mockImplementation(() => Promise.resolve(Readable.from([bytes])));
+    try {
+      const shown = await agent
+        .get(`/api/v1/portal/images/${imageId}/content`)
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (c: Buffer) => chunks.push(c));
+          res.on("end", () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect(shown.headers["content-type"]).toBe("image/jpeg");
+      expect(shown.headers["cache-control"]).toBe("private, max-age=3600");
+      expect(shown.headers["x-content-type-options"]).toBe("nosniff");
+      expect(Buffer.compare(shown.body as Buffer, bytes)).toBe(0);
+      expect(getObject).toHaveBeenCalledTimes(1);
+
+      // Image d'un autre client, identifiant invalide ou inexistant : 404, rien n'est lu.
+      for (const id of [otherImageId, "abc", "0", "99999999999"]) {
+        const res = await agent.get(`/api/v1/portal/images/${id}/content`).expect(404);
+        expect(res.body.code).toBe("IMAGE_NOT_FOUND");
+      }
+      await ctx.http().get(`/api/v1/portal/images/${imageId}/content`).expect(401);
+      expect(getObject).toHaveBeenCalledTimes(1);
+    } finally {
+      getObject.mockRestore();
+    }
   });
 
   it("crée une demande d'export et une protection de preuves", async () => {

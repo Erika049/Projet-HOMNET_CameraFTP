@@ -273,10 +273,50 @@ export const receptionAllowedFormatsSchema = z
   );
 
 /**
+ * Détection d'inactivité (CAM-06, cahier des charges §6.5) : une caméra active passe « hors
+ * ligne » quand elle n'a envoyé aucune image depuis un délai calculé sur SA fréquence de
+ * capture (N captures manquées), jamais inférieur à un minimum pour absorber les retards
+ * ordinaires du réseau.
+ */
+export const CAMERA_ACTIVITY_SETTINGS = {
+  offlineMissedCaptures: "cameras.offline_missed_captures",
+  offlineMinMinutes: "cameras.offline_min_minutes",
+} as const;
+
+export const CAMERA_ACTIVITY_DEFAULTS = { offlineMissedCaptures: 3, offlineMinMinutes: 10 };
+export const CAMERA_OFFLINE_MISSED_CAPTURES = { min: 2, max: 100 } as const;
+export const CAMERA_OFFLINE_MIN_MINUTES = { min: 1, max: 1440 } as const;
+
+export const cameraOfflineMissedCapturesSchema = z
+  .number("Nombre invalide.")
+  .int("Nombre entier.")
+  .min(CAMERA_OFFLINE_MISSED_CAPTURES.min, `Au moins ${CAMERA_OFFLINE_MISSED_CAPTURES.min}.`)
+  .max(CAMERA_OFFLINE_MISSED_CAPTURES.max, `${CAMERA_OFFLINE_MISSED_CAPTURES.max} au plus.`);
+
+export const cameraOfflineMinMinutesSchema = z
+  .number("Durée invalide.")
+  .int("Nombre entier de minutes.")
+  .min(CAMERA_OFFLINE_MIN_MINUTES.min, `Au moins ${CAMERA_OFFLINE_MIN_MINUTES.min} minute.`)
+  .max(CAMERA_OFFLINE_MIN_MINUTES.max, `${CAMERA_OFFLINE_MIN_MINUTES.max} minutes (24 h) au plus.`);
+
+/** Délai sans image, en secondes, au-delà duquel une caméra est considérée hors ligne. */
+export function cameraOfflineDelaySeconds(
+  captureIntervalSeconds: number,
+  settings: { offlineMissedCaptures: number; offlineMinMinutes: number },
+): number {
+  return Math.max(
+    settings.offlineMissedCaptures * Math.max(1, captureIntervalSeconds),
+    settings.offlineMinMinutes * 60,
+  );
+}
+
+/**
  * Validation serveur par clé : un paramètre listé ici est refusé s'il ne respecte pas son
  * schéma. Les autres clés restent libres (valeurs choisies dans des listes fermées à l'écran).
  */
 export const SETTING_VALUE_SCHEMAS: Record<string, z.ZodType> = {
   [RECEPTION_SETTINGS.maxFileSizeMb]: receptionMaxFileSizeSchema,
   [RECEPTION_SETTINGS.allowedFormats]: receptionAllowedFormatsSchema,
+  [CAMERA_ACTIVITY_SETTINGS.offlineMissedCaptures]: cameraOfflineMissedCapturesSchema,
+  [CAMERA_ACTIVITY_SETTINGS.offlineMinMinutes]: cameraOfflineMinMinutesSchema,
 };

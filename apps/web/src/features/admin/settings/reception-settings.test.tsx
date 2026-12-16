@@ -10,6 +10,8 @@ const SETTINGS: SettingItem[] = [
   { key: "platform.name", value: "Camera FTP", description: null, updatedAt: NOW },
   { key: "reception.max_file_size_mb", value: 5, description: null, updatedAt: NOW },
   { key: "reception.allowed_formats", value: ["jpeg", "png"], description: null, updatedAt: NOW },
+  { key: "cameras.offline_missed_captures", value: 3, description: null, updatedAt: NOW },
+  { key: "cameras.offline_min_minutes", value: 10, description: null, updatedAt: NOW },
 ];
 
 let calls: { path: string; method: string; body: unknown }[];
@@ -97,5 +99,35 @@ describe("Paramètres : réception des images", () => {
       ]),
     );
     expect((await screen.findAllByText(warning)).length).toBeGreaterThan(0);
+  });
+
+  it("règle la détection d'inactivité et refuse un délai hors bornes (CAM-06)", async () => {
+    await openReceptionTab();
+    const missed = screen.getByLabelText(/^Captures manquées/);
+    const minimum = screen.getByLabelText(/^Délai minimal/);
+    expect(missed).toHaveValue("3");
+    expect(minimum).toHaveValue("10 min");
+
+    fireEvent.change(minimum, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(await screen.findByText("Au moins 1 minute.")).toBeInTheDocument();
+    expect(patches()).toHaveLength(0);
+
+    fireEvent.change(minimum, { target: { value: "15" } });
+    fireEvent.change(missed, { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: expect.stringMatching(/cameras\.offline_missed_captures$/),
+          body: { value: 5 },
+        }),
+        expect.objectContaining({
+          path: expect.stringMatching(/cameras\.offline_min_minutes$/),
+          body: { value: 15 },
+        }),
+      ]),
+    );
   });
 });
