@@ -18,8 +18,10 @@ import {
 } from "@nestjs/swagger";
 import {
   demandeActionSchema,
+  interruptionQuerySchema,
   DEMANDE_KINDS,
   settingUpdateSchema,
+  type CameraInterruptionPage,
   type DashboardResponse,
   type DemandeActionInput,
   type DemandeKind,
@@ -126,6 +128,17 @@ export class AdminConsoleController {
     @ReqMeta() meta: RequestMeta,
   ) {
     return this.console.reviewEvidence(user, id, "REJECTED", body.reason ?? null, meta);
+  }
+
+  @Get("supervision/interruptions")
+  @RequirePermissions("cameras.read")
+  @ApiOperation({ summary: "Historique des interruptions des caméras (CAM-08, §11.4)" })
+  @ApiOkResponse({ description: "Interruptions, de la plus récente à la plus ancienne." })
+  interruptions(
+    @Query(new ZodValidationPipe(interruptionQuerySchema))
+    query: z.output<typeof interruptionQuerySchema>,
+  ): Promise<CameraInterruptionPage> {
+    return this.console.interruptions(query);
   }
 
   @Post("supervision/incidents/:cameraId/notify")

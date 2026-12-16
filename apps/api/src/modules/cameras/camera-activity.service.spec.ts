@@ -49,7 +49,12 @@ function setup(opts: {
       ),
       updateMany: jest.fn().mockResolvedValue({ count: opts.updateCount ?? 1 }),
     },
+    cameraStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+    $transaction: jest.fn(),
   };
+  prisma.$transaction.mockImplementation((fn: (tx: typeof prisma) => Promise<unknown>) =>
+    fn(prisma),
+  );
   const notifications = { notify: jest.fn().mockResolvedValue([]) };
   const service = new CameraActivityService(
     prisma as unknown as PrismaService,
@@ -98,6 +103,17 @@ describe("CameraActivityService.sweep", () => {
       dedupeKey: "camera:rapide",
       dedupeWindowSeconds: 1800,
     });
+    // Début de l'interruption inscrit dans l'historique, daté de la dernière image (CAM-08).
+    expect(prisma.cameraStatusHistory.create).toHaveBeenCalledTimes(2);
+    expect(prisma.cameraStatusHistory.create).toHaveBeenCalledWith({
+      data: {
+        cameraId: "rapide",
+        fromStatus: "ACTIVE",
+        toStatus: "OFFLINE",
+        reason: "Aucune image reçue dans le délai attendu",
+        changedAt: minutesAgo(12),
+      },
+    });
   });
 
   it("remet en ligne une caméra hors ligne qui transmet de nouveau, et prévient le client", async () => {
@@ -114,6 +130,16 @@ describe("CameraActivityService.sweep", () => {
     expect(notifications.notify).toHaveBeenCalledWith(
       expect.objectContaining({ event: "camera.back_online", dedupeKey: "camera:revenue" }),
     );
+    // Fin de l'interruption : datée de l'image qui a relancé la caméra.
+    expect(prisma.cameraStatusHistory.create).toHaveBeenCalledWith({
+      data: {
+        cameraId: "revenue",
+        fromStatus: "OFFLINE",
+        toStatus: "ACTIVE",
+        reason: "Images de nouveau reçues",
+        changedAt: minutesAgo(1),
+      },
+    });
   });
 
   it("n'envoie aucune alerte si elle est désactivée, mais tient l'état à jour", async () => {
@@ -127,9 +153,14 @@ describe("CameraActivityService.sweep", () => {
   });
 
   it("ne notifie pas si la caméra a changé entre-temps (image reçue, suspension)", async () => {
-    const { service, notifications } = setup({ active: [camera("a", 60, 30)], updateCount: 0 });
+    const { service, prisma, notifications } = setup({
+      active: [camera("a", 60, 30)],
+      updateCount: 0,
+    });
     await expect(service.sweep(NOW)).resolves.toEqual({ wentOffline: 0, backOnline: 0 });
     expect(notifications.notify).not.toHaveBeenCalled();
+    // Aucun changement d'état : rien n'est inscrit dans l'historique.
+    expect(prisma.cameraStatusHistory.create).not.toHaveBeenCalled();
   });
 
   it("réglages invalides en base : valeurs par défaut (3 captures, 10 minutes)", async () => {

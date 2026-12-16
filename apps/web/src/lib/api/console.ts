@@ -4,7 +4,9 @@ import type {
   ArchiveVisibilityAction,
   ArchiveVisibilityActionInput,
   CameraItem,
+  CameraInterruptionPage,
   CameraListPage,
+  InterruptionQuery,
   CameraManagedStatus,
   CameraTransferCredentials,
   CreateCameraInput,
@@ -55,8 +57,7 @@ export const consoleApi = {
     }),
 
   plans: () => api<PlanSummary[]>("/admin/plans"),
-  createPlan: (body: PlanCreateInput) =>
-    api<PlanSummary>("/admin/plans", { method: "POST", body }),
+  createPlan: (body: PlanCreateInput) => api<PlanSummary>("/admin/plans", { method: "POST", body }),
   duplicatePlan: (id: string) =>
     api<PlanSummary>(`/admin/plans/${id}/duplicate`, { method: "POST" }),
   updatePlan: (id: string, body: PlanUpdateInput) =>
@@ -102,6 +103,16 @@ export const consoleApi = {
     api<void>(`/admin/requests/evidence/${id}/reject`, { method: "POST", body: { reason } }),
 
   supervision: () => api<SupervisionResponse>("/admin/supervision"),
+
+  interruptions: (params: InterruptionQuery) =>
+    api<CameraInterruptionPage>("/admin/supervision/interruptions", {
+      query: {
+        cameraId: params.cameraId,
+        period: params.period,
+        page: params.page,
+        limit: params.limit,
+      },
+    }),
 
   settings: () => api<SettingItem[]>("/admin/settings"),
   updateSetting: (key: string, value: unknown) =>
