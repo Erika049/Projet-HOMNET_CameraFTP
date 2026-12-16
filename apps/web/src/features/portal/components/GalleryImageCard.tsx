@@ -1,7 +1,7 @@
 import { Box, Checkbox, Text, UnstyledButton } from "@mantine/core";
 import { formatShortDateTime, formatTime } from "../../../lib/format";
 import type { PortalImage } from "../types";
-import { ScenePlaceholder } from "./ScenePlaceholder";
+import { CameraImage } from "./CameraImage";
 
 interface GalleryImageCardProps {
   image: PortalImage;
@@ -44,7 +44,10 @@ export function GalleryImageCard({
             border: "1px solid var(--mantine-color-gray-3)",
           }}
         >
-          <ScenePlaceholder cameraId={image.cameraId} seed={image.id} />
+          <CameraImage
+            imageId={image.id}
+            alt={`${image.cameraName}, ${formatShortDateTime(image.capturedAt)}`}
+          />
           <Box
             style={{
               position: "absolute",
