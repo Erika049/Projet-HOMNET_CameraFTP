@@ -21,6 +21,8 @@ import type {
   EvidenceRenewalInput,
   EvidenceValidateInput,
   GlobalSearchResult,
+  IncidentPage,
+  IncidentQuery,
   PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
@@ -131,6 +133,16 @@ export const consoleApi = {
   search: (q: string) => api<GlobalSearchResult>("/admin/search", { query: { q } }),
 
   supervision: () => api<SupervisionResponse>("/admin/supervision"),
+
+  incidents: (params: IncidentQuery) =>
+    api<IncidentPage>("/admin/supervision/incidents", {
+      query: {
+        category: params.category,
+        period: params.period,
+        page: params.page,
+        limit: params.limit,
+      },
+    }),
 
   interruptions: (params: InterruptionQuery) =>
     api<CameraInterruptionPage>("/admin/supervision/interruptions", {

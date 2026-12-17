@@ -6,6 +6,7 @@ import { AdminConsoleService } from "./admin.service";
 import { EvidenceExpiryScheduler } from "./evidence-expiry.scheduler";
 import { EvidenceProtectionService } from "./evidence-protection.service";
 import { GlobalSearchService } from "./global-search.service";
+import { IncidentsService } from "./incidents.service";
 
 @Module({
   imports: [NotificationsModule, CamerasModule],
@@ -15,6 +16,7 @@ import { GlobalSearchService } from "./global-search.service";
     EvidenceProtectionService,
     EvidenceExpiryScheduler,
     GlobalSearchService,
+    IncidentsService,
   ],
   exports: [EvidenceProtectionService],
 })

@@ -3,6 +3,7 @@ import type { SupervisionResponse } from "@camera-ftp/shared";
 import { useQuery } from "@tanstack/react-query";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatDateTime, formatElapsed } from "../../../lib/format";
+import { IncidentJournal } from "./IncidentJournal";
 import { InterruptionHistory } from "./InterruptionHistory";
 
 const SERVICE_STATUS: Record<string, { label: string; color: string }> = {
@@ -208,6 +209,8 @@ export function SupervisionPage() {
           </Table>
         )}
       </Card>
+
+      <IncidentJournal />
 
       <InterruptionHistory />
     </Stack>

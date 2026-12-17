@@ -557,3 +557,51 @@ export interface GlobalSearchResult {
   videos: GlobalSearchVideo[] | null;
   requests: GlobalSearchRequest[] | null;
 }
+
+// --- Journal des incidents (ADM-04, cahier des charges §11.5) -------------------
+
+export const INCIDENT_CATEGORIES = ["RECEPTION", "VIDEO", "EXPORT", "ARCHIVE", "NOTIFICATION"] as const;
+export type IncidentCategory = (typeof INCIDENT_CATEGORIES)[number];
+
+export const INCIDENT_CATEGORY_LABELS: Record<IncidentCategory, string> = {
+  RECEPTION: "Fichier refusé",
+  VIDEO: "Échec de génération",
+  EXPORT: "Export non abouti",
+  ARCHIVE: "Anomalie d'archivage",
+  NOTIFICATION: "Notification non envoyée",
+};
+
+export const incidentQuerySchema = z.object({
+  category: z.enum(INCIDENT_CATEGORIES, "Catégorie inconnue.").optional(),
+  period: z.enum(INTERRUPTION_PERIODS, "Période inconnue.").default("7d"),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+export interface IncidentQuery {
+  category?: IncidentCategory;
+  period?: InterruptionPeriod;
+  page?: number;
+  limit?: number;
+}
+
+export interface IncidentItem {
+  /** Identifiant unique dans le journal : catégorie + identifiant de la source. */
+  id: string;
+  category: IncidentCategory;
+  occurredAt: string;
+  /** Élément concerné : fichier, vidéo, dossier, export… */
+  title: string;
+  /** Informations de diagnostic : motif, code d'erreur, clé de quarantaine… */
+  detail: string;
+  clientName: string | null;
+  cameraName: string | null;
+}
+
+export interface IncidentPage {
+  items: IncidentItem[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Nombre d'incidents par catégorie sur la période. */
+  counts: Record<IncidentCategory, number>;
+}

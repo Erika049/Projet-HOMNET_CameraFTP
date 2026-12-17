@@ -22,6 +22,8 @@ import {
   evidenceRenewalSchema,
   evidenceValidateSchema,
   globalSearchQuerySchema,
+  incidentQuerySchema,
+  type IncidentPage,
   type GlobalSearchResult,
   interruptionQuerySchema,
   DEMANDE_KINDS,
@@ -42,6 +44,7 @@ import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth
 import { AdminConsoleService } from "./admin.service";
 import { EvidenceProtectionService } from "./evidence-protection.service";
 import { GlobalSearchService } from "./global-search.service";
+import { IncidentsService } from "./incidents.service";
 
 const demandeQuerySchema = z.object({
   kind: z.enum(DEMANDE_KINDS).optional(),
@@ -58,6 +61,7 @@ export class AdminConsoleController {
     private readonly console: AdminConsoleService,
     private readonly evidence: EvidenceProtectionService,
     private readonly globalSearch: GlobalSearchService,
+    private readonly incidents: IncidentsService,
   ) {}
 
   @Get("search")
@@ -214,6 +218,18 @@ export class AdminConsoleController {
     @ReqMeta() meta: RequestMeta,
   ): Promise<void> {
     await this.evidence.lift(user, id, body.reason, meta);
+  }
+
+  @Get("supervision/incidents")
+  @RequirePermissions("cameras.read")
+  @ApiOperation({
+    summary:
+      "Journal des incidents (ADM-04, §11.5) : fichiers refusés, échecs vidéo, exports, archivage, notifications",
+  })
+  incidentJournal(
+    @Query(new ZodValidationPipe(incidentQuerySchema)) query: z.output<typeof incidentQuerySchema>,
+  ): Promise<IncidentPage> {
+    return this.incidents.list(query);
   }
 
   @Get("supervision/interruptions")
