@@ -73,6 +73,18 @@ export type CreatePortalProtectionRecord = CreatePortalExportRecord;
 
 const CAMERA_INCLUDE = { camera: { select: { name: true } } } as const;
 
+/**
+ * Visibilité client d'un dossier (CON-02, CON-07, §10.4, PC-7) : seules les images
+ * d'un dossier VISIBLE, non supprimé et hors délai de grâce sont exposées au client.
+ * Masquer ou archiver un dossier le retire immédiatement de l'espace client ;
+ * le contenu reste conservé et exportable par HOMNET.
+ */
+const CLIENT_VISIBLE_FOLDER: Prisma.DayFolderWhereInput = {
+  visibility: "VISIBLE",
+  deletedAt: null,
+  retentionStage: { notIn: ["GRACE", "DELETED"] },
+};
+
 @Injectable()
 export class PortalRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -145,6 +157,7 @@ export class PortalRepository {
             clientId,
             status: "AVAILABLE",
             receivedAt: { gte: todayStart },
+            folder: CLIENT_VISIBLE_FOLDER,
           },
         }),
         this.prisma.image.count({
@@ -152,6 +165,7 @@ export class PortalRepository {
             clientId,
             status: "AVAILABLE",
             receivedAt: { gte: yesterdayStart, lt: todayStart },
+            folder: CLIENT_VISIBLE_FOLDER,
           },
         }),
         this.prisma.image.aggregate({
@@ -159,6 +173,7 @@ export class PortalRepository {
             clientId,
             status: "AVAILABLE",
             receivedAt: { gte: retentionStart },
+            folder: CLIENT_VISIBLE_FOLDER,
           },
           _sum: { sizeBytes: true },
         }),
@@ -191,6 +206,7 @@ export class PortalRepository {
       clientId: input.clientId,
       status: "AVAILABLE",
       receivedAt: { gte: input.retentionStart },
+      folder: CLIENT_VISIBLE_FOLDER,
       ...(input.cameraId ? { cameraId: input.cameraId } : {}),
       ...(input.from || input.to
         ? {
@@ -237,6 +253,7 @@ export class PortalRepository {
         id: { in: imageIds },
         status: "AVAILABLE",
         receivedAt: { gte: retentionStart },
+        folder: CLIENT_VISIBLE_FOLDER,
       },
       include: CAMERA_INCLUDE,
       orderBy: { capturedAt: "asc" },
@@ -257,6 +274,7 @@ export class PortalRepository {
         status: "AVAILABLE",
         capturedAt: { gte: from, lte: to },
         receivedAt: { gte: retentionStart },
+        folder: CLIENT_VISIBLE_FOLDER,
       },
     });
   }
