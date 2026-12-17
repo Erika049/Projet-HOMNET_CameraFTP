@@ -15,7 +15,7 @@ deploy/
 | ---------- | ------------------------- | ------------------------------------------------ | ------------------------------------ |
 | PostgreSQL | `postgres:17-alpine`      | `POSTGRES_PORT` (5432)                           | Base de données                      |
 | Redis      | `redis:7-alpine`          | `REDIS_PORT` (6379)                              | Files BullMQ et données éphémères    |
-| MinIO      | `minio/minio`             | `MINIO_PORT` (9000), `MINIO_CONSOLE_PORT` (9001) | Stockage objet privé                 |
+| MinIO      | `pgsty/silo` (MinIO)      | `MINIO_PORT` (9000), `MINIO_CONSOLE_PORT` (9001) | Stockage objet privé                 |
 | SFTPGo     | `drakkan/sftpgo:v2.8.0`   | 8080, 2121, 2022, 50000-50009                    | Réception FTP, FTPS et SFTP          |
 | Mailpit    | `axllent/mailpit:v1.35.0` | `SMTP_PORT` (11025), `MAILPIT_HTTP_PORT` (8025)  | Capture des e-mails de développement |
 
