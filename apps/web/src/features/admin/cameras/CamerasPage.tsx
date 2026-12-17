@@ -235,7 +235,7 @@ export function CamerasPage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={1} fz={26}>
+          <Title order={1} fz={24} fw={700} c="#1E293B">
             Caméras
           </Title>
           <Text size="sm" c="dimmed">

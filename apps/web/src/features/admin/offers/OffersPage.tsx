@@ -348,7 +348,7 @@ export function OffersPage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={1} fz={24} fw={700}>
+          <Title order={1} fz={24} fw={700} c="#1E293B">
             Offres
           </Title>
           <Text size="sm" c="#94A3B8">

@@ -83,7 +83,7 @@ export function ClientDetailPage() {
         </Breadcrumbs>
         <Group justify="space-between" align="flex-start">
           <div>
-            <Title order={1} fz={26}>
+            <Title order={1} fz={24} fw={700} c="#1E293B">
               {c.companyName}
             </Title>
             <Group gap={8} mt={4}>

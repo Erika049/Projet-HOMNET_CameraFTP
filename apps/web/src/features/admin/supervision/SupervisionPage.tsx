@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatDateTime, formatElapsed } from "../../../lib/format";
 import { InterruptionHistory } from "./InterruptionHistory";
+import { CHARTE_TABLE_STYLES } from "../../../components/table-styles";
 
 const SERVICE_STATUS: Record<string, { label: string; color: string }> = {
   OK: { label: "Opérationnel", color: "green" },
@@ -56,7 +57,7 @@ export function SupervisionPage() {
   return (
     <Stack gap="lg">
       <div>
-        <Title order={1} fz={26}>
+        <Title order={1} fz={24} fw={700} c="#1E293B">
           Supervision
         </Title>
         <Text size="sm" c="dimmed">
@@ -180,7 +181,7 @@ export function SupervisionPage() {
             Toutes les caméras envoient des images.
           </Text>
         ) : (
-          <Table verticalSpacing="sm">
+          <Table verticalSpacing="sm" styles={CHARTE_TABLE_STYLES}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Caméra</Table.Th>
