@@ -166,6 +166,26 @@ async function upsertSettings(): Promise<void> {
       value: 30,
       description: "Durée de la période de grâce après la fin d'un abonnement (jours)",
     },
+    {
+      key: "retention.compression_enabled",
+      value: true,
+      description: "Compression des images anciennes (version dérivée, original conservé)",
+    },
+    {
+      key: "retention.compression_after_days",
+      value: 7,
+      description: "Âge minimum d'une image avant compression (jours)",
+    },
+    {
+      key: "retention.compression_batch_size",
+      value: 200,
+      description: "Nombre max d'images compressées par passage",
+    },
+    {
+      key: "retention.compression_quality",
+      value: 70,
+      description: "Qualité de la version compressée (1-100)",
+    },
   ];
   for (const s of settings) {
     await prisma.setting.upsert({

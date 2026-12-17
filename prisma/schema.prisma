@@ -563,6 +563,7 @@ model Image {
   objectKey        String      @map("object_key") @db.VarChar(400) // chemin dans MinIO
   thumbnailKey     String?     @map("thumbnail_key") @db.VarChar(400)
   compressedKey    String?     @map("compressed_key") @db.VarChar(400)
+  compressedAt     DateTime?   @map("compressed_at") @db.Timestamptz(6) // version compressée produite (CON-03)
   format           ImageFormat
   width            Int
   height           Int
