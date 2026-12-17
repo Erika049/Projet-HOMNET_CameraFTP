@@ -24,6 +24,7 @@ import {
   type ImageFormat,
   MANDATORY_IMAGE_FORMATS,
   RECEPTION_MAX_FILE_SIZE_MB,
+  RECEPTION_QUARANTINE_RETENTION_DAYS,
   RECEPTION_SETTINGS,
   SETTING_VALUE_SCHEMAS,
 } from "@camera-ftp/shared";
@@ -183,6 +184,15 @@ const RECEPTION_FIELDS: FieldDef[] = [
     label: "Formats acceptés",
     kind: "formats",
     hint: "JPEG et PNG sont toujours acceptés.",
+  },
+  {
+    key: RECEPTION_SETTINGS.quarantineRetentionDays,
+    label: "Conservation des fichiers refusés",
+    kind: "number",
+    min: RECEPTION_QUARANTINE_RETENTION_DAYS.min,
+    max: RECEPTION_QUARANTINE_RETENTION_DAYS.max,
+    suffix: " j",
+    hint: "Fichiers mis en quarantaine à la réception, gardés pour le diagnostic puis supprimés automatiquement. Le journal de réception est conservé.",
   },
   {
     key: CAMERA_ACTIVITY_SETTINGS.offlineMissedCaptures,

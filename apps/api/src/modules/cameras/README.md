@@ -75,7 +75,8 @@ Responsable : Erika DZEMAZO
 - Les images restent rattachées au client qui les a reçues : le nouveau propriétaire ne voit
   jamais les anciennes. L'ancien les consulte encore dans sa galerie (« Caméras transférées »,
   `GET /api/v1/portal/cameras/former`) jusqu'à J+30 ; vidéos, exports et protections restent
-  réservés au propriétaire actuel. La suppression à J+30 relève de CON-08.
+  réservés au propriétaire actuel. La suppression à J+30 (CON-08) est faite par le module
+  `purges` (voir son README).
 - Dossiers du jour uniques par caméra, **client** et jour : le jour d'un transfert, les
   images du nouveau propriétaire ouvrent leur propre dossier.
 

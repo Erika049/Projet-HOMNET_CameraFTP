@@ -56,5 +56,20 @@ jobs:
       - run: npm run lint --if-present
       - run: npm run typecheck --if-present
       - run: npm test --if-present
+      # Les purges (e2e) suppriment de vrais objets : MinIO, avec les identifiants de
+      # test/support/test-env.ts. Un service GitHub ne peut pas lancer « minio server ».
+      # minio/minio n'est plus publié sur Docker Hub : reconstruction communautaire pgsty/silo,
+      # même commande et mêmes variables (image du poste de développement).
+      - name: Start MinIO
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=cameraftp -e MINIO_ROOT_PASSWORD=cameraftp-secret \
+            pgsty/silo:latest server /data
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:9000/minio/health/live && exit 0
+            sleep 2
+          done
+          docker logs minio
+          exit 1
       - run: npm run test:e2e --if-present
       - run: npm run build --if-present

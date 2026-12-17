@@ -15,7 +15,13 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { PlanCreateInput, PlanSummary, PlanUpdateInput } from "@camera-ftp/shared";
+import {
+  bytesToGo,
+  goToBytes,
+  type PlanCreateInput,
+  type PlanSummary,
+  type PlanUpdateInput,
+} from "@camera-ftp/shared";
 import { IconAlert, IconCopy, IconPlus } from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
 import { formatBytes, formatNumber } from "../../../lib/format";
@@ -157,7 +163,7 @@ function draftFrom(plan: PlanSummary | null): Record<string, number | string | b
     maxImageHeight: plan.maxImageHeight,
     retentionDays: plan.retentionDays,
     extendedRetentionDays: plan.extendedRetentionDays,
-    storageQuotaGo: plan.storageQuotaBytes === null ? null : plan.storageQuotaBytes / 1e9,
+    storageQuotaGo: plan.storageQuotaBytes === null ? null : bytesToGo(plan.storageQuotaBytes),
     maxConcurrentVideoJobs: plan.maxConcurrentVideoJobs,
     maxVideoPeriodHours: plan.maxVideoPeriodHours,
     maxStoredVideos: plan.maxStoredVideos,
@@ -236,7 +242,7 @@ export function OffersPage() {
     }
     const go = draft.storageQuotaGo;
     body.storageQuotaBytes =
-      go === "" || go === null || go === undefined ? null : Math.round(Number(go) * 1e9);
+      go === "" || go === null || go === undefined ? null : goToBytes(Number(go));
     return body;
   };
 
@@ -329,7 +335,7 @@ export function OffersPage() {
         {EDITABLE_FIELDS.slice(0, 6).map((f) => fieldInput(f))}
         <NumberInput
           label="Stockage (Go)"
-          description="vide = illimité"
+          description="1 Go = 1 024 Mo · vide = illimité"
           value={
             draft.storageQuotaGo === null || draft.storageQuotaGo === undefined
               ? ""

@@ -88,6 +88,40 @@ export interface PlanSummary {
   clientCount: number;
 }
 
+/**
+ * Unité de stockage de la plateforme : 1 Go = 1 024 Mo = 1 073 741 824 octets (unités binaires).
+ * Elle sert partout : saisie des offres, quota appliqué à la réception, affichages et alertes,
+ * comme la taille maximale d'une image (1 Mo = 1 048 576 octets).
+ */
+export const BYTES_PER_GO = 1024 ** 3;
+
+/** Go saisis → octets enregistrés (arrondis à l'octet). */
+export function goToBytes(go: number): number {
+  return Math.round(go * BYTES_PER_GO);
+}
+
+/** Octets enregistrés → Go affichés dans un formulaire. */
+export function bytesToGo(bytes: number): number {
+  return bytes / BYTES_PER_GO;
+}
+
+const STORAGE_UNITS = ["o", "Ko", "Mo", "Go", "To", "Po"] as const;
+
+/**
+ * « 5 Go », « 4,8 Go », « 512 Mo », « 1,5 To » : une décimale au plus, unités binaires
+ * (`BYTES_PER_GO`). Format commun aux messages et notifications produits par le serveur.
+ */
+export function formatStorageSize(bytes: number): string {
+  let value = Math.max(0, bytes);
+  let unit = 0;
+  while (value >= 1024 && unit < STORAGE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const rounded = value.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  return `${rounded} ${STORAGE_UNITS[unit]}`;
+}
+
 export const planUpdateSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   description: z.string().trim().max(500).nullable().optional(),
@@ -287,12 +321,32 @@ export const IMAGE_FORMAT_LABELS: Record<ImageFormat, string> = {
 export const RECEPTION_SETTINGS = {
   maxFileSizeMb: "reception.max_file_size_mb",
   allowedFormats: "reception.allowed_formats",
+  quarantineRetentionDays: "reception.quarantine_retention_days",
 } as const;
 
 export const RECEPTION_DEFAULTS = {
   maxFileSizeMb: 5,
   allowedFormats: [...MANDATORY_IMAGE_FORMATS] as ImageFormat[],
+  quarantineRetentionDays: 30,
 };
+
+/**
+ * Conservation des fichiers refusés en quarantaine, en jours : le temps du diagnostic par
+ * HOMNET (§11), puis suppression automatique. Le journal de réception, lui, est conservé.
+ */
+export const RECEPTION_QUARANTINE_RETENTION_DAYS = { min: 1, max: 365 } as const;
+
+export const receptionQuarantineRetentionSchema = z
+  .number("Durée invalide.")
+  .int("Nombre entier de jours.")
+  .min(
+    RECEPTION_QUARANTINE_RETENTION_DAYS.min,
+    `Au moins ${RECEPTION_QUARANTINE_RETENTION_DAYS.min} jour.`,
+  )
+  .max(
+    RECEPTION_QUARANTINE_RETENTION_DAYS.max,
+    `${RECEPTION_QUARANTINE_RETENTION_DAYS.max} jours au plus.`,
+  );
 
 /** Bornes de la taille maximale d'une image, en mégaoctets (Mo = 1 048 576 octets). */
 export const RECEPTION_MAX_FILE_SIZE_MB = { min: 1, max: 20 } as const;
@@ -356,6 +410,7 @@ export function cameraOfflineDelaySeconds(
 export const SETTING_VALUE_SCHEMAS: Record<string, z.ZodType> = {
   [RECEPTION_SETTINGS.maxFileSizeMb]: receptionMaxFileSizeSchema,
   [RECEPTION_SETTINGS.allowedFormats]: receptionAllowedFormatsSchema,
+  [RECEPTION_SETTINGS.quarantineRetentionDays]: receptionQuarantineRetentionSchema,
   [CAMERA_ACTIVITY_SETTINGS.offlineMissedCaptures]: cameraOfflineMissedCapturesSchema,
   [CAMERA_ACTIVITY_SETTINGS.offlineMinMinutes]: cameraOfflineMinMinutesSchema,
 };

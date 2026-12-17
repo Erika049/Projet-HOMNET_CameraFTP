@@ -67,7 +67,8 @@ SFTPGo. L'architecture cible prévoit MinIO pour toutes les images.
   `ingestion`.
 - Le worker contrôle le fichier (émetteur, abonnement, taille, image complète, format autorisé,
   doublon). Un fichier refusé est copié sous `quarantine/<caméra>/AAAA/MM/JJ/`, tracé dans
-  `reception_logs`, puis retiré de `incoming/` ; un doublon est supprimé et tracé. Une image
+  `reception_logs`, puis retiré de `incoming/` (supprimé de la quarantaine après
+  `reception.quarantine_retention_days`, 30 jours par défaut) ; un doublon est supprimé et tracé. Une image
   acceptée est classée sous `clients/<login>/…` (CAM-05).
 
 **Conséquences.**
