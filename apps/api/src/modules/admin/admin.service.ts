@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Logger } from "@nestjs/common";
+import { HttpStatus, Inject, Injectable, Logger } from "@nestjs/common";
 import type {
   CameraInterruption,
   CameraInterruptionPage,
@@ -32,6 +32,7 @@ import { AuditService } from "../audit/audit.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { CameraTransferAccountsService } from "../cameras/camera-transfer-accounts.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import { EXPORT_JOB_QUEUE, type ExportJobQueue } from "../exports/export-job.queue";
 
 const DAY_MS = 86_400_000;
 const DOUALA_OFFSET_MS = 60 * 60 * 1000; // Africa/Douala = UTC+1, sans heure d'été
@@ -87,6 +88,7 @@ export class AdminConsoleService {
     private readonly notifications: NotificationsService,
     private readonly settings: PlatformSettingsService,
     private readonly transferAccounts: CameraTransferAccountsService,
+    @Inject(EXPORT_JOB_QUEUE) private readonly exportJobs: ExportJobQueue,
   ) {}
 
   private readonly logger = new Logger(AdminConsoleService.name);
@@ -601,6 +603,9 @@ export class AdminConsoleService {
       clientId: request.clientId,
       reason,
     });
+    if (status === "APPROVED") {
+      await this.exportJobs.enqueue({ exportRequestId: id });
+    }
   }
 
   async reviewEvidence(

@@ -2,11 +2,14 @@ import "./load-env";
 import { PrismaClient } from "@prisma/client";
 import {
   CAMERA_ALERTS_QUEUE,
+  EXPORT_JOB_NAME,
+  EXPORTS_QUEUE,
   INGESTION_QUEUE,
   ingestionJobDataSchema,
   TIMELAPSE_QUEUE,
   VIDEO_CADENCES,
   VIDEO_EVENTS_QUEUE,
+  type ExportJobData,
   type TimelapseJobData,
   type VideoCadence,
 } from "@camera-ftp/shared";
@@ -22,6 +25,8 @@ import {
 import { BullIngestionAlerts } from "./queues/ingestion/bull-ingestion-alerts";
 import { sweepIncoming } from "./queues/ingestion/ingestion-sweep";
 import { PrismaIngestionRepository } from "./queues/ingestion/prisma-ingestion.repository";
+import { PrismaExportRepository } from "./queues/exports/prisma-export.repository";
+import { ExportProcessor } from "./queues/exports/export.processor";
 import { PrismaTimelapseRepository } from "./queues/timelapse/prisma-timelapse.repository";
 import { BullTimelapseEvents } from "./queues/timelapse/bull-timelapse-events";
 import {
@@ -32,6 +37,17 @@ import {
 function integerFromEnv(name: string, fallback: number): number {
   const value = Number(process.env[name] ?? fallback);
   return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+
+function exportJobData(value: unknown): ExportJobData {
+  if (typeof value !== "object" || value === null) {
+    throw new Error("Les données du job d'export sont invalides.");
+  }
+  const data = value as Record<string, unknown>;
+  if (typeof data.exportRequestId !== "string" || data.exportRequestId.length === 0) {
+    throw new Error("Les données du job d'export sont invalides.");
+  }
+  return { exportRequestId: data.exportRequestId };
 }
 
 function timelapseJobData(value: unknown): TimelapseJobData {
@@ -105,6 +121,12 @@ async function start(): Promise<void> {
     storage,
     ffmpeg,
     new BullTimelapseEvents(videoEventsQueue),
+    { tempRoot: process.env.WORKER_TMP_DIR || undefined },
+  );
+
+  const exportProcessor = new ExportProcessor(
+    new PrismaExportRepository(prisma),
+    storage,
     { tempRoot: process.env.WORKER_TMP_DIR || undefined },
   );
 
@@ -185,6 +207,18 @@ async function start(): Promise<void> {
   void sweep();
   const sweepTimer = setInterval(() => void sweep(), sweepEveryMs);
 
+  const exportWorker = new Worker(
+    EXPORTS_QUEUE,
+    async (job) => {
+      if (job.name !== EXPORT_JOB_NAME) return;
+      return exportProcessor.process(exportJobData(job.data));
+    },
+    {
+      connection,
+      concurrency: integerFromEnv("EXPORT_CONCURRENCY", 1),
+    },
+  );
+
   let shuttingDown = false;
 
   async function shutdown(): Promise<void> {
@@ -197,6 +231,7 @@ async function start(): Promise<void> {
       ingestionQueue.close(),
       cameraAlertsQueue.close(),
       videoEventsQueue.close(),
+      exportWorker.close(),
     ]);
     await prisma.$disconnect();
     await connection.quit();
@@ -212,6 +247,18 @@ async function start(): Promise<void> {
 
   worker.on("error", (error) => {
     console.error("Erreur du worker timelapse.", error);
+  });
+
+  exportWorker.on("completed", (job) => {
+    console.info(`Job export ${job.id ?? "inconnu"} terminé.`);
+  });
+
+  exportWorker.on("failed", (job, error) => {
+    console.error(`Job export ${job?.id ?? "inconnu"} échoué.`, error);
+  });
+
+  exportWorker.on("error", (error) => {
+    console.error("Erreur du worker exports.", error);
   });
 
   process.on("SIGINT", () => {
