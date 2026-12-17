@@ -21,6 +21,7 @@ import type {
   StaffMember,
   StaffUpdateInput,
   SubscriptionAssignInput,
+  SubscriptionActionInput,
   SubscriptionChangeInput,
   SubscriptionRenewInput,
 } from "@camera-ftp/shared";
@@ -125,6 +126,10 @@ export const clientsApi = {
     api<ClientDetail>(`/admin/clients/${id}/subscription/renew`, { method: "POST", body }),
   changeSubscription: (id: string, body: SubscriptionChangeInput) =>
     api<ClientDetail>(`/admin/clients/${id}/subscription/change`, { method: "POST", body }),
+  suspendSubscription: (id: string, body: SubscriptionActionInput) =>
+    api<ClientDetail>(`/admin/clients/${id}/subscription/suspend`, { method: "POST", body }),
+  reactivateSubscription: (id: string, body: SubscriptionActionInput) =>
+    api<ClientDetail>(`/admin/clients/${id}/subscription/reactivate`, { method: "POST", body }),
 };
 
 export const accountApi = {

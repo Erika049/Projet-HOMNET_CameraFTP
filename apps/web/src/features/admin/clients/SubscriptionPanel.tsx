@@ -51,6 +51,8 @@ export function SubscriptionPanel({
   canManage: boolean;
 }) {
   const [mode, setMode] = useState<Mode | null>(null);
+  const [statusAction, setStatusAction] = useState<"suspend" | "reactivate" | null>(null);
+  const [statusReason, setStatusReason] = useState("");
   const sub = client.subscription;
   const editable = canManage && (client.status === "ACTIVE" || client.status === "DEACTIVATED");
 
@@ -88,6 +90,16 @@ export function SubscriptionPanel({
                   Changer d'offre
                 </Button>
               )}
+              {(sub.status === "ACTIVE" || sub.status === "GRACE_PERIOD") && (
+                <Button variant="default" c="red" onClick={() => setStatusAction("suspend")}>
+                  Suspendre
+                </Button>
+              )}
+              {sub.status === "SUSPENDED" && (
+                <Button variant="default" onClick={() => setStatusAction("reactivate")}>
+                  Réactiver
+                </Button>
+              )}
             </Group>
           )}
           <History subscription={sub} />
@@ -106,7 +118,94 @@ export function SubscriptionPanel({
       )}
 
       {mode && <SubscriptionModal client={client} mode={mode} onClose={() => setMode(null)} />}
+      {statusAction && (
+        <StatusActionModal
+          client={client}
+          action={statusAction}
+          reason={statusReason}
+          onReason={setStatusReason}
+          onClose={() => {
+            setStatusAction(null);
+            setStatusReason("");
+          }}
+        />
+      )}
     </Paper>
+  );
+}
+
+/** Suspension / réactivation : motif obligatoire, tracé au journal d'audit (§13.2). */
+function StatusActionModal({
+  client,
+  action,
+  reason,
+  onReason,
+  onClose,
+}: {
+  client: ClientDetail;
+  action: "suspend" | "reactivate";
+  reason: string;
+  onReason: (v: string) => void;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const suspend = action === "suspend";
+  const save = useMutation({
+    mutationFn: () =>
+      suspend
+        ? clientsApi.suspendSubscription(client.id, { reason: reason.trim() })
+        : clientsApi.reactivateSubscription(client.id, { reason: reason.trim() }),
+    onSuccess: async (detail) => {
+      queryClient.setQueryData(["client", client.id], detail);
+      await queryClient.invalidateQueries({ queryKey: ["admin", "clients"] });
+      onClose();
+    },
+  });
+
+  return (
+    <Modal
+      opened
+      onClose={onClose}
+      title={
+        <Text fw={700} size="lg">
+          {suspend ? "Suspendre l'abonnement" : "Réactiver l'abonnement"}
+        </Text>
+      }
+      centered
+    >
+      <Stack>
+        <Text size="sm" c="dimmed">
+          {suspend
+            ? "La suspension coupe immédiatement les droits de l'offre côté client (conservation standard). L'abonnement et son échéance sont conservés."
+            : "La réactivation rend les droits de l'offre au client, aux mêmes dates."}
+        </Text>
+        <Textarea
+          label="Motif"
+          placeholder={suspend ? "Motif de la suspension…" : "Motif de la réactivation…"}
+          value={reason}
+          onChange={(e) => onReason(e.currentTarget.value)}
+          maxLength={500}
+          autosize
+          minRows={2}
+        />
+        {save.isError && (
+          <Alert color="red">{errorMessage(save.error)}</Alert>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button
+            color={suspend ? "red" : undefined}
+            loading={save.isPending}
+            disabled={reason.trim().length < 3}
+            onClick={() => save.mutate()}
+          >
+            {suspend ? "Suspendre" : "Réactiver"}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
   );
 }
 

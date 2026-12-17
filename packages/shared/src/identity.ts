@@ -381,6 +381,7 @@ export interface ClientSummary {
   phone: string;
   status: ClientStatus;
   accessEndsAt: string | null;
+  offerName: string | null;
   createdAt: string;
 }
 
@@ -470,6 +471,12 @@ export const subscriptionChangeSchema = z.object({
   priceAmount: subscriptionTermsSchema.shape.priceAmount,
 });
 export type SubscriptionChangeInput = z.input<typeof subscriptionChangeSchema>;
+
+/** Suspension ou réactivation d'un abonnement : motif obligatoire, tracé au journal. */
+export const subscriptionActionSchema = z.object({
+  reason: z.string().trim().min(3, "Motif requis.").max(500),
+});
+export type SubscriptionActionInput = z.input<typeof subscriptionActionSchema>;
 
 export interface ClientDetail extends ClientSummary {
   address: string | null;

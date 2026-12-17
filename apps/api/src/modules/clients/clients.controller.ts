@@ -24,6 +24,7 @@ import {
   type MyAccount,
   type Paginated,
   subscriptionAssignSchema,
+  subscriptionActionSchema,
   subscriptionChangeSchema,
   subscriptionRenewSchema,
   terminationSchema,
@@ -224,6 +225,36 @@ export class ClientsAdminController {
     @ReqMeta() meta: RequestMeta,
   ): Promise<ClientDetail> {
     await this.subscriptions.change(user, id, body.planId, body.reason, body.priceAmount, meta);
+    return this.clients.detail(id);
+  }
+
+  @Post(":id/subscription/suspend")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Suspend l'abonnement : les droits de l'offre sont coupés" })
+  async suspendSubscription(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionActionSchema))
+    body: z.output<typeof subscriptionActionSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientDetail> {
+    await this.subscriptions.setStatus(user, id, "suspend", body.reason, meta);
+    return this.clients.detail(id);
+  }
+
+  @Post(":id/subscription/reactivate")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Réactive un abonnement suspendu" })
+  async reactivateSubscription(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionActionSchema))
+    body: z.output<typeof subscriptionActionSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientDetail> {
+    await this.subscriptions.setStatus(user, id, "reactivate", body.reason, meta);
     return this.clients.detail(id);
   }
 }

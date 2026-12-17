@@ -346,7 +346,11 @@ export class PortalService {
 
   private async retentionDays(clientId: string): Promise<number> {
     const subscription = await this.repository.findLatestSubscription(clientId);
-    if (!subscription) return PORTAL_RETENTION_STANDARD_DAYS;
+    // Seuls les statuts donnant droit aux prestations comptent (§13.2) :
+    // un abonnement expiré, suspendu ou résilié ramène au standard.
+    if (!subscription || !["ACTIVE", "GRACE_PERIOD"].includes(subscription.status)) {
+      return PORTAL_RETENTION_STANDARD_DAYS;
+    }
     return Math.max(0, subscription.plan.retentionDays + subscription.plan.extendedRetentionDays);
   }
 

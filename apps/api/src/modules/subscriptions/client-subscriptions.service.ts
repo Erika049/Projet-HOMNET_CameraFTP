@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import type { Plan, Prisma, SubscriptionStatus } from "@prisma/client";
+import { SubscriptionStatus } from "@prisma/client";
+import type { Plan, Prisma } from "@prisma/client";
 import type {
   ClientSubscription,
   SubscriptionEventKind,
@@ -284,6 +285,58 @@ export class ClientSubscriptionsService {
             ? `La durée de conservation de vos images passe de ${before} à ${after} jours.`
             : "",
       },
+    });
+  }
+
+  /**
+   * Suspend ou réactive l'abonnement ouvert du client (décision HOMNET, §13.2).
+   * La suspension coupe les droits de l'offre côté portail ; la réactivation
+   * restaure le statut ACTIF avec les mêmes dates.
+   */
+  async setStatus(
+    actor: AuthUser,
+    clientId: string,
+    action: "suspend" | "reactivate",
+    reason: string,
+    meta: RequestMeta,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (db) => {
+      const client = await this.findClient(db, clientId);
+      const current = await this.requireOpen(db, clientId);
+      const target =
+        action === "suspend" ? SubscriptionStatus.SUSPENDED : SubscriptionStatus.ACTIVE;
+      const allowedFrom: SubscriptionStatus[] =
+        action === "suspend"
+          ? [SubscriptionStatus.ACTIVE, SubscriptionStatus.GRACE_PERIOD]
+          : [SubscriptionStatus.SUSPENDED];
+      if (!allowedFrom.includes(current.status)) {
+        throw unprocessable(
+          "SUBSCRIPTION_STATE",
+          action === "suspend"
+            ? "Seul un abonnement actif peut être suspendu."
+            : "Seul un abonnement suspendu peut être réactivé.",
+        );
+      }
+      await db.subscription.update({
+        where: { id: current.id },
+        data: { status: target },
+      });
+      await this.audit.record(
+        {
+          action: `subscription.${action === "suspend" ? "suspended" : "reactivated"}`,
+          actor: actorOf(actor),
+          meta,
+          target: {
+            type: "subscription",
+            id: current.id,
+            label: `${client.code} · ${current.plan.name}`,
+          },
+          clientId,
+          reason,
+          metadata: { from: current.status, to: target },
+        },
+        db,
+      );
     });
   }
 

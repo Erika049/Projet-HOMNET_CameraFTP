@@ -132,6 +132,7 @@ export function ClientsListPage() {
                 <Table.Th>Client</Table.Th>
                 <Table.Th>Contact</Table.Th>
                 <Table.Th>Identifiant</Table.Th>
+                <Table.Th>Offre</Table.Th>
                 <Table.Th>État</Table.Th>
                 <Table.Th />
               </Table.Tr>
@@ -155,6 +156,11 @@ export function ClientsListPage() {
                   </Table.Td>
                   <Table.Td ff="monospace" fz="sm">
                     {c.login}
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size="sm" c={c.offerName ? undefined : "dimmed"}>
+                      {c.offerName ?? "Standard"}
+                    </Text>
                   </Table.Td>
                   <Table.Td>
                     <ClientStatusBadge status={c.status} accessEndsAt={c.accessEndsAt} />

@@ -12,7 +12,7 @@ import type {
   MyAccount,
   Paginated,
 } from "@camera-ftp/shared";
-import { type Client, Prisma, type User } from "@prisma/client";
+import { type Client, Prisma, type SubscriptionStatus, type User } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { conflict, notFound, unprocessable } from "../../common/errors";
 import type { RequestMeta } from "../../common/request-meta";
@@ -80,9 +80,15 @@ export class ClientsService {
         orderBy: { code: "asc" },
         skip: (page - 1) * limit,
         take: limit,
+        include: { subscriptions: OPEN_SUBSCRIPTION_INCLUDE },
       }),
     ]);
-    return { items: rows.map(toSummary), total, page, limit };
+    return {
+      items: rows.map((c) => toSummary(c, offerNameOf(c))),
+      total,
+      page,
+      limit,
+    };
   }
 
   async detail(id: string): Promise<ClientDetail> {
@@ -113,7 +119,12 @@ export class ClientsService {
       };
     }
     const subscription = await this.subscriptions.current(id);
-    return { ...toSummary(client), ...detailFields(client), account, subscription };
+    return {
+      ...toSummary(client, subscription?.planName ?? null),
+      ...detailFields(client),
+      account,
+      subscription,
+    };
   }
 
   async activity(id: string, limit = 5): Promise<AuditLogEntry[]> {
@@ -714,7 +725,25 @@ export class ClientsService {
   }
 }
 
-function toSummary(c: Client): ClientSummary {
+/** Abonnement « courant » pour affichage : statut donnant droit ou suspendu. */
+const OPEN_SUBSCRIPTION_INCLUDE = {
+  where: {
+    status: { in: ["ACTIVE", "GRACE_PERIOD", "SUSPENDED"] as SubscriptionStatus[] },
+  },
+  orderBy: { startsAt: "desc" as const },
+  take: 1,
+  include: { plan: { select: { name: true } } },
+};
+
+type ClientWithOffer = Client & {
+  subscriptions?: { plan: { name: string } }[];
+};
+
+function offerNameOf(c: ClientWithOffer): string | null {
+  return c.subscriptions?.[0]?.plan.name ?? null;
+}
+
+function toSummary(c: ClientWithOffer, offerName: string | null = null): ClientSummary {
   return {
     id: c.id,
     code: c.code,
@@ -725,6 +754,7 @@ function toSummary(c: Client): ClientSummary {
     phone: c.phone,
     status: c.status,
     accessEndsAt: c.accessEndsAt?.toISOString() ?? null,
+    offerName,
     createdAt: c.createdAt.toISOString(),
   };
 }
