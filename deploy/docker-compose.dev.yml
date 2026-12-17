@@ -32,8 +32,10 @@ services:
       timeout: 5s
       retries: 5
 
+  # minio/minio n'est plus publié sur Docker Hub : reconstruction communautaire pgsty/silo
+  # (mêmes commande, variables, API S3 et console). Même image que la CI.
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:latest
     container_name: camera-ftp-minio
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -45,7 +47,7 @@ services:
     volumes:
       - minio-data:/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "silo", "healthcheck", "ready"]
       interval: 10s
       timeout: 5s
       retries: 5
