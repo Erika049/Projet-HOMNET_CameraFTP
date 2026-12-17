@@ -20,6 +20,9 @@ import {
   demandeActionSchema,
   interruptionQuerySchema,
   DEMANDE_KINDS,
+  evidenceLiftSchema,
+  evidenceRenewSchema,
+  evidenceValidateSchema,
   settingUpdateSchema,
   type CameraInterruptionPage,
   type DashboardResponse,
@@ -27,6 +30,9 @@ import {
   type DemandeKind,
   type DemandePage,
   type DemandeQuery,
+  type EvidenceLiftInput,
+  type EvidenceRenewInput,
+  type EvidenceValidateInput,
   type SettingItem,
   type SupervisionResponse,
 } from "@camera-ftp/shared";
@@ -105,14 +111,20 @@ export class AdminConsoleController {
   @Post("requests/evidence/:id/validate")
   @HttpCode(200)
   @RequirePermissions("exports.validate")
-  @ApiOperation({ summary: "Valide une demande de protection des preuves" })
+  @ApiOperation({
+    summary: "Valide une demande de protection des preuves avec sa durée (CON-06)",
+  })
   @ApiParam({ name: "id", format: "uuid" })
   validateEvidence(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(evidenceValidateSchema)) body: EvidenceValidateInput,
     @ReqMeta() meta: RequestMeta,
   ) {
-    return this.console.reviewEvidence(user, id, "ACTIVE", null, meta);
+    return this.console.reviewEvidence(user, id, "ACTIVE", body.reason ?? null, meta, {
+      protectedDays: body.protectedDays,
+      isPaid: body.isPaid,
+    });
   }
 
   @Post("requests/evidence/:id/reject")
@@ -139,6 +151,35 @@ export class AdminConsoleController {
     query: z.output<typeof interruptionQuerySchema>,
   ): Promise<CameraInterruptionPage> {
     return this.console.interruptions(query);
+  }
+
+  @Post("requests/evidence/:id/renew")
+  @HttpCode(200)
+  @RequirePermissions("exports.validate")
+  @ApiOperation({ summary: "Accorde un renouvellement de protection des preuves (CON-06)" })
+  @ApiParam({ name: "id", format: "uuid" })
+  renewEvidence(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(evidenceRenewSchema)) body: EvidenceRenewInput,
+    @ReqMeta() meta: RequestMeta,
+  ) {
+    return this.console.renewEvidence(user, id, body.protectedDays, meta);
+  }
+
+  @Post("requests/evidence/:id/lift")
+  @HttpCode(200)
+  @RequirePermissions("exports.validate")
+  @ApiOperation({ summary: "Lève une protection des preuves active (CON-06)" })
+  @ApiParam({ name: "id", format: "uuid" })
+  @ApiUnprocessableEntityResponse({ description: "Motif de levée requis." })
+  liftEvidence(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(evidenceLiftSchema)) body: EvidenceLiftInput,
+    @ReqMeta() meta: RequestMeta,
+  ) {
+    return this.console.liftEvidence(user, id, body.reason, meta);
   }
 
   @Post("supervision/incidents/:cameraId/notify")

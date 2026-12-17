@@ -24,6 +24,7 @@ import type {
   DownloadLink,
   DemandePage,
   DemandeQuery,
+  EvidenceValidateInput,
   PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
@@ -127,10 +128,17 @@ export const consoleApi = {
     api<void>(`/admin/requests/exports/${id}/approve`, { method: "POST" }),
   rejectExport: (id: string, reason: string) =>
     api<void>(`/admin/requests/exports/${id}/reject`, { method: "POST", body: { reason } }),
-  validateEvidence: (id: string) =>
-    api<void>(`/admin/requests/evidence/${id}/validate`, { method: "POST" }),
+  validateEvidence: (id: string, body: EvidenceValidateInput) =>
+    api<void>(`/admin/requests/evidence/${id}/validate`, { method: "POST", body }),
   rejectEvidence: (id: string, reason: string) =>
     api<void>(`/admin/requests/evidence/${id}/reject`, { method: "POST", body: { reason } }),
+  renewEvidence: (id: string, protectedDays: number) =>
+    api<void>(`/admin/requests/evidence/${id}/renew`, {
+      method: "POST",
+      body: { protectedDays },
+    }),
+  liftEvidence: (id: string, reason: string) =>
+    api<void>(`/admin/requests/evidence/${id}/lift`, { method: "POST", body: { reason } }),
 
   supervision: () => api<SupervisionResponse>("/admin/supervision"),
 
