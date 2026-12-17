@@ -24,9 +24,10 @@ import type {
   UpdateCameraInput,
 } from "@camera-ftp/shared";
 import { randomUUID } from "node:crypto";
-import { AppException, conflict, notFound } from "../../common/errors";
+import { AppException, conflict, notFound, unprocessable } from "../../common/errors";
 import type { CameraStatus } from "@prisma/client";
 import type { RequestMeta } from "../../common/request-meta";
+import { PrismaService } from "../../database/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { CamerasPresenter } from "./cameras.presenter";
@@ -41,6 +42,7 @@ export class CamerasService {
     private readonly presenter: CamerasPresenter,
     private readonly transferAccounts: CameraTransferAccountsService,
     private readonly audit: AuditService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async list(input: CameraListInput): Promise<CameraListPage> {
@@ -67,6 +69,9 @@ export class CamerasService {
         message: "Le client propriétaire est introuvable.",
       });
     }
+
+    const captureInterval = input.captureIntervalSeconds ?? 3;
+    await this.assertPlanQuotas(input.clientId, captureInterval);
 
     const cameraId = randomUUID();
     const protocol = input.transferProtocol ?? "SFTP";
@@ -98,7 +103,7 @@ export class CamerasService {
           resolutionWidth: input.resolutionWidth,
           resolutionHeight: input.resolutionHeight,
           protocol,
-          captureIntervalSeconds: input.captureIntervalSeconds ?? 3,
+          captureIntervalSeconds: captureInterval,
         },
         transferAccount.record,
       );
@@ -118,6 +123,45 @@ export class CamerasService {
     }
   }
 
+  /** Offre en cours du client (ACTIVE ou GRACE_PERIOD) — null si aucune. */
+  private async activePlan(clientId: string) {
+    const subscription = await this.prisma.subscription.findFirst({
+      where: { clientId, status: { in: ["ACTIVE", "GRACE_PERIOD"] } },
+      orderBy: { startsAt: "desc" },
+      include: { plan: true },
+    });
+    return subscription?.plan ?? null;
+  }
+
+  /**
+   * Applique les limites d'offre du client à la création d'une caméra (ABO-03, §13.4) :
+   * nombre maximal de caméras et intervalle minimal de capture. Sans abonnement actif,
+   * aucune limite n'est appliquée (accès standard).
+   */
+  private async assertPlanQuotas(clientId: string, captureIntervalSec: number): Promise<void> {
+    const plan = await this.activePlan(clientId);
+    if (!plan) return;
+
+    if (plan.minCaptureIntervalSec > captureIntervalSec) {
+      throw unprocessable(
+        "CAMERA_INTERVAL_QUOTA_EXCEEDED",
+        `L'offre « ${plan.name} » exige un intervalle de capture d'au moins ${plan.minCaptureIntervalSec} s.`,
+      );
+    }
+
+    if (plan.maxCameras !== null) {
+      const count = await this.prisma.camera.count({
+        where: { clientId, status: { not: "DETACHED" } },
+      });
+      if (count >= plan.maxCameras) {
+        throw unprocessable(
+          "CAMERA_COUNT_QUOTA_EXCEEDED",
+          `L'offre « ${plan.name} » est limitée à ${plan.maxCameras} caméra(s) ; le client en possède déjà ${count}.`,
+        );
+      }
+    }
+  }
+
   async update(id: string, input: UpdateCameraInput): Promise<CameraItem> {
     const existing = await this.repository.findDetail(id);
     if (!existing) throw this.notFound();
@@ -132,6 +176,13 @@ export class CamerasService {
     if (input.transferProtocol !== undefined) data.protocol = input.transferProtocol;
     if (input.captureIntervalSeconds !== undefined) {
       data.captureIntervalSeconds = input.captureIntervalSeconds;
+      const plan = existing.clientId ? await this.activePlan(existing.clientId) : null;
+      if (plan && plan.minCaptureIntervalSec > input.captureIntervalSeconds) {
+        throw unprocessable(
+          "CAMERA_INTERVAL_QUOTA_EXCEEDED",
+          `L'offre « ${plan.name} » exige un intervalle de capture d'au moins ${plan.minCaptureIntervalSec} s.`,
+        );
+      }
     }
 
     // Le compte de transfert suit le protocole avant l'enregistrement : jamais de caméra
