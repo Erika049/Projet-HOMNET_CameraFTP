@@ -1,6 +1,7 @@
 import type TestAgent from "supertest/lib/agent";
 import { ClientLifecycleHooks } from "../src/modules/clients/client-lifecycle.hooks";
 import { ClientsService } from "../src/modules/clients/clients.service";
+import { SubscriptionLifecycleService } from "../src/modules/subscriptions/subscription-lifecycle.service";
 import {
   createTestApp,
   createUser,
@@ -771,6 +772,115 @@ describe("Clients et comptes (e2e)", () => {
         .post(`/api/v1/admin/clients/${client.id}/subscription/change`)
         .send({ planId: largePlanId, reason: "Essai" })
         .expect(403);
+    });
+
+    it("ABO-02 : rappel avant échéance, période de grâce de 30 jours puis expiration", async () => {
+      const client = await createActiveClient();
+      const lifecycle = ctx.app.get(SubscriptionLifecycleService);
+      const events = async (event: string) =>
+        ctx.prisma.notification.count({ where: { clientId: client.id, event } });
+
+      // Échéance dans 5 jours : un seul rappel (seuil 7 jours), pas de doublon au passage suivant.
+      const endsAt = new Date(Date.now() + 5 * 86_400_000);
+      await ctx.prisma.subscription.updateMany({
+        where: { clientId: client.id },
+        data: { endsAt },
+      });
+      await lifecycle.advance();
+      await lifecycle.advance();
+      expect(await events("subscription.expiring")).toBeGreaterThan(0);
+      const reminders = await events("subscription.expiring");
+      await lifecycle.advance();
+      expect(await events("subscription.expiring")).toBe(reminders);
+
+      // Échéance passée : période de grâce jusqu'à échéance + 30 jours.
+      const graceStart = new Date(endsAt.getTime() + 60_000);
+      await lifecycle.advance(graceStart);
+      let row = await ctx.prisma.subscription.findFirstOrThrow({ where: { clientId: client.id } });
+      expect(row.status).toBe("GRACE_PERIOD");
+      expect(row.graceEndsAt?.getTime()).toBe(endsAt.getTime() + 30 * 86_400_000);
+      expect(await events("subscription.grace_started")).toBeGreaterThan(0);
+      const detail = await admin.get(`/api/v1/admin/clients/${client.id}`).expect(200);
+      expect(detail.body.subscription).toMatchObject({
+        status: "GRACE_PERIOD",
+        ended: true,
+        graceEndsAt: row.graceEndsAt?.toISOString(),
+      });
+      const agent = await signIn(ctx, client.login, client.password, client.phone);
+      expect((await agent.get("/api/v1/portal/offer").expect(200)).body.status).toBe("grace");
+
+      // Fin de la grâce : expiré, audité par le système, client notifié ; une seule fois.
+      const after = new Date((row.graceEndsAt as Date).getTime() + 60_000);
+      await lifecycle.advance(after);
+      await lifecycle.advance(after);
+      row = await ctx.prisma.subscription.findFirstOrThrow({ where: { clientId: client.id } });
+      expect(row.status).toBe("EXPIRED");
+      const audits = await ctx.prisma.auditLog.findMany({
+        where: {
+          clientId: client.id,
+          action: { in: ["subscription.grace_started", "subscription.expired"] },
+        },
+        orderBy: { occurredAt: "asc" },
+      });
+      expect(audits.map((a) => [a.action, a.actorLabel])).toEqual([
+        ["subscription.grace_started", "Système"],
+        ["subscription.expired", "Système"],
+      ]);
+      const expiredNotes = await events("subscription.expired");
+      expect(expiredNotes).toBeGreaterThan(0);
+      expect((await agent.get("/api/v1/portal/offer").expect(200)).body.status).toBe("expired");
+
+      // Le renouvellement rétablit un abonnement actif.
+      const renewed = await admin
+        .post(`/api/v1/admin/clients/${client.id}/subscription/renew`)
+        .send({ planId: smallPlanId })
+        .expect(200);
+      expect(renewed.body.subscription).toMatchObject({ status: "ACTIVE", graceEndsAt: null });
+    });
+
+    it("ABO-02 : suspension avec motif puis reprise ; le renouvellement ne lève pas la suspension", async () => {
+      const client = await createActiveClient();
+      const url = `/api/v1/admin/clients/${client.id}/subscription`;
+
+      await admin.post(`${url}/suspend`).send({ reason: "" }).expect(400);
+      await admin.post(`${url}/resume`).expect(409);
+
+      const suspended = await admin
+        .post(`${url}/suspend`)
+        .send({ reason: "Impayé de novembre" })
+        .expect(200);
+      expect(suspended.body.subscription.status).toBe("SUSPENDED");
+      const again = await admin.post(`${url}/suspend`).send({ reason: "Encore" }).expect(409);
+      expect(again.body.code).toBe("SUBSCRIPTION_ALREADY_SUSPENDED");
+      const audit = await ctx.prisma.auditLog.findFirstOrThrow({
+        where: { clientId: client.id, action: "subscription.suspended" },
+      });
+      expect(audit.reason).toBe("Impayé de novembre");
+      expect(audit.details).toMatchObject({ previousStatus: "ACTIVE" });
+      expect(
+        await ctx.prisma.notification.count({
+          where: { clientId: client.id, event: "subscription.suspended" },
+        }),
+      ).toBeGreaterThan(0);
+
+      // Le portail l'affiche ; prolonger la période garde la suspension.
+      const agent = await signIn(ctx, client.login, client.password, client.phone);
+      expect((await agent.get("/api/v1/portal/offer").expect(200)).body.status).toBe("suspended");
+      const renewed = await admin.post(`${url}/renew`).send({ planId: smallPlanId }).expect(200);
+      expect(renewed.body.subscription.status).toBe("SUSPENDED");
+
+      // Le support ne peut ni suspendre ni reprendre.
+      const support = await createUser(ctx.prisma, "SUPPORT");
+      const sAgent = await signIn(ctx, support.login, support.password, support.phone);
+      await sAgent.post(`${url}/resume`).expect(403);
+
+      const resumed = await admin.post(`${url}/resume`).expect(200);
+      expect(resumed.body.subscription.status).toBe("ACTIVE");
+      expect(
+        await ctx.prisma.auditLog.count({
+          where: { clientId: client.id, action: "subscription.resumed" },
+        }),
+      ).toBe(1);
     });
   });
 });

@@ -442,11 +442,25 @@ export interface ClientSubscription {
   endsAt: string | null;
   /** La période en cours est terminée (échéance passée ou statut expiré / en grâce). */
   ended: boolean;
+  /** Fin de la période de grâce (statut GRACE_PERIOD) ; au-delà, l'abonnement expire. */
+  graceEndsAt: string | null;
   /** Montant convenu pour la période en cours ; null = non renseigné. */
   priceAmount: number | null;
   currency: string;
   history: SubscriptionHistoryEntry[];
 }
+
+/**
+ * Rappels d'échéance envoyés au client, en jours avant la fin de la période (§14 « Expiration
+ * prochaine de l'abonnement »). Un seul rappel par seuil et par période.
+ */
+export const SUBSCRIPTION_EXPIRY_NOTICE_DAYS = [30, 7] as const;
+
+/** Suspension par HOMNET (§13.2) : droits payants bloqués jusqu'à la reprise, motif obligatoire. */
+export const subscriptionSuspendSchema = z.object({
+  reason: z.string().trim().min(3, "Motif requis.").max(500),
+});
+export type SubscriptionSuspendInput = z.input<typeof subscriptionSuspendSchema>;
 
 export const subscriptionAssignSchema = subscriptionTermsSchema.extend({
   planId: z.uuid("Choisissez une offre."),

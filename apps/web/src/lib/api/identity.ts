@@ -125,6 +125,13 @@ export const clientsApi = {
     api<ClientDetail>(`/admin/clients/${id}/subscription/renew`, { method: "POST", body }),
   changeSubscription: (id: string, body: SubscriptionChangeInput) =>
     api<ClientDetail>(`/admin/clients/${id}/subscription/change`, { method: "POST", body }),
+  suspendSubscription: (id: string, reason: string) =>
+    api<ClientDetail>(`/admin/clients/${id}/subscription/suspend`, {
+      method: "POST",
+      body: { reason },
+    }),
+  resumeSubscription: (id: string) =>
+    api<ClientDetail>(`/admin/clients/${id}/subscription/resume`, { method: "POST" }),
 };
 
 export const accountApi = {

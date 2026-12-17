@@ -14,6 +14,7 @@ import { ApiError, errorMessage } from "../../../lib/api-client";
 import { consoleApi } from "../../../lib/api/console";
 import { clientsApi } from "../../../lib/api/identity";
 import { formatDate, formatPrice } from "../../../lib/identity-format";
+import { SuspendSubscriptionModal } from "./ClientActionModals";
 import { PlanSelect } from "./PlanSelect";
 import {
   SubscriptionTermsFields,
@@ -51,7 +52,16 @@ export function SubscriptionPanel({
   canManage: boolean;
 }) {
   const [mode, setMode] = useState<Mode | null>(null);
+  const [suspending, setSuspending] = useState(false);
+  const queryClient = useQueryClient();
   const sub = client.subscription;
+  const resume = useMutation({
+    mutationFn: () => clientsApi.resumeSubscription(client.id),
+    onSuccess: async (detail) => {
+      queryClient.setQueryData(["client", client.id], detail);
+      await queryClient.invalidateQueries({ queryKey: ["client-activity", client.id] });
+    },
+  });
   const editable = canManage && (client.status === "ACTIVE" || client.status === "DEACTIVATED");
 
   return (
@@ -70,8 +80,29 @@ export function SubscriptionPanel({
             value={sub.endsAt ? formatDate(sub.endsAt) : "Sans échéance"}
             warn={sub.ended}
           />
+          {sub.graceEndsAt && (
+            <Row label="Fin de la période de grâce" value={formatDate(sub.graceEndsAt)} warn />
+          )}
           <Row label="Montant" value={formatPrice(sub.priceAmount)} />
-          {sub.ended && (
+          {sub.status === "SUSPENDED" && (
+            <Text size="xs" c="orange.8">
+              Abonnement suspendu : les images ne sont plus reçues et les vidéos ne peuvent plus
+              être générées jusqu'à la reprise.
+            </Text>
+          )}
+          {sub.status === "GRACE_PERIOD" && (
+            <Text size="xs" c="orange.8">
+              Période de grâce : les images sont encore reçues. Sans renouvellement avant la fin de
+              la grâce, l'abonnement expirera.
+            </Text>
+          )}
+          {sub.status === "EXPIRED" && (
+            <Text size="xs" c="red.8">
+              Abonnement expiré : la réception des images et la génération de vidéos sont arrêtées.
+              Renouvelez-le pour les rétablir.
+            </Text>
+          )}
+          {sub.ended && sub.status === "ACTIVE" && (
             <Text size="xs" c="orange.8">
               L'échéance est passée : renouvelez l'abonnement, avec la même offre ou une autre.
             </Text>
@@ -88,7 +119,27 @@ export function SubscriptionPanel({
                   Changer d'offre
                 </Button>
               )}
+              {sub.status === "SUSPENDED" ? (
+                <Button
+                  variant="default"
+                  onClick={() => resume.mutate()}
+                  loading={resume.isPending}
+                >
+                  Reprendre l'abonnement
+                </Button>
+              ) : (
+                sub.status !== "EXPIRED" && (
+                  <Button variant="default" color="orange" onClick={() => setSuspending(true)}>
+                    Suspendre
+                  </Button>
+                )
+              )}
             </Group>
+          )}
+          {resume.error && (
+            <Alert color="red" variant="light">
+              {errorMessage(resume.error)}
+            </Alert>
           )}
           <History subscription={sub} />
         </Stack>
@@ -106,6 +157,11 @@ export function SubscriptionPanel({
       )}
 
       {mode && <SubscriptionModal client={client} mode={mode} onClose={() => setMode(null)} />}
+      <SuspendSubscriptionModal
+        client={client}
+        opened={suspending}
+        onClose={() => setSuspending(false)}
+      />
     </Paper>
   );
 }

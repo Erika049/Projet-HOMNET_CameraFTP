@@ -181,6 +181,36 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
       text: `Votre offre ${v(p.offer)} a expiré le ${v(p.expiredOn)}. Contactez HOMNET pour la renouveler.`,
     }),
   },
+  "subscription.grace_started": {
+    clientChannels: ["EMAIL", "WHATSAPP", "PORTAL"],
+    console: true,
+    render: (p) => ({
+      subject: "Votre abonnement Camera FTP est arrivé à échéance",
+      text:
+        `Votre offre ${v(p.offer)} est arrivée à échéance le ${v(p.endedOn)}. Une période de grâce vous est accordée jusqu'au ${v(p.graceEndsOn)} : vos caméras continuent d'envoyer leurs images. Sans renouvellement d'ici là, la réception des images et la génération de vidéos s'arrêteront.` +
+        SIGNATURE,
+    }),
+  },
+  "subscription.suspended": {
+    clientChannels: ["EMAIL", "WHATSAPP", "PORTAL"],
+    console: true,
+    render: (p) => ({
+      subject: "Votre abonnement Camera FTP est suspendu",
+      text:
+        `Votre offre ${v(p.offer)} est suspendue par HOMNET (${v(p.reason)}). Pendant la suspension, les images de vos caméras ne sont plus reçues et aucune vidéo ne peut être générée ; les images déjà reçues restent consultables. Contactez HOMNET pour rétablir l'abonnement.` +
+        SIGNATURE,
+    }),
+  },
+  "subscription.resumed": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: "Votre abonnement Camera FTP est rétabli",
+      text:
+        `Votre offre ${v(p.offer)} est de nouveau active : la réception des images et la génération de vidéos reprennent.` +
+        SIGNATURE,
+    }),
+  },
   "subscription.changed": {
     clientChannels: ["EMAIL", "PORTAL"],
     console: false,

@@ -71,6 +71,10 @@ export const AUDIT_ACTIONS = {
   "subscription.assigned": { label: "Attribution d'une offre", category: "DATA" },
   "subscription.renewed": { label: "Renouvellement d'abonnement", category: "DATA" },
   "subscription.changed": { label: "Changement d'offre", category: "DATA" },
+  "subscription.suspended": { label: "Suspension d'abonnement", category: "DATA" },
+  "subscription.resumed": { label: "Reprise d'abonnement", category: "DATA" },
+  "subscription.grace_started": { label: "Abonnement en période de grâce", category: "DATA" },
+  "subscription.expired": { label: "Expiration d'abonnement", category: "DATA" },
   // Accès aux fichiers (IAM-08)
   "file.link_issued": { label: "Lien de téléchargement émis", category: "DATA" },
   "file.download": { label: "Téléchargement", category: "DATA" },
