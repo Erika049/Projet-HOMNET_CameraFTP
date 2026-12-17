@@ -145,6 +145,7 @@ export class PortalPresenter {
       activeUntil: record.protectedUntil?.toISOString() ?? null,
       renewable: record.status === "ACTIVE" && !record.renewalRequested,
       renewalRequested: record.renewalRequested,
+      paymentPending: record.status === "ACTIVE" && !record.isPaid,
     };
   }
 

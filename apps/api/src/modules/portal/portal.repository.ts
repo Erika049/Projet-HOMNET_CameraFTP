@@ -243,7 +243,10 @@ export class PortalRepository {
         ...(input.cameraId ? { cameraId: input.cameraId } : {}),
         visibility: { not: "VISIBLE" },
         deletedAt: null,
-        day: { gte: new Date(`${input.fromDay}T00:00:00.000Z`), lte: new Date(`${input.toDay}T00:00:00.000Z`) },
+        day: {
+          gte: new Date(`${input.fromDay}T00:00:00.000Z`),
+          lte: new Date(`${input.toDay}T00:00:00.000Z`),
+        },
       },
       select: { day: true },
       distinct: ["day"],

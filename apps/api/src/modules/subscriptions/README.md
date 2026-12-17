@@ -17,13 +17,13 @@ Responsable : Yvan TCHAKAM
 
 ## Cycle de vie (ABO-02)
 
-| État | Passage | Conséquences |
-| --- | --- | --- |
-| `ACTIVE` | attribution, renouvellement, reprise | toutes les fonctionnalités de l'offre |
-| `GRACE_PERIOD` | automatique à l'échéance (`endsAt`) | réception des images maintenue jusqu'à `graceEndsAt` = échéance + `GRACE_PERIOD_DAYS` (30 j) |
-| `EXPIRED` | automatique à `graceEndsAt` | réception des images (worker) et génération de vidéos arrêtées ; données consultables selon la conservation |
-| `SUSPENDED` | admin, motif obligatoire (`POST /admin/clients/:id/subscription/suspend`) | comme expiré, jusqu'à `.../resume` ; le renouvellement ne lève pas la suspension |
-| `TERMINATED` | résiliation (module `clients`) | règles de fin de contrat |
+| État           | Passage                                                                   | Conséquences                                                                                                |
+| -------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `ACTIVE`       | attribution, renouvellement, reprise                                      | toutes les fonctionnalités de l'offre                                                                       |
+| `GRACE_PERIOD` | automatique à l'échéance (`endsAt`)                                       | réception des images maintenue jusqu'à `graceEndsAt` = échéance + `GRACE_PERIOD_DAYS` (30 j)                |
+| `EXPIRED`      | automatique à `graceEndsAt`                                               | réception des images (worker) et génération de vidéos arrêtées ; données consultables selon la conservation |
+| `SUSPENDED`    | admin, motif obligatoire (`POST /admin/clients/:id/subscription/suspend`) | comme expiré, jusqu'à `.../resume` ; le renouvellement ne lève pas la suspension                            |
+| `TERMINATED`   | résiliation (module `clients`)                                            | règles de fin de contrat                                                                                    |
 
 - `SubscriptionLifecycleScheduler` exécute `SubscriptionLifecycleService.advance()` toutes les
   15 minutes, sous verrou Redis `lock:subscription-lifecycle`.

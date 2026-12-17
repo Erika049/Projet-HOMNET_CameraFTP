@@ -3,10 +3,13 @@ import { CamerasModule } from "../cameras/cameras.module";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { AdminConsoleController } from "./admin.controller";
 import { AdminConsoleService } from "./admin.service";
+import { EvidenceExpiryScheduler } from "./evidence-expiry.scheduler";
+import { EvidenceProtectionService } from "./evidence-protection.service";
 
 @Module({
   imports: [NotificationsModule, CamerasModule],
   controllers: [AdminConsoleController],
-  providers: [AdminConsoleService],
+  providers: [AdminConsoleService, EvidenceProtectionService, EvidenceExpiryScheduler],
+  exports: [EvidenceProtectionService],
 })
 export class AdminModule {}

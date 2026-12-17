@@ -36,6 +36,11 @@ export const NOTIFICATION_EVENTS = [
   "grace.started",
   "export.ready",
   "evidence.requested",
+  "evidence.renewal_requested",
+  "evidence.validated",
+  "evidence.renewed",
+  "evidence.renewal_rejected",
+  "evidence.ended",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 

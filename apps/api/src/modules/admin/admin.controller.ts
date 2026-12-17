@@ -18,6 +18,9 @@ import {
 } from "@nestjs/swagger";
 import {
   demandeActionSchema,
+  evidenceReasonSchema,
+  evidenceRenewalSchema,
+  evidenceValidateSchema,
   interruptionQuerySchema,
   DEMANDE_KINDS,
   settingUpdateSchema,
@@ -35,6 +38,7 @@ import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { ReqMeta, type RequestMeta } from "../../common/request-meta";
 import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth.decorators";
 import { AdminConsoleService } from "./admin.service";
+import { EvidenceProtectionService } from "./evidence-protection.service";
 
 const demandeQuerySchema = z.object({
   kind: z.enum(DEMANDE_KINDS).optional(),
@@ -47,7 +51,10 @@ const demandeQuerySchema = z.object({
 @ApiTags("admin/console")
 @Controller("admin")
 export class AdminConsoleController {
-  constructor(private readonly console: AdminConsoleService) {}
+  constructor(
+    private readonly console: AdminConsoleService,
+    private readonly evidence: EvidenceProtectionService,
+  ) {}
 
   @Get("dashboard")
   @RequirePermissions("clients.read")
@@ -102,32 +109,93 @@ export class AdminConsoleController {
     return this.console.reviewExport(user, id, "REJECTED", body.reason ?? null, meta);
   }
 
+  // Protection des preuves (§12.3, CON-06, PC-8) : décisions réservées à exports.validate.
+
   @Post("requests/evidence/:id/validate")
   @HttpCode(200)
   @RequirePermissions("exports.validate")
-  @ApiOperation({ summary: "Valide une demande de protection des preuves" })
+  @ApiOperation({
+    summary: "Valide une protection des preuves : durée, paiement reçu ou protection provisoire",
+  })
   @ApiParam({ name: "id", format: "uuid" })
-  validateEvidence(
+  async validateEvidence(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(evidenceValidateSchema))
+    body: z.output<typeof evidenceValidateSchema>,
     @ReqMeta() meta: RequestMeta,
-  ) {
-    return this.console.reviewEvidence(user, id, "ACTIVE", null, meta);
+  ): Promise<void> {
+    await this.evidence.validate(user, id, body, meta);
   }
 
   @Post("requests/evidence/:id/reject")
   @HttpCode(200)
   @RequirePermissions("exports.validate")
-  @ApiOperation({ summary: "Rejette une demande de protection des preuves" })
+  @ApiOperation({ summary: "Rejette une demande de protection des preuves (motif requis)" })
   @ApiParam({ name: "id", format: "uuid" })
-  @ApiUnprocessableEntityResponse({ description: "Motif de refus requis." })
-  rejectEvidence(
+  async rejectEvidence(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(demandeActionSchema)) body: DemandeActionInput,
+    @Body(new ZodValidationPipe(evidenceReasonSchema)) body: z.output<typeof evidenceReasonSchema>,
     @ReqMeta() meta: RequestMeta,
-  ) {
-    return this.console.reviewEvidence(user, id, "REJECTED", body.reason ?? null, meta);
+  ): Promise<void> {
+    await this.evidence.reject(user, id, body.reason, meta);
+  }
+
+  @Post("requests/evidence/:id/renewal/approve")
+  @HttpCode(200)
+  @RequirePermissions("exports.validate")
+  @ApiOperation({ summary: "Accepte le renouvellement demandé par le client, avec une durée" })
+  @ApiParam({ name: "id", format: "uuid" })
+  async approveEvidenceRenewal(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(evidenceRenewalSchema))
+    body: z.output<typeof evidenceRenewalSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.evidence.approveRenewal(user, id, body.durationDays, meta);
+  }
+
+  @Post("requests/evidence/:id/renewal/reject")
+  @HttpCode(200)
+  @RequirePermissions("exports.validate")
+  @ApiOperation({ summary: "Refuse le renouvellement demandé (motif requis)" })
+  @ApiParam({ name: "id", format: "uuid" })
+  async rejectEvidenceRenewal(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(evidenceReasonSchema)) body: z.output<typeof evidenceReasonSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.evidence.rejectRenewal(user, id, body.reason, meta);
+  }
+
+  @Post("requests/evidence/:id/paid")
+  @HttpCode(200)
+  @RequirePermissions("exports.validate")
+  @ApiOperation({ summary: "Enregistre le paiement d'une protection provisoire" })
+  @ApiParam({ name: "id", format: "uuid" })
+  async markEvidencePaid(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.evidence.markPaid(user, id, meta);
+  }
+
+  @Post("requests/evidence/:id/lift")
+  @HttpCode(200)
+  @RequirePermissions("exports.validate")
+  @ApiOperation({ summary: "Lève une protection en vigueur (motif requis)" })
+  @ApiParam({ name: "id", format: "uuid" })
+  async liftEvidence(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(evidenceReasonSchema)) body: z.output<typeof evidenceReasonSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<void> {
+    await this.evidence.lift(user, id, body.reason, meta);
   }
 
   @Get("supervision/interruptions")

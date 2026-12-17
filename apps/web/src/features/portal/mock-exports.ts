@@ -76,6 +76,7 @@ export const mockProtections: EvidenceProtection[] = [
     activeUntil: addDays(new Date(), 75).toISOString(),
     renewable: true,
     renewalRequested: false,
+    paymentPending: false,
   },
 ];
 
@@ -170,6 +171,7 @@ export function createMockEvidenceProtection(
     activeUntil: null,
     renewable: false,
     renewalRequested: false,
+    paymentPending: false,
   };
 
   mockProtections.unshift(protection);

@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
+import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import {
   PORTAL_ARCHIVE_MAX_DAYS,
   PORTAL_DOWNLOAD_MAX_BYTES,
@@ -19,6 +19,8 @@ import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import type { RequestMeta } from "../../common/request-meta";
 import { AppException, forbidden, notFound, unprocessable } from "../../common/errors";
+import { protectionPeriod } from "../admin/evidence-protection.service";
+import { type NotifyInput, NotificationsService } from "../notifications/notifications.service";
 import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import { MinioStorageService } from "../../storage/minio-storage.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
@@ -39,12 +41,15 @@ const IMAGE_CONTENT_TYPES: Record<ImageFormat, string> = {
 
 @Injectable()
 export class PortalService {
+  private readonly logger = new Logger(PortalService.name);
+
   constructor(
     private readonly repository: PortalRepository,
     private readonly presenter: PortalPresenter,
     private readonly storage: MinioStorageService,
     private readonly audit: AuditService,
     private readonly settings: PlatformSettingsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async profile(user: AuthUser): Promise<PortalProfile> {
@@ -325,6 +330,12 @@ export class PortalService {
         to: record.periodEnd.toISOString(),
       },
     });
+    // PC-8 : HOMNET est prévenu (console) ; le client voit la protection provisoire dans son espace.
+    await this.notifySafely({
+      event: "evidence.requested",
+      clientId,
+      payload: { cameraName: camera.name, period: protectionPeriod(record) },
+    });
 
     return this.presenter.presentProtection(record);
   }
@@ -361,8 +372,31 @@ export class PortalService {
       clientId,
       target: { type: "evidence_protection", id: updated.id, label: updated.camera.name },
     });
+    await this.notifySafely({
+      event: "evidence.renewal_requested",
+      clientId,
+      payload: {
+        cameraName: updated.camera.name,
+        period: protectionPeriod(updated),
+        protectedUntil: updated.protectedUntil
+          ? new Intl.DateTimeFormat("fr-FR", {
+              timeZone: "Africa/Douala",
+              dateStyle: "long",
+            }).format(updated.protectedUntil)
+          : "-",
+      },
+    });
 
     return this.presenter.presentProtection(updated);
+  }
+
+  /** La demande est enregistrée et auditée : un échec d'envoi ne la fait pas échouer. */
+  private async notifySafely(input: NotifyInput): Promise<void> {
+    try {
+      await this.notifications.notify(input);
+    } catch (error) {
+      this.logger.warn(`Notification ${input.event} non envoyée : ${(error as Error).message}`);
+    }
   }
 
   /** Limite mensuelle de demandes d'export de l'offre (ABO-03, §13.4). */

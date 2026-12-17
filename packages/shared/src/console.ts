@@ -184,6 +184,18 @@ export interface DemandeItem {
   detailLines: { label: string; value: string }[];
   incidentReference: string | null;
   reason: string | null;
+  /** Protection des preuves (kind EVIDENCE) : durée, paiement et renouvellement ; null sinon. */
+  evidence: DemandeEvidence | null;
+}
+
+export interface DemandeEvidence {
+  protectedUntil: string | null;
+  /** Paiement reçu (PC-8 : sans paiement en ligne, marqué par l'administrateur). */
+  isPaid: boolean;
+  renewalRequested: boolean;
+  renewalCount: number;
+  validatedBy: string | null;
+  liftedAt: string | null;
 }
 
 export interface DemandePage {
@@ -207,6 +219,33 @@ export const demandeActionSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 export type DemandeActionInput = z.infer<typeof demandeActionSchema>;
+
+/** Durée de protection décidée par HOMNET à la validation ou au renouvellement (PC-8). */
+export const EVIDENCE_MAX_DURATION_DAYS = 3650;
+const evidenceDurationSchema = z.coerce
+  .number({ error: "Durée requise." })
+  .int("Nombre de jours entier.")
+  .min(1, "Au moins 1 jour.")
+  .max(EVIDENCE_MAX_DURATION_DAYS, `Au plus ${EVIDENCE_MAX_DURATION_DAYS} jours.`);
+
+/**
+ * Validation d'une protection : durée, et paiement déjà reçu ou non. Non payée, la protection
+ * est active à titre provisoire et peut être levée si le client ne paie pas (PC-8).
+ */
+export const evidenceValidateSchema = z.object({
+  durationDays: evidenceDurationSchema,
+  paid: z.boolean().default(false),
+});
+export type EvidenceValidateInput = z.input<typeof evidenceValidateSchema>;
+
+export const evidenceRenewalSchema = z.object({ durationDays: evidenceDurationSchema });
+export type EvidenceRenewalInput = z.input<typeof evidenceRenewalSchema>;
+
+/** Levée d'une protection ou refus d'un renouvellement : motif obligatoire (§12.3). */
+export const evidenceReasonSchema = z.object({
+  reason: z.string().trim().min(3, "Motif requis.").max(255),
+});
+export type EvidenceReasonInput = z.input<typeof evidenceReasonSchema>;
 
 // --- Supervision ---------------------------------------------------------------
 

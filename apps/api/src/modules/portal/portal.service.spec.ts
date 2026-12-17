@@ -5,6 +5,7 @@ import type { PlatformSettingsService } from "../../common/settings/platform-set
 import type { MinioStorageService } from "../../storage/minio-storage.service";
 import type { PortalPresenter } from "./portal.presenter";
 import type { PortalRepository } from "./portal.repository";
+import type { NotificationsService } from "../notifications/notifications.service";
 import { PortalService } from "./portal.service";
 
 const CLIENT_ID = "3d0f0a34-4a8a-4e9d-b9c4-9e6d8f2c4b11";
@@ -79,6 +80,7 @@ function createService(repository: ReturnType<typeof createRepositoryMock>) {
     putObject: jest.fn(),
   };
   const audit = { recordSafely: jest.fn() };
+  const notifications = { notify: jest.fn() };
   const settings = { getString: jest.fn(async (_key: string, fallback: string) => fallback) };
 
   return {
@@ -88,6 +90,7 @@ function createService(repository: ReturnType<typeof createRepositoryMock>) {
       storage as unknown as MinioStorageService,
       audit as unknown as AuditService,
       settings as unknown as PlatformSettingsService,
+      notifications as unknown as NotificationsService,
     ),
     settings,
     presenter,
@@ -340,6 +343,8 @@ describe("PortalService", () => {
     expect(presenter.presentOffer).toHaveBeenCalledWith(subscription, 2);
     // Compté depuis le 1er du mois à minuit, heure de Douala.
     const since: Date = repository.countExportsSince.mock.calls[0][1];
-    expect(new Date(since.getTime() + 3_600_000).toISOString()).toMatch(/^\d{4}-\d{2}-01T00:00:00\.000Z$/);
+    expect(new Date(since.getTime() + 3_600_000).toISOString()).toMatch(
+      /^\d{4}-\d{2}-01T00:00:00\.000Z$/,
+    );
   });
 });

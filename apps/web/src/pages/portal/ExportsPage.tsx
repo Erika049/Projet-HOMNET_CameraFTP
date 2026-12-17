@@ -335,6 +335,11 @@ function RequestRow({ item, renewingId, downloadingId, onRenew, onDownload }: Re
                 ? `Active jusqu'au ${formatDate(request.activeUntil)}`
                 : `Demandé le ${formatDate(request.requestedAt)}`}
           </Text>
+          {request.paymentPending && (
+            <Text size="xs" c="orange.8">
+              Provisoire : en attente de paiement
+            </Text>
+          )}
         </Stack>
       </Table.Td>
       <Table.Td>

@@ -86,6 +86,16 @@ export const AUDIT_ACTIONS = {
     label: "Demande de renouvellement de protection",
     category: "DATA",
   },
+  "evidence.validated": { label: "Validation d'une protection de preuves", category: "DATA" },
+  "evidence.rejected": { label: "Refus d'une protection de preuves", category: "DATA" },
+  "evidence.renewed": { label: "Renouvellement d'une protection de preuves", category: "DATA" },
+  "evidence.renewal_rejected": {
+    label: "Refus du renouvellement d'une protection",
+    category: "DATA",
+  },
+  "evidence.paid": { label: "Paiement d'une protection enregistré", category: "DATA" },
+  "evidence.lifted": { label: "Levée d'une protection de preuves", category: "DATA" },
+  "evidence.expired": { label: "Fin d'une protection de preuves", category: "DATA" },
   "audit.exported": { label: "Export du journal d'audit", category: "SECURITY" },
 } as const satisfies Record<string, { label: string; category: AuditCategory }>;
 

@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
 import { consoleApi } from "../../../lib/api/console";
 import { can, useSession } from "../../../lib/session";
+import { EvidenceActions } from "./EvidenceActions";
 
 type Tab = "pending" | "ongoing" | "history";
 
@@ -48,15 +49,21 @@ const EVIDENCE_STATUS: Record<string, { label: string; tone: StatusPillTone }> =
 };
 
 const statusOf = (it: DemandeItem) =>
-  (it.kind === "EXPORT" ? EXPORT_STATUS : EVIDENCE_STATUS)[it.status] ?? {
-    label: it.status,
-    tone: "masked" as StatusPillTone,
-  };
+  it.kind === "EVIDENCE" && it.status === "ACTIVE" && it.evidence?.renewalRequested
+    ? { label: "Renouvellement demandé", tone: "warning" as StatusPillTone }
+    : ((it.kind === "EXPORT" ? EXPORT_STATUS : EVIDENCE_STATUS)[it.status] ?? {
+        label: it.status,
+        tone: "masked" as StatusPillTone,
+      });
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayMonth = (iso: string) => {
   const d = new Date(iso);
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+};
+const dayMonthYear = (iso: string) => {
+  const d = new Date(iso);
+  return `${dayMonth(iso)}/${d.getFullYear()}`;
 };
 const dayMonthTime = (iso: string) => {
   const d = new Date(iso);
@@ -110,16 +117,8 @@ export function RequestsPage() {
   };
 
   const act = useMutation({
-    mutationFn: async ({ item, approve }: { item: DemandeItem; approve: boolean }) => {
-      if (item.kind === "EXPORT") {
-        return approve
-          ? consoleApi.approveExport(item.id)
-          : consoleApi.rejectExport(item.id, reason.trim());
-      }
-      return approve
-        ? consoleApi.validateEvidence(item.id)
-        : consoleApi.rejectEvidence(item.id, reason.trim());
-    },
+    mutationFn: async ({ item, approve }: { item: DemandeItem; approve: boolean }) =>
+      approve ? consoleApi.approveExport(item.id) : consoleApi.rejectExport(item.id, reason.trim()),
     onSuccess: () => {
       notifications.show({ color: "teal", message: "Demande traitée." });
       setReason("");
@@ -136,6 +135,11 @@ export function RequestsPage() {
 
   const requester = selected?.detailLines.find((d) => d.label === "Demandé par")?.value;
   const decidable = selected?.status === "REQUESTED";
+  const ev = selected?.kind === "EVIDENCE" ? selected.evidence : null;
+  const onEvidenceDone = () => {
+    setSelectedId(null);
+    invalidate();
+  };
 
   return (
     <Stack gap="lg">
@@ -276,8 +280,8 @@ export function RequestsPage() {
               style={{ borderTop: "1px solid #F1F5F9" }}
             >
               <Text size="xs" c="#94A3B8">
-                {(data.page - 1) * data.limit + 1} –{" "}
-                {Math.min(data.page * data.limit, data.total)} sur {data.total}
+                {(data.page - 1) * data.limit + 1} – {Math.min(data.page * data.limit, data.total)}{" "}
+                sur {data.total}
               </Text>
               <Pagination
                 total={Math.ceil(data.total / data.limit)}
@@ -323,6 +327,19 @@ export function RequestsPage() {
                 .map((d) => (
                   <DetailRow key={d.label} label={d.label} value={d.value} />
                 ))}
+              {ev?.protectedUntil && (
+                <DetailRow label="Protégée jusqu'au" value={dayMonthYear(ev.protectedUntil)} />
+              )}
+              {ev && selected?.status !== "REQUESTED" && (
+                <DetailRow
+                  label="Paiement"
+                  value={ev.isPaid ? "Reçu" : "En attente (protection provisoire)"}
+                />
+              )}
+              {ev && ev.renewalCount > 0 && (
+                <DetailRow label="Renouvellements" value={String(ev.renewalCount)} />
+              )}
+              {ev?.validatedBy && <DetailRow label="Décision par" value={ev.validatedBy} />}
 
               <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid #F1F5F9" }}>
                 <Text size="xs" fw={600} c="#1E293B" mb={6}>
@@ -332,7 +349,15 @@ export function RequestsPage() {
                   {selected.reason ?? "-"}
                 </Text>
 
-                {canDecide && decidable && (
+                {selected.kind === "EVIDENCE" &&
+                  (canDecide ? (
+                    <EvidenceActions item={selected} onDone={onEvidenceDone} />
+                  ) : (
+                    <Text size="xs" c="#94A3B8">
+                      Votre rôle ne permet pas de traiter cette demande.
+                    </Text>
+                  ))}
+                {selected.kind === "EXPORT" && canDecide && decidable && (
                   <>
                     <TextInput
                       label="Motif en cas de refus"
@@ -362,16 +387,16 @@ export function RequestsPage() {
                         loading={act.isPending}
                         onClick={() => act.mutate({ item: selected, approve: true })}
                       >
-                        {selected.kind === "EXPORT"
-                          ? "Valider et préparer l'archive"
-                          : "Valider la protection"}
+                        Valider et préparer l'archive
                       </Button>
                     </div>
                   </>
                 )}
-                {(!canDecide || !decidable) && (
+                {selected.kind === "EXPORT" && (!canDecide || !decidable) && (
                   <Text size="xs" c="#94A3B8">
-                    {decidable ? "Votre rôle ne permet pas de traiter cette demande." : "Demande déjà traitée."}
+                    {decidable
+                      ? "Votre rôle ne permet pas de traiter cette demande."
+                      : "Demande déjà traitée."}
                   </Text>
                 )}
               </div>

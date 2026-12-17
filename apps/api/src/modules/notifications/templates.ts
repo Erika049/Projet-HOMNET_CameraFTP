@@ -267,4 +267,55 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
       text: `Demande de Protection des preuves pour « ${v(p.cameraName)} » (${v(p.period)}). La protection est activée temporairement en attendant la validation de HOMNET.`,
     }),
   },
+  "evidence.renewal_requested": {
+    clientChannels: [],
+    console: true,
+    render: (p) => ({
+      subject: `Renouvellement de protection demandé : ${v(p.cameraName)}`,
+      text: `Le client demande le renouvellement de la Protection des preuves de « ${v(p.cameraName)} » (${v(p.period)}), active jusqu'au ${v(p.protectedUntil)}.`,
+    }),
+  },
+  "evidence.validated": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: `Protection des preuves validée : ${v(p.cameraName)}`,
+      text:
+        `La Protection des preuves de « ${v(p.cameraName)} » (${v(p.period)}) est validée jusqu'au ${v(p.protectedUntil)} : les images de cette période ne seront pas supprimées automatiquement.` +
+        (v(p.paymentPending)
+          ? " Elle reste provisoire jusqu'à réception du paiement ; HOMNET vous contactera."
+          : "") +
+        SIGNATURE,
+    }),
+  },
+  "evidence.renewed": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: `Protection des preuves renouvelée : ${v(p.cameraName)}`,
+      text:
+        `La Protection des preuves de « ${v(p.cameraName)} » (${v(p.period)}) est prolongée jusqu'au ${v(p.protectedUntil)}.` +
+        SIGNATURE,
+    }),
+  },
+  "evidence.renewal_rejected": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: `Renouvellement de protection refusé : ${v(p.cameraName)}`,
+      text:
+        `Le renouvellement de la Protection des preuves de « ${v(p.cameraName)} » n'a pas été accepté (${v(p.reason)}). La protection reste active jusqu'au ${v(p.protectedUntil)}.` +
+        SIGNATURE,
+    }),
+  },
+  "evidence.ended": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: true,
+    render: (p) => ({
+      subject: `Fin de la Protection des preuves : ${v(p.cameraName)}`,
+      text:
+        `La Protection des preuves de « ${v(p.cameraName)} » (${v(p.period)}) a pris fin : ${v(p.cause)}. Les images de cette période suivent de nouveau la politique de conservation.` +
+        SIGNATURE,
+    }),
+  },
 };

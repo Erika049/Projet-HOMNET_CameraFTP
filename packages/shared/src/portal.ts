@@ -157,6 +157,8 @@ export type PortalEvidenceProtection = {
   activeUntil: string | null;
   renewable: boolean;
   renewalRequested: boolean;
+  /** Validée sans paiement reçu : protection provisoire (PC-8). */
+  paymentPending: boolean;
 };
 
 export type PortalArchiveRequestInput = {
