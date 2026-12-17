@@ -4,6 +4,7 @@ import { CameraActivityScheduler } from "./camera-activity.scheduler";
 import { CameraActivityService } from "./camera-activity.service";
 import { Module } from "@nestjs/common";
 import { ClientsModule } from "../clients/clients.module";
+import { SubscriptionsModule } from "../subscriptions/subscriptions.module";
 import { AdminCamerasController } from "./admin-cameras.controller";
 import { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
 import { CamerasPresenter } from "./cameras.presenter";
@@ -14,7 +15,7 @@ import { SFTPGO_CONFIG, loadSftpgoConfig } from "./sftpgo.config";
 import { SftpgoGateway } from "./sftpgo.gateway";
 
 @Module({
-  imports: [ClientsModule],
+  imports: [ClientsModule, SubscriptionsModule],
   controllers: [AdminCamerasController, PortalCamerasController],
   providers: [
     CameraActivityService,

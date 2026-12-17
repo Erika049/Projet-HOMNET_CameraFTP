@@ -21,6 +21,7 @@ describe("Portail client (e2e)", () => {
   let imageId: string;
   let otherImageId: string;
   let folderId: string;
+  let planId: string;
   let folderDay: string;
 
   beforeAll(async () => {
@@ -72,6 +73,7 @@ describe("Portail client (e2e)", () => {
         supportChannels: ["EMAIL", "PHONE"],
       },
     });
+    planId = plan.id;
     await ctx.prisma.subscription.create({
       data: {
         clientId,
@@ -402,6 +404,32 @@ describe("Portail client (e2e)", () => {
     } finally {
       getObject.mockRestore();
       await ctx.prisma.dayFolder.update({ where: { id: folderId }, data: { visibility: "VISIBLE" } });
+    }
+  });
+
+  it("limite mensuelle d'exports de l'offre : affichée puis appliquée (ABO-03)", async () => {
+    const before = await agent.get("/api/v1/portal/offer").expect(200);
+    const used: number = before.body.exportsThisMonth;
+    expect(used).toBeGreaterThanOrEqual(1);
+    await ctx.prisma.plan.update({ where: { id: planId }, data: { maxExportsPerMonth: used } });
+    try {
+      const offer = await agent.get("/api/v1/portal/offer").expect(200);
+      expect(offer.body).toMatchObject({ maxExportsPerMonth: used, exportsThisMonth: used });
+
+      const refused = await agent
+        .post("/api/v1/portal/exports")
+        .send({
+          cameraId,
+          from: new Date(Date.now() - 3_600_000).toISOString(),
+          to: new Date().toISOString(),
+          reason: "Encore une",
+        })
+        .expect(422);
+      expect(refused.body.code).toBe("EXPORT_MONTHLY_LIMIT");
+      const exports = await agent.get("/api/v1/portal/exports").expect(200);
+      expect(exports.body).toHaveLength(used);
+    } finally {
+      await ctx.prisma.plan.update({ where: { id: planId }, data: { maxExportsPerMonth: null } });
     }
   });
 });

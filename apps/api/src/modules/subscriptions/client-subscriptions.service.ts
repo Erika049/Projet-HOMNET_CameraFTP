@@ -287,6 +287,24 @@ export class ClientSubscriptionsService {
     });
   }
 
+  /**
+   * Une caméra de plus pour ce client (création ou transfert de propriété) : refusée si son
+   * offre en vigueur en compte déjà le maximum (ABO-03, §13.4). Sans abonnement, aucune limite
+   * n'est connue ; la réception refusera alors les images (CAM-11).
+   */
+  async assertCameraCapacity(clientId: string, db: Db = this.prisma): Promise<void> {
+    const record = await this.findOpen(db, clientId);
+    const max = record?.plan.maxCameras ?? null;
+    if (!record || max === null) return;
+    const cameras = await db.camera.count({ where: { clientId, status: { not: "DETACHED" } } });
+    if (cameras >= max) {
+      throw unprocessable(
+        "PLAN_CAMERA_LIMIT_REACHED",
+        `Ce client a déjà ${cameras} caméra${cameras > 1 ? "s" : ""} ; son offre ${record.plan.name} en autorise ${max}. Changez d'offre ou détachez une caméra.`,
+      );
+    }
+  }
+
   // ---------------------------------------------------------------------------
 
   private findOpen(db: Db, clientId: string): Promise<SubscriptionRecord | null> {

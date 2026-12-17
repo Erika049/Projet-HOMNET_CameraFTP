@@ -221,6 +221,17 @@ function UsageCard({ offer, summary }: { offer: Offer; summary: ClientSummary })
           hint="Générations de timelapse simultanées"
         />
         <Meter
+          label="Demandes d'export ce mois"
+          used={offer.exportsThisMonth}
+          max={offer.maxExportsPerMonth}
+          value={`${offer.exportsThisMonth} / ${limit(offer.maxExportsPerMonth)}`}
+          hint={
+            offer.maxExportsPerMonth === null
+              ? "Nombre de demandes illimité"
+              : "Les demandes refusées ne sont pas comptées"
+          }
+        />
+        <Meter
           label="Stockage"
           used={0}
           max={null}

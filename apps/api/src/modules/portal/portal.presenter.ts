@@ -37,7 +37,7 @@ export class PortalPresenter {
     };
   }
 
-  presentOffer(record: PortalSubscriptionRecord): PortalOffer {
+  presentOffer(record: PortalSubscriptionRecord, exportsThisMonth: number): PortalOffer {
     const plan = record.plan;
     const totalRetentionDays = Math.max(0, plan.retentionDays + plan.extendedRetentionDays);
     const standardDays = Math.min(PORTAL_RETENTION_STANDARD_DAYS, totalRetentionDays);
@@ -59,6 +59,8 @@ export class PortalPresenter {
       maxVideos: plan.maxStoredVideos,
       concurrentGenerations: plan.maxConcurrentVideoJobs,
       maxVideoPeriodHours: effectiveVideoPeriodHours(plan.maxVideoPeriodHours),
+      maxExportsPerMonth: plan.maxExportsPerMonth,
+      exportsThisMonth,
     };
   }
 

@@ -84,7 +84,11 @@ export class PortalService {
     if (!subscription) {
       throw notFound("PORTAL_OFFER_NOT_FOUND", "Aucune offre n'est associée à cet espace client.");
     }
-    return this.presenter.presentOffer(subscription);
+    const exportsThisMonth = await this.repository.countExportsSince(
+      clientId,
+      startOfDoualaMonth(new Date()),
+    );
+    return this.presenter.presentOffer(subscription, exportsThisMonth);
   }
 
   async images(clientId: string, query: PortalImageQueryOutput): Promise<PortalImagePage> {
@@ -234,6 +238,7 @@ export class PortalService {
     input: PortalArchiveRequest,
   ): Promise<PortalExportRequest> {
     const camera = await this.assertCamera(clientId, input.cameraId);
+    await this.assertExportQuota(clientId);
     await this.assertImagesInPeriod(clientId, input);
     const record = await this.repository.createExport({
       clientId,
@@ -360,6 +365,25 @@ export class PortalService {
     return this.presenter.presentProtection(updated);
   }
 
+  /** Limite mensuelle de demandes d'export de l'offre (ABO-03, §13.4). */
+  private async assertExportQuota(clientId: string): Promise<void> {
+    const subscription = await this.repository.findLatestSubscription(clientId);
+    const max = subscription?.plan.maxExportsPerMonth ?? null;
+    if (max === null) return;
+    const now = new Date();
+    const used = await this.repository.countExportsSince(clientId, startOfDoualaMonth(now));
+    if (used >= max) {
+      const next = new Intl.DateTimeFormat("fr-FR", {
+        timeZone: "Africa/Douala",
+        dateStyle: "long",
+      }).format(startOfNextDoualaMonth(now));
+      throw unprocessable(
+        "EXPORT_MONTHLY_LIMIT",
+        `Votre offre permet ${max} demande${max > 1 ? "s" : ""} d'export par mois, déjà utilisée${max > 1 ? "s" : ""} ce mois-ci. Prochaine demande possible le ${next}.`,
+      );
+    }
+  }
+
   private async retentionDays(clientId: string): Promise<number> {
     const subscription = await this.repository.findLatestSubscription(clientId);
     if (!subscription) return PORTAL_RETENTION_STANDARD_DAYS;
@@ -442,6 +466,17 @@ function parseImageIds(ids: string[]): bigint[] {
       "Certaines images sont introuvables ou ne sont plus conservées.",
     );
   }
+}
+
+/** Premier jour du mois à 00:00, heure de Douala. */
+function startOfDoualaMonth(value: Date): Date {
+  const local = new Date(value.getTime() + DOUALA_OFFSET_MS);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - DOUALA_OFFSET_MS);
+}
+
+function startOfNextDoualaMonth(value: Date): Date {
+  const local = new Date(value.getTime() + DOUALA_OFFSET_MS);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 1) - DOUALA_OFFSET_MS);
 }
 
 /** Jour calendaire à Douala (UTC+1), AAAA-MM-JJ, comme les dossiers du jour. */

@@ -297,6 +297,13 @@ export class PortalRepository {
     });
   }
 
+  /** Demandes d'export depuis une date ; les refusées et les échouées ne comptent pas. */
+  countExportsSince(clientId: string, since: Date): Promise<number> {
+    return this.prisma.exportRequest.count({
+      where: { clientId, createdAt: { gte: since }, status: { notIn: ["REJECTED", "FAILED"] } },
+    });
+  }
+
   createExport(input: CreatePortalExportRecord): Promise<PortalExportRecord> {
     return this.prisma.exportRequest.create({
       data: {
