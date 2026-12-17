@@ -31,6 +31,33 @@ export class MinioService implements OnModuleInit {
     }
   }
 
+  /**
+   * Supprime définitivement des objets, par lots de 1 000 (limite S3). Contrairement à
+   * `removeObject`, un échec est signalé : une purge ne retire jamais une ligne en base tant que
+   * son fichier n'est pas supprimé. Un objet déjà absent n'est pas un échec.
+   */
+  async removeObjectsOrThrow(objectKeys: readonly string[]): Promise<void> {
+    for (let i = 0; i < objectKeys.length; i += 1000) {
+      const batch = objectKeys.slice(i, i + 1000);
+      const results = await this.client.removeObjects(this.bucket, [...batch]);
+      const failed = results.filter((r) => r?.Error && r.Error.Code !== "NoSuchKey");
+      if (failed.length > 0) {
+        const first = failed[0]?.Error;
+        throw new Error(
+          `${failed.length} objet(s) non supprimé(s) dans MinIO (${first?.Key ?? "?"} : ${first?.Code ?? "erreur"}).`,
+        );
+      }
+    }
+  }
+
+  /** Objets d'un préfixe avec leur date de dépôt (purges). */
+  async *listObjects(prefix: string): AsyncGenerator<{ key: string; lastModified: Date }> {
+    const stream = this.client.listObjectsV2(this.bucket, prefix, true);
+    for await (const obj of stream) {
+      if (obj.name && obj.lastModified) yield { key: obj.name, lastModified: obj.lastModified };
+    }
+  }
+
   /** Télécharge un objet en mémoire (traitements internes : compression, exports). */
   async getObjectBuffer(objectKey: string): Promise<Buffer> {
     const stream = await this.client.getObject(this.bucket, objectKey);

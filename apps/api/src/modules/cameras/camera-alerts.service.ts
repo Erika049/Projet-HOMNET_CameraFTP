@@ -1,5 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { type CameraAlert, captureRateLabel, STORAGE_ALERT_RATIO } from "@camera-ftp/shared";
+import {
+  type CameraAlert,
+  captureRateLabel,
+  formatStorageSize,
+  STORAGE_ALERT_RATIO,
+} from "@camera-ftp/shared";
 import { PrismaService } from "../../database/prisma.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { formatDouala } from "./camera-activity.service";
@@ -77,17 +82,12 @@ export class CameraAlertsService {
       clientId: client.id,
       payload: {
         companyName: client.name,
-        used: formatGb(alert.usedBytes),
-        quota: formatGb(alert.quotaBytes),
+        used: formatStorageSize(alert.usedBytes),
+        quota: formatStorageSize(alert.quotaBytes),
         percent: Math.min(100, Math.floor((alert.usedBytes / alert.quotaBytes) * 100)),
       },
       dedupeKey: `${client.id}:${full ? 100 : STORAGE_ALERT_RATIO * 100}`,
       dedupeWindowSeconds: 24 * HOUR_S,
     });
   }
-}
-
-/** « 4,6 Go » : unités binaires, comme le quota appliqué par le worker. */
-function formatGb(bytes: number): string {
-  return `${(bytes / 1024 ** 3).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go`;
 }

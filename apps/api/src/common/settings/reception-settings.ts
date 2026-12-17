@@ -4,6 +4,7 @@ import {
   RECEPTION_SETTINGS,
   receptionAllowedFormatsSchema,
   receptionMaxFileSizeSchema,
+  receptionQuarantineRetentionSchema,
 } from "@camera-ftp/shared";
 import type { PlatformSettingsService } from "./platform-settings.service";
 
@@ -36,4 +37,17 @@ export async function readReceptionSettings(
     maxFileSizeBytes: (size.success ? size.data : RECEPTION_DEFAULTS.maxFileSizeMb) * MB,
     allowedFormats: formats.success ? formats.data : [...RECEPTION_DEFAULTS.allowedFormats],
   };
+}
+
+/** Durée de conservation des fichiers refusés en quarantaine (30 jours si absente ou invalide). */
+export async function readQuarantineRetentionDays(
+  settings: PlatformSettingsService,
+): Promise<number> {
+  const days = receptionQuarantineRetentionSchema.safeParse(
+    await settings.get<unknown>(
+      RECEPTION_SETTINGS.quarantineRetentionDays,
+      RECEPTION_DEFAULTS.quarantineRetentionDays,
+    ),
+  );
+  return days.success ? days.data : RECEPTION_DEFAULTS.quarantineRetentionDays;
 }

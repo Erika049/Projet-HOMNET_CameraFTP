@@ -17,6 +17,7 @@ import type {
 import {
   cameraOfflineDelaySeconds,
   estimateMissedImages,
+  formatStorageSize,
   RECEPTION_SETTINGS,
   SETTING_VALUE_SCHEMAS,
 } from "@camera-ftp/shared";
@@ -315,8 +316,8 @@ export class AdminConsoleService {
         name: "Stockage",
         detail:
           quota && quota > 0
-            ? `${this.gb(usedBytes)} utilisés sur ${this.gb(quota)} (${Math.round((usedBytes / quota) * 100)} %)`
-            : `${this.gb(usedBytes)} utilisés`,
+            ? `${formatStorageSize(usedBytes)} utilisés sur ${formatStorageSize(quota)} (${Math.round((usedBytes / quota) * 100)} %)`
+            : `${formatStorageSize(usedBytes)} utilisés`,
         status: quota && usedBytes / quota > 0.9 ? ("DEGRADED" as const) : ("OK" as const),
       },
     ];
@@ -790,9 +791,5 @@ export class AdminConsoleService {
       captureIntervalSeconds: c.captureIntervalSeconds,
       offlineSince,
     };
-  }
-
-  private gb(bytes: number): string {
-    return `${(bytes / 1024 ** 3).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} To`;
   }
 }

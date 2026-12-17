@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   effectiveVideoPeriodHours,
+  formatStorageSize,
   PORTAL_RETENTION_STANDARD_DAYS,
   type EvidenceProtectionStatus,
   type ExportRequestStatus,
@@ -23,8 +24,6 @@ import type {
   PortalSubscriptionRecord,
   PortalSummaryRecord,
 } from "./portal.repository";
-
-const BYTE_UNITS = ["o", "Ko", "Mo", "Go", "To"] as const;
 
 @Injectable()
 export class PortalPresenter {
@@ -221,15 +220,7 @@ function formatResolution(width: number | null, height: number | null): string {
 }
 
 function formatStorage(bytes: bigint | null): string {
-  if (bytes === null) return "Illimité";
-  let value = Number(bytes);
-  let unit = 0;
-  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  const formatted = Number.isInteger(value) ? `${value}` : value.toFixed(1);
-  return `${formatted} ${BYTE_UNITS[unit]}`;
+  return bytes === null ? "Illimité" : formatStorageSize(Number(bytes));
 }
 
 function formatSupport(channels: string[]): string {
