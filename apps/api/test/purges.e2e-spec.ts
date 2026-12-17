@@ -1,3 +1,4 @@
+import { Client as MinioClient } from "minio";
 import { MinioService } from "../src/common/storage/minio.service";
 import { FormerImagesPurgeService } from "../src/modules/purges/former-images-purge.service";
 import { QuarantinePurgeService } from "../src/modules/purges/quarantine-purge.service";
@@ -41,6 +42,16 @@ describe("Purges automatiques (e2e)", () => {
   beforeAll(async () => {
     ctx = await createTestApp();
     storage = ctx.app.get(MinioService);
+    // Le bucket est créé par le worker au démarrage : absent d'un MinIO neuf (CI).
+    const admin = new MinioClient({
+      endPoint: process.env.MINIO_ENDPOINT ?? "localhost",
+      port: Number(process.env.MINIO_PORT ?? 9000),
+      useSSL: process.env.MINIO_USE_SSL === "true",
+      accessKey: process.env.MINIO_ACCESS_KEY ?? "",
+      secretKey: process.env.MINIO_SECRET_KEY ?? "",
+    });
+    const region = process.env.MINIO_REGION ?? "us-east-1";
+    if (!(await admin.bucketExists(storage.bucket))) await admin.makeBucket(storage.bucket, region);
   });
 
   afterAll(async () => {
