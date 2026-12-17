@@ -39,6 +39,8 @@ export class PrismaTimelapseRepository implements TimelapseJobRepository {
         clientId,
         cameraId,
         status: "AVAILABLE",
+        // Période masquée ou archivée par HOMNET : exclue de la vidéo (CON-02).
+        folder: { visibility: "VISIBLE" },
         capturedAt: {
           gte: request.periodStart,
           lte: request.periodEnd,

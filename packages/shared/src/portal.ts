@@ -122,6 +122,8 @@ export type PortalImagePage = {
   pageSize: number;
   latestCapturedAt: string | null;
   earliestCapturedAt: string | null;
+  /** Jours (AAAA-MM-JJ) de la période masqués ou archivés par HOMNET : indisponibles (CON-02). */
+  unavailableDays: string[];
 };
 
 export type PortalExportRequest = {

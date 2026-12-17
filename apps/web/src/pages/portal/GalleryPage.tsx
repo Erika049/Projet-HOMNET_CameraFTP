@@ -54,6 +54,15 @@ const PERIOD_OPTIONS: Array<{ label: string; value: PeriodPreset }> = [
   { label: "Personnalisée", value: "custom" },
 ];
 
+const MAX_LISTED_DAYS = 10;
+
+/** « 16/12/2026, 17/12/2026 et 3 autres jours » : jours masqués ou archivés (CON-02). */
+export function unavailableDaysLabel(days: string[]): string {
+  const listed = days.slice(0, MAX_LISTED_DAYS).map((day) => formatDate(`${day}T12:00:00.000Z`));
+  const rest = days.length - listed.length;
+  return rest > 0 ? `${listed.join(", ")} et ${rest} autre${rest > 1 ? "s" : ""} jour${rest > 1 ? "s" : ""}` : listed.join(", ");
+}
+
 export function GalleryPage() {
   const [searchParams] = useSearchParams();
   const [cameraId, setCameraId] = useState(searchParams.get("camera") ?? "");
@@ -159,6 +168,7 @@ export function GalleryPage() {
 
   const retentionDaysLabel = `${retentionDays} jour${retentionDays > 1 ? "s" : ""}`;
   const pageImages = images.data?.items ?? [];
+  const unavailable = images.data?.unavailableDays ?? [];
   const pageCount = Math.max(
     1,
     Math.ceil((images.data?.total ?? 0) / (images.data?.pageSize ?? PAGE_SIZE)),
@@ -373,7 +383,10 @@ export function GalleryPage() {
         title="Certaines périodes sont indisponibles"
       >
         Les images antérieures au {formatDate(retentionStart.toISOString())} ne sont plus
-        conservées. Les périodes archivées par HOMNET apparaissent hors de votre espace courant.
+        conservées.
+        {unavailable.length > 0
+          ? ` Jours rendus indisponibles par HOMNET sur cette période : ${unavailableDaysLabel(unavailable)}.`
+          : null}
       </Alert>
 
       {customError ? (

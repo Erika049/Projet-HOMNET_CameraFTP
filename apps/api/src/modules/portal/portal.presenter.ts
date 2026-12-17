@@ -100,6 +100,7 @@ export class PortalPresenter {
     retentionDays: number,
     page: number,
     pageSize: number,
+    unavailableDays: string[],
   ): PortalImagePage {
     return {
       items: record.items.map((item) => this.presentImage(item, retentionDays)),
@@ -108,6 +109,7 @@ export class PortalPresenter {
       pageSize,
       latestCapturedAt: record.latestCapturedAt?.toISOString() ?? null,
       earliestCapturedAt: record.earliestCapturedAt?.toISOString() ?? null,
+      unavailableDays,
     };
   }
 

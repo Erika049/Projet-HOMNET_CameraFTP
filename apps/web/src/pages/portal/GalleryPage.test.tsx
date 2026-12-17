@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { toDateInputValue } from "../../features/portal/periods";
 import { renderWithProviders } from "../../test/render";
-import { GalleryPage } from "./GalleryPage";
+import { GalleryPage, unavailableDaysLabel } from "./GalleryPage";
 
 describe("GalleryPage", () => {
   it("affiche la galerie et ouvre la visionneuse", async () => {
@@ -90,5 +90,15 @@ describe("GalleryPage", () => {
         screen.queryByRole("link", { name: "Timelapse de cette période" }),
       ).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("unavailableDaysLabel (CON-02)", () => {
+  it("liste les jours indisponibles, au-delà de 10 en résumé", () => {
+    expect(unavailableDaysLabel(["2026-12-16"])).toBe("16/12/2026");
+    expect(unavailableDaysLabel(["2026-12-16", "2026-12-17"])).toBe("16/12/2026, 17/12/2026");
+    const days = Array.from({ length: 12 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+    expect(unavailableDaysLabel(days)).toMatch(/^01\/12\/2026, .*10\/12\/2026 et 2 autres jours$/);
+    expect(unavailableDaysLabel([...days.slice(0, 11)])).toMatch(/et 1 autre jour$/);
   });
 });

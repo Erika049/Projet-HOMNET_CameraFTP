@@ -92,17 +92,33 @@ export class PortalService {
     if (query.cameraId) await this.assertViewableCamera(clientId, query.cameraId);
     const retentionDays = await this.retentionDays(clientId);
     const retentionStart = new Date(Date.now() - retentionDays * DAY_MS);
-    const record = await this.repository.listImages({
-      clientId,
-      cameraId: query.cameraId,
-      from: query.from ? new Date(query.from) : undefined,
-      to: query.to ? new Date(query.to) : undefined,
-      retentionStart,
-      page: query.page,
-      pageSize: query.pageSize,
-      order: query.order,
-    });
-    return this.presenter.presentImagePage(record, retentionDays, query.page, query.pageSize);
+    const from = query.from ? new Date(query.from) : undefined;
+    const to = query.to ? new Date(query.to) : undefined;
+    const [record, unavailableDays] = await Promise.all([
+      this.repository.listImages({
+        clientId,
+        cameraId: query.cameraId,
+        from,
+        to,
+        retentionStart,
+        page: query.page,
+        pageSize: query.pageSize,
+        order: query.order,
+      }),
+      this.repository.unavailableDays({
+        clientId,
+        cameraId: query.cameraId,
+        fromDay: doualaDayKey(from && from > retentionStart ? from : retentionStart),
+        toDay: doualaDayKey(to ?? new Date()),
+      }),
+    ]);
+    return this.presenter.presentImagePage(
+      record,
+      retentionDays,
+      query.page,
+      query.pageSize,
+      unavailableDays,
+    );
   }
 
   /**
@@ -426,6 +442,11 @@ function parseImageIds(ids: string[]): bigint[] {
       "Certaines images sont introuvables ou ne sont plus conservées.",
     );
   }
+}
+
+/** Jour calendaire à Douala (UTC+1), AAAA-MM-JJ, comme les dossiers du jour. */
+function doualaDayKey(value: Date): string {
+  return new Date(value.getTime() + DOUALA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 function startOfDoualaDay(value: Date): Date {
