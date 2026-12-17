@@ -20,6 +20,8 @@ export function cameraAlertJobId(alert: CameraAlert, now: Date): string {
       const level = alert.usedBytes >= alert.quotaBytes ? 100 : STORAGE_ALERT_RATIO * 100;
       return `storage-${alert.clientId}-${level}-${Math.floor(now.getTime() / DAY_MS)}`;
     }
+    case "INCOMING_BACKLOG":
+      return `backlog-${Math.floor(now.getTime() / HOUR_MS)}`;
   }
 }
 

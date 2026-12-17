@@ -1,5 +1,10 @@
 import { Injectable, type OnModuleDestroy } from "@nestjs/common";
-import { INGESTION_JOB_NAME, INGESTION_QUEUE, type IngestionJobData } from "@camera-ftp/shared";
+import {
+  INGESTION_JOB_NAME,
+  INGESTION_JOB_OPTIONS,
+  INGESTION_QUEUE,
+  type IngestionJobData,
+} from "@camera-ftp/shared";
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
 
@@ -17,11 +22,8 @@ export class BullIngestionJobQueue implements IngestionJobQueue, OnModuleDestroy
 
   async enqueue(data: IngestionJobData): Promise<void> {
     await this.getQueue().add(INGESTION_JOB_NAME, data, {
+      ...INGESTION_JOB_OPTIONS,
       jobId: data.eventId,
-      attempts: 5,
-      backoff: { type: "exponential", delay: 5_000 },
-      removeOnComplete: 1_000,
-      removeOnFail: 5_000,
     });
   }
 

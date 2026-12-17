@@ -2,7 +2,11 @@ import type { CameraInterruption, CameraInterruptionPage } from "@camera-ftp/sha
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
-import { InterruptionHistory, interruptionDuration } from "./InterruptionHistory";
+import {
+  InterruptionHistory,
+  interruptionDuration,
+  missedImagesLabel,
+} from "./InterruptionHistory";
 
 const CAMERA_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -16,6 +20,8 @@ function interruption(over: Partial<CameraInterruption> = {}): CameraInterruptio
     endedAt: "2026-12-16T10:14:00.000Z",
     ongoing: false,
     endReason: "Reprise des images",
+    captureIntervalSeconds: 60,
+    estimatedMissedImages: 133,
     ...over,
   };
 }
@@ -70,6 +76,8 @@ describe("Historique des interruptions (CAM-08)", () => {
           endedAt: null,
           ongoing: true,
           endReason: null,
+          captureIntervalSeconds: 1,
+          estimatedMissedImages: 1500,
         }),
       ],
       total: 2,
@@ -83,6 +91,10 @@ describe("Historique des interruptions (CAM-08)", () => {
     expect(screen.getByText("Reprise des images")).toBeInTheDocument();
     expect(screen.getByText("2 h 14")).toBeInTheDocument();
     expect(screen.getByText("Terminée")).toBeInTheDocument();
+    expect(screen.getByText("Images manquées")).toBeInTheDocument();
+    expect(screen.getByText("≈ 133")).toBeInTheDocument();
+    expect(screen.getByText("1 image / 60 s")).toBeInTheDocument();
+    expect(screen.getByText("1 image / s")).toBeInTheDocument();
     expect(screen.getByText("Parking")).toBeInTheDocument();
     expect(screen.getByText("Sans client")).toBeInTheDocument();
     expect(screen.getByText("En cours")).toBeInTheDocument();
@@ -144,5 +156,13 @@ describe("interruptionDuration", () => {
       "45 min",
     );
     expect(interruptionDuration(interruption({ endedAt: null, ongoing: false }))).toBe("-");
+  });
+});
+
+describe("missedImagesLabel (CAM-12)", () => {
+  it("affiche l'estimation, séparée par milliers, ou un tiret si la fin manque", () => {
+    expect(missedImagesLabel(interruption({ estimatedMissedImages: 0 }))).toBe("≈ 0");
+    expect(missedImagesLabel(interruption({ estimatedMissedImages: 1500 }))).toMatch(/^≈ 1\s500$/);
+    expect(missedImagesLabel(interruption({ estimatedMissedImages: null }))).toBe("-");
   });
 });

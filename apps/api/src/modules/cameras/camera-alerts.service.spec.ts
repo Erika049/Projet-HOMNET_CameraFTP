@@ -97,4 +97,26 @@ describe("CameraAlertsService (CAM-11)", () => {
       dedupeKey: `${CLIENT_ID}:100`,
     });
   });
+
+  it("réception bloquée (CAM-12) : HOMNET seul est prévenu, une fois par heure", async () => {
+    const { service, notifications, prisma } = setup();
+    await service.handle({
+      kind: "INCOMING_BACKLOG",
+      count: 3,
+      oldestAt: "2026-12-17T08:15:00.000Z",
+    });
+    expect(notifications.notify).toHaveBeenCalledWith({
+      event: "reception.backlog",
+      payload: { count: 3, since: "17/12/2026 09:15" },
+      dedupeKey: "incoming",
+      dedupeWindowSeconds: 3600,
+    });
+    expect(prisma.camera.findUnique).not.toHaveBeenCalled();
+    const template = EVENT_TEMPLATES["reception.backlog"];
+    expect(template.clientChannels).toEqual([]);
+    expect(template.console).toBe(true);
+    expect(template.render({ count: 3, since: "17/12/2026 09:15" }).text).toContain(
+      "3 fichier(s)",
+    );
+  });
 });

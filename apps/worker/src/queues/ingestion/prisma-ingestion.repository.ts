@@ -89,6 +89,23 @@ export class PrismaIngestionRepository implements IngestionRepository, SweepRepo
     });
   }
 
+  async isRecordedDeposit(deposit: {
+    cameraId: string;
+    sha256: string;
+    receivedAt: Date;
+    originalFilename: string;
+  }): Promise<boolean> {
+    const count = await this.prisma.image.count({
+      where: {
+        cameraId: deposit.cameraId,
+        sha256: deposit.sha256,
+        receivedAt: deposit.receivedAt,
+        originalFilename: deposit.originalFilename,
+      },
+    });
+    return count > 0;
+  }
+
   async logRejection(entry: ReceptionLogEntry): Promise<void> {
     await this.prisma.receptionLog.create({
       data: {

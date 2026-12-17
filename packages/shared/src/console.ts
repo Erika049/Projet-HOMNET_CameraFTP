@@ -261,6 +261,32 @@ export interface CameraInterruption {
   endedAt: string | null;
   ongoing: boolean;
   endReason: string | null;
+  /** Fréquence de capture configurée de la caméra, en secondes. */
+  captureIntervalSeconds: number;
+  /**
+   * Images non reçues pendant l'interruption (CAM-12), estimées d'après la fréquence configurée
+   * (jusqu'à maintenant si elle est en cours) ; null si la fin n'est pas enregistrée.
+   */
+  estimatedMissedImages: number | null;
+}
+
+/**
+ * Images attendues et non reçues entre la dernière image et la fin d'une interruption (§15.4 :
+ * la perte n'est pas silencieuse). Une interruption close par une image de reprise compte cette
+ * image comme reçue (l'arrondi absorbe l'écart de quelques secondes entre deux envois) ; une
+ * interruption close autrement (suspension…) ou en cours ne compte que les captures échues.
+ */
+export function estimateMissedImages(input: {
+  startedAt: Date;
+  /** Fin de l'interruption, ou maintenant si elle est en cours. */
+  endedAt: Date;
+  /** L'interruption se termine par la réception d'une image. */
+  endedByImage: boolean;
+  captureIntervalSeconds: number;
+}): number {
+  const intervalMs = Math.max(1, input.captureIntervalSeconds) * 1_000;
+  const elapsed = (input.endedAt.getTime() - input.startedAt.getTime()) / intervalMs;
+  return Math.max(0, input.endedByImage ? Math.round(elapsed) - 1 : Math.floor(elapsed));
 }
 
 export interface CameraInterruptionPage {

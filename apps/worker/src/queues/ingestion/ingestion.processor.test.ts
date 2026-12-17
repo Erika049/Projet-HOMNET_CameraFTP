@@ -90,6 +90,20 @@ class MemoryRepository implements IngestionRepository {
     const receivedAt = this.duplicates.get(sha256);
     return receivedAt ? { receivedAt } : null;
   }
+  async isRecordedDeposit(deposit: {
+    cameraId: string;
+    sha256: string;
+    receivedAt: Date;
+    originalFilename: string;
+  }) {
+    return this.accepted.some(
+      (a) =>
+        a.cameraId === deposit.cameraId &&
+        a.sha256 === deposit.sha256 &&
+        a.receivedAt.getTime() === deposit.receivedAt.getTime() &&
+        a.originalFilename === deposit.originalFilename,
+    );
+  }
   async logRejection(entry: ReceptionLogEntry) {
     this.logs.push(entry);
   }
@@ -298,6 +312,34 @@ describe("IngestionProcessor", () => {
     assert.deepEqual(await processor.process(job()), { outcome: "DUPLICATE", quarantineKey: null });
     assert.equal(storage.objects.size, 0);
     assert.match(repository.logs[0]?.reason ?? "", /2026-12-16T08:00:00.000Z/);
+  });
+
+  it("tâche rejouée après une coupure entre l'enregistrement et le retrait : ni doublon ni second classement", async () => {
+    const data = await jpeg();
+    storage.objects.set(KEY, data);
+    assert.equal((await processor.process(job())).outcome, "ACCEPTED");
+    // Coupure simulée : le fichier est resté dans incoming/ alors que l'image est enregistrée.
+    storage.objects.set(KEY, data);
+
+    assert.deepEqual(await processor.process(job()), { outcome: "ALREADY_RECORDED" });
+    assert.equal(repository.accepted.length, 1);
+    assert.equal(repository.logs.length, 0, "aucun « doublon » inscrit au journal");
+    assert.equal(storage.objects.has(KEY), false, "retiré de incoming/");
+  });
+
+  it("même image renvoyée plus tard par la caméra : signalée comme doublon", async () => {
+    const data = await jpeg();
+    storage.objects.set(KEY, data);
+    await processor.process(job());
+    repository.duplicates.set(
+      createHash("sha256").update(data).digest("hex"),
+      new Date("2026-12-16T09:15:01.000Z"),
+    );
+    storage.objects.set(KEY, data);
+
+    const result = await processor.process(job({ receivedAt: "2026-12-16T09:20:00.000Z" }));
+    assert.equal(result.outcome, "DUPLICATE");
+    assert.equal(repository.accepted.length, 1);
   });
 
   it("ne fait rien si le fichier a déjà été traité (tâche rejouée)", async () => {

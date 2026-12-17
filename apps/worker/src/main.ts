@@ -2,8 +2,10 @@ import "./load-env";
 import { PrismaClient } from "@prisma/client";
 import {
   CAMERA_ALERTS_QUEUE,
+  INCOMING_BACKLOG_ALERT_MINUTES,
   INGESTION_QUEUE,
   ingestionJobDataSchema,
+  type IngestionJobData,
   TIMELAPSE_QUEUE,
   VIDEO_CADENCES,
   VIDEO_EVENTS_QUEUE,
@@ -20,6 +22,7 @@ import {
   InvalidIngestionJobError,
 } from "./queues/ingestion/ingestion.processor";
 import { BullIngestionAlerts } from "./queues/ingestion/bull-ingestion-alerts";
+import { BullSweepQueue } from "./queues/ingestion/bull-sweep-queue";
 import { sweepIncoming } from "./queues/ingestion/ingestion-sweep";
 import { PrismaIngestionRepository } from "./queues/ingestion/prisma-ingestion.repository";
 import { PrismaTimelapseRepository } from "./queues/timelapse/prisma-timelapse.repository";
@@ -130,10 +133,11 @@ async function start(): Promise<void> {
 
   const ingestionRepository = new PrismaIngestionRepository(prisma);
   const cameraAlertsQueue = new Queue(CAMERA_ALERTS_QUEUE, { connection });
+  const ingestionAlerts = new BullIngestionAlerts(cameraAlertsQueue);
   const ingestion = new IngestionProcessor(
     ingestionRepository,
     storage,
-    new BullIngestionAlerts(cameraAlertsQueue),
+    ingestionAlerts,
     {
       retentionTotalDays: integerFromEnv("RETENTION_TOTAL_DAYS", 97),
     },
@@ -163,19 +167,30 @@ async function start(): Promise<void> {
     console.error("Erreur du worker de réception.", error);
   });
 
-  // Rattrapage des dépôts non signalés par SFTPGo (API indisponible au moment du dépôt).
-  const ingestionQueue = new Queue(INGESTION_QUEUE, { connection });
+  // Rattrapage (CAM-12) : dépôts non signalés par SFTPGo, tâches échouées après une panne
+  // plus longue que les reprises, alerte si des fichiers restent bloqués dans incoming/.
+  const ingestionQueue = new Queue<IngestionJobData>(INGESTION_QUEUE, { connection });
+  const sweepQueue = new BullSweepQueue(ingestionQueue);
   const sweepEveryMs = integerFromEnv("INGESTION_SWEEP_INTERVAL_SECONDS", 300) * 1_000;
   let sweeping = false;
   const sweep = async (): Promise<void> => {
     if (sweeping) return;
     sweeping = true;
     try {
-      const queued = await sweepIncoming(storage, ingestionRepository, ingestionQueue, {
+      const result = await sweepIncoming(storage, ingestionRepository, sweepQueue, ingestionAlerts, {
         now: new Date(),
         minAgeMs: 2 * 60 * 1_000,
+        backlogAlertMs: INCOMING_BACKLOG_ALERT_MINUTES * 60 * 1_000,
       });
-      if (queued > 0) console.info(`Rattrapage : ${queued} dépôt(s) remis en file.`);
+      if (result.queued > 0) console.info(`Rattrapage : ${result.queued} dépôt(s) remis en file.`);
+      if (result.relaunched > 0) {
+        console.info(`Rattrapage : ${result.relaunched} dépôt(s) en échec relancé(s).`);
+      }
+      if (result.backlog) {
+        console.warn(
+          `Réception bloquée : ${result.backlog.count} fichier(s) en attente depuis le ${result.backlog.oldestAt.toISOString()}.`,
+        );
+      }
     } catch (error) {
       console.error("Rattrapage des dépôts impossible.", error);
     } finally {
