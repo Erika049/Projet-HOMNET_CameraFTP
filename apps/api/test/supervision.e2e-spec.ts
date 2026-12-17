@@ -78,6 +78,9 @@ describe("Supervision : historique des interruptions (e2e)", () => {
       endedAt: null,
       ongoing: true,
       endReason: null,
+      captureIntervalSeconds: 60,
+      // En cours depuis 2 h, 1 image par minute : 120 captures échues sans image.
+      estimatedMissedImages: 120,
     });
 
     // Reprise : une image arrive, la détection remet la caméra en ligne.
@@ -92,6 +95,8 @@ describe("Supervision : historique des interruptions (e2e)", () => {
       endedAt: resumed.toISOString(),
       ongoing: false,
       endReason: "Reprise des images",
+      // 121 min entre la dernière image et l'image de reprise : 120 images manquées.
+      estimatedMissedImages: 120,
     });
 
     const history = await ctx.prisma.cameraStatusHistory.findMany({
@@ -137,6 +142,8 @@ describe("Supervision : historique des interruptions (e2e)", () => {
         endedAt: null,
         ongoing: true,
         endReason: null,
+        captureIntervalSeconds: 60,
+        estimatedMissedImages: 300,
       },
     ]);
   });

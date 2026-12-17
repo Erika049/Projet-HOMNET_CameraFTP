@@ -1,5 +1,9 @@
 import { Card, Group, Pagination, SegmentedControl, Select, Table, Text } from "@mantine/core";
-import type { CameraInterruption, InterruptionPeriod } from "@camera-ftp/shared";
+import {
+  type CameraInterruption,
+  captureRateLabel,
+  type InterruptionPeriod,
+} from "@camera-ftp/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { StatusPill } from "../../../components/StatusPill";
@@ -21,9 +25,17 @@ export function interruptionDuration(item: CameraInterruption, now: Date = new D
   return item.ongoing ? formatElapsed(item.startedAt, now) : "-";
 }
 
+/** Images manquées estimées (CAM-12) : « ≈ 120 », « - » si la fin n'est pas enregistrée. */
+export function missedImagesLabel(item: CameraInterruption): string {
+  return item.estimatedMissedImages === null
+    ? "-"
+    : `≈ ${item.estimatedMissedImages.toLocaleString("fr-FR")}`;
+}
+
 /**
  * Historique des interruptions des caméras (CAM-08, cahier des charges §11.4) : périodes sans
- * image, de la plus récente à la plus ancienne, filtrables par caméra et par période.
+ * image, de la plus récente à la plus ancienne, filtrables par caméra et par période, avec le
+ * nombre d'images non reçues estimé d'après la fréquence de la caméra (CAM-12, §15.4).
  */
 export function InterruptionHistory() {
   const [period, setPeriod] = useState<InterruptionPeriod>("7d");
@@ -73,7 +85,7 @@ export function InterruptionHistory() {
         <div>
           <Text fw={700}>Historique des interruptions</Text>
           <Text size="xs" c="dimmed">
-            Périodes sans image reçue dans le délai attendu, de la dernière image à la reprise.
+            Périodes sans image reçue dans le délai attendu, de la dernière image à la reprise. Les images manquées sont estimées d'après la fréquence de chaque caméra.
           </Text>
         </div>
         <Group gap="sm" align="flex-end">
@@ -113,7 +125,7 @@ export function InterruptionHistory() {
           L'historique des interruptions n'a pas pu être chargé. Réessayez dans un instant.
         </Text>
       ) : (
-        <Table.ScrollContainer minWidth={720}>
+        <Table.ScrollContainer minWidth={840}>
           <Table verticalSpacing="sm">
             <Table.Thead>
               <Table.Tr>
@@ -121,6 +133,7 @@ export function InterruptionHistory() {
                 <Table.Th>Début</Table.Th>
                 <Table.Th>Fin</Table.Th>
                 <Table.Th>Durée</Table.Th>
+                <Table.Th>Images manquées</Table.Th>
                 <Table.Th>État</Table.Th>
               </Table.Tr>
             </Table.Thead>
@@ -159,6 +172,12 @@ export function InterruptionHistory() {
                     <Text size="sm">{interruptionDuration(item)}</Text>
                   </Table.Td>
                   <Table.Td>
+                    <Text size="sm">{missedImagesLabel(item)}</Text>
+                    <Text size="xs" c="dimmed">
+                      {captureRateLabel(item.captureIntervalSeconds)}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>
                     {item.ongoing ? (
                       <StatusPill tone="danger">En cours</StatusPill>
                     ) : (
@@ -169,7 +188,7 @@ export function InterruptionHistory() {
               ))}
               {data && data.items.length === 0 && (
                 <Table.Tr>
-                  <Table.Td colSpan={5}>
+                  <Table.Td colSpan={6}>
                     <Text size="sm" c="dimmed" ta="center" py="lg">
                       Aucune interruption sur cette période.
                     </Text>
@@ -178,7 +197,7 @@ export function InterruptionHistory() {
               )}
               {!data && history.isLoading && (
                 <Table.Tr>
-                  <Table.Td colSpan={5}>
+                  <Table.Td colSpan={6}>
                     <Text size="sm" c="dimmed" ta="center" py="lg">
                       Chargement…
                     </Text>

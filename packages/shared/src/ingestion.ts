@@ -5,6 +5,24 @@ export const INGESTION_QUEUE = "ingestion";
 export const INGESTION_JOB_NAME = "process-upload";
 
 /**
+ * Reprises d'un dépôt dont le traitement échoue (base, MinIO ou Redis indisponible, CAM-12) :
+ * 8 tentatives espacées de 15 s à 16 min, soit environ 30 minutes de panne couvertes. Au-delà,
+ * le rattrapage du worker relance la tâche tant que le fichier reste dans incoming/.
+ */
+export const INGESTION_JOB_OPTIONS = {
+  attempts: 8,
+  backoff: { type: "exponential" as const, delay: 15_000 },
+  removeOnComplete: 1_000,
+  removeOnFail: 5_000,
+};
+
+/**
+ * Un fichier encore dans incoming/ après ce délai signale une réception bloquée : HOMNET est
+ * prévenu (console), au plus une fois par heure.
+ */
+export const INCOMING_BACKLOG_ALERT_MINUTES = 45;
+
+/**
  * Stockage des dépôts (ADR-0013) : SFTPGo écrit chaque fichier de caméra directement dans
  * MinIO, sous `incoming/<caméra>/`. Les fichiers refusés par les contrôles sont isolés sous
  * `quarantine/<caméra>/AAAA/MM/JJ/`.
@@ -110,6 +128,12 @@ export const cameraAlertSchema = z.discriminatedUnion("kind", [
     clientId: z.string().uuid(),
     usedBytes: z.number().int().nonnegative(),
     quotaBytes: z.number().int().positive(),
+  }),
+  /** Fichiers restés dans incoming/ au-delà du délai d'alerte : réception bloquée (CAM-12). */
+  z.object({
+    kind: z.literal("INCOMING_BACKLOG"),
+    count: z.number().int().positive(),
+    oldestAt: z.string().datetime(),
   }),
 ]);
 export type CameraAlert = z.infer<typeof cameraAlertSchema>;

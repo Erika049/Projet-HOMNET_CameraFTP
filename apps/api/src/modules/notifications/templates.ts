@@ -121,6 +121,16 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
         `Les images en trop sont ignorées. Réglez l'intervalle de capture de la caméra ou changez d'offre.`,
     }),
   },
+  "reception.backlog": {
+    clientChannels: [],
+    console: true,
+    render: (p) => ({
+      subject: "Réception des images bloquée",
+      text:
+        `${v(p.count)} fichier(s) déposé(s) par les caméras attendent leur traitement depuis le ${v(p.since)}. ` +
+        `Ils sont conservés et seront traités dès le rétablissement. Vérifiez le worker, la base de données et le stockage (MinIO).`,
+    }),
+  },
   "camera.resolution_exceeded": {
     clientChannels: ["PORTAL", "EMAIL"],
     console: true,

@@ -142,6 +142,44 @@ Caméra -> SFTPGo -> MinIO incoming/<caméra>/<fichier>
   `incoming/` ne garde un fichier que le temps de son traitement : un fichier qui y reste est
   repris par le rattrapage du worker (toutes les 5 minutes).
 
+## Coupures et reprise (CAM-12, §15.4)
+
+Aucune image ne doit être perdue sans que HOMNET le voie. Comportement selon l'élément coupé :
+
+| Coupure | Ce qui se passe | Où le voir |
+| --- | --- | --- |
+| Réseau de la caméra (câble, box, 4G) | La caméra n'envoie plus rien. Sans carte SD, ses captures pendant la coupure sont **perdues côté caméra** (pas de renvoi). Hors ligne après le délai configuré, retour en ligne dès la première image. | Supervision → Historique des interruptions (durée et **images manquées estimées** d'après la fréquence) ; alertes `camera.offline` / `camera.back_online` |
+| Envoi coupé en plein fichier | SFTPGo signale un dépôt en erreur ; le fichier partiel n'est jamais présenté comme une image. | `reception_logs` : `INCOMPLETE` |
+| MinIO indisponible | SFTPGo refuse le dépôt (erreur FTP côté caméra) ; même perte côté caméra qu'une coupure réseau. | `reception_logs` : `INCOMPLETE` ; historique des interruptions si la panne dépasse le délai hors ligne |
+| API indisponible | Le fichier est déposé dans `incoming/` mais SFTPGo ne rejoue pas son appel. | Repris par le rattrapage du worker 2 à 5 min après le dépôt |
+| Worker arrêté | Les tâches attendent dans Redis (persistant, `appendonly`). Au redémarrage : traitement de la file puis rattrapage immédiat. | Journal du worker |
+| Base ou MinIO indisponible pendant le traitement | 8 tentatives sur environ 30 min, puis le rattrapage relance la tâche toutes les 5 min tant que le fichier est dans `incoming/`. | Au-delà de 45 min : notification console « Réception des images bloquée » (au plus une par heure) |
+| Worker interrompu entre l'enregistrement et le retrait de `incoming/` | La reprise reconnaît le dépôt déjà classé et retire le fichier, sans l'inscrire comme doublon. | — |
+
+Limite connue : la caméra de référence n'a pas de carte SD, donc pas de renvoi des captures
+perdues (fonction ANR Hikvision). Pour ne rien perdre pendant une coupure réseau, il faut une
+carte SD et un firmware qui renvoie les images enregistrées en FTP ; le cahier des charges
+ne l'impose pas.
+
+### Recette sur la caméra de référence
+
+Pré-requis : caméra configurée comme ci-dessus, 1 image par minute, `npm run dev` lancé.
+
+1. **Câble débranché 15 min** : caméra hors ligne après environ 10 min, alerte envoyée ;
+   rebranchée : en ligne en moins d'une minute, interruption terminée avec environ 14 images
+   manquées.
+2. **MinIO arrêté 3 min** (`docker stop camera-ftp-minio`) : dépôts en `INCOMPLETE` ; une
+   fois MinIO redémarré, les images suivantes sont classées.
+3. **API arrêtée 5 min** : les fichiers restent dans `incoming/` ; après redémarrage, le
+   rattrapage les classe (journal du worker : « Rattrapage : n dépôt(s) remis en file »).
+4. **Worker arrêté 5 min** : les tâches s'accumulent ; au redémarrage, toutes les images sont
+   classées dans l'ordre, sans doublon.
+5. **Base arrêtée 3 min** (`docker stop camera-ftp-postgres`) : reprises automatiques ; les
+   images sont classées après le redémarrage, sans perte ni doublon.
+
+Contrôle final : nombre d'images classées + `reception_logs` refusés + images manquées
+estimées = nombre de captures attendues sur la période.
+
 ## Sécurité
 
 - Le compte administrateur par défaut doit être changé avant tout environnement partagé.

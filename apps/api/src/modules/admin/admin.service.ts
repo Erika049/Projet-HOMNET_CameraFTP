@@ -16,6 +16,7 @@ import type {
 } from "@camera-ftp/shared";
 import {
   cameraOfflineDelaySeconds,
+  estimateMissedImages,
   RECEPTION_SETTINGS,
   SETTING_VALUE_SCHEMAS,
 } from "@camera-ftp/shared";
@@ -64,6 +65,7 @@ type InterruptionRow = {
   ended_at: Date | null;
   next_status: string | null;
   ongoing: boolean;
+  capture_interval_seconds: number;
   total: bigint;
 };
 
@@ -398,6 +400,7 @@ export class AdminConsoleService {
       SELECT i.id, i.camera_id::text AS camera_id, c.name AS camera_name,
              cl.name AS client_name, i.started_at, i.ended_at, i.next_status,
              (i.ended_at IS NULL AND c.status = 'OFFLINE') AS ongoing,
+             c.capture_interval_seconds,
              COUNT(*) OVER () AS total
       FROM interruptions i
       JOIN cameras c ON c.id = i.camera_id
@@ -407,16 +410,29 @@ export class AdminConsoleService {
       LIMIT ${query.limit} OFFSET ${offset}
     `;
 
-    const items: CameraInterruption[] = rows.map((r) => ({
-      id: r.id,
-      cameraId: r.camera_id,
-      cameraName: r.camera_name,
-      clientName: r.client_name,
-      startedAt: r.started_at.toISOString(),
-      endedAt: r.ended_at?.toISOString() ?? null,
-      ongoing: r.ongoing,
-      endReason: r.next_status ? (INTERRUPTION_END_REASONS[r.next_status] ?? null) : null,
-    }));
+    const now = new Date();
+    const items: CameraInterruption[] = rows.map((r) => {
+      const end = r.ended_at ?? (r.ongoing ? now : null);
+      return {
+        id: r.id,
+        cameraId: r.camera_id,
+        cameraName: r.camera_name,
+        clientName: r.client_name,
+        startedAt: r.started_at.toISOString(),
+        endedAt: r.ended_at?.toISOString() ?? null,
+        ongoing: r.ongoing,
+        endReason: r.next_status ? (INTERRUPTION_END_REASONS[r.next_status] ?? null) : null,
+        captureIntervalSeconds: r.capture_interval_seconds,
+        estimatedMissedImages: end
+          ? estimateMissedImages({
+              startedAt: r.started_at,
+              endedAt: end,
+              endedByImage: r.next_status === "ACTIVE",
+              captureIntervalSeconds: r.capture_interval_seconds,
+            })
+          : null,
+      };
+    });
     // Page au-delà de la dernière : le total vient de la première page.
     const total =
       rows.length > 0

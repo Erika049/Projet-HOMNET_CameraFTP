@@ -143,7 +143,8 @@ export class CameraActivityService {
   }
 }
 
-function formatDouala(at: Date): string {
+/** « 17/12/2026 09:15 », heure de Douala (alertes caméra). */
+export function formatDouala(at: Date): string {
   return at.toLocaleString("fr-FR", {
     timeZone: "Africa/Douala",
     dateStyle: "short",

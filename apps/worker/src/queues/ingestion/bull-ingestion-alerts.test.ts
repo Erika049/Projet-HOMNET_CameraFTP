@@ -45,6 +45,18 @@ describe("alertes de limite d'offre (CAM-11)", () => {
     assert.match(cameraAlertJobId(storage(5 * GB), now), /-100-/);
   });
 
+  it("réception bloquée (CAM-12) : une alerte par heure, quel que soit le nombre de fichiers", () => {
+    const backlog = (count: number): CameraAlert => ({
+      kind: "INCOMING_BACKLOG",
+      count,
+      oldestAt: "2026-12-16T08:00:00.000Z",
+    });
+    const first = cameraAlertJobId(backlog(2), at("2026-12-16T09:00:01Z"));
+    assert.equal(first, cameraAlertJobId(backlog(7), at("2026-12-16T09:59:59Z")));
+    assert.notEqual(first, cameraAlertJobId(backlog(2), at("2026-12-16T10:00:00Z")));
+    assert.doesNotMatch(first, /:/);
+  });
+
   it("dépose l'alerte dans la file avec son identifiant de période", async () => {
     const added: { name: string; data: unknown; opts: { jobId?: string } }[] = [];
     const queue = {

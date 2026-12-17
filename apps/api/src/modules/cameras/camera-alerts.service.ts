@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { type CameraAlert, captureRateLabel, STORAGE_ALERT_RATIO } from "@camera-ftp/shared";
 import { PrismaService } from "../../database/prisma.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import { formatDouala } from "./camera-activity.service";
 
 const HOUR_S = 60 * 60;
 
@@ -21,6 +22,7 @@ export class CameraAlertsService {
 
   async handle(alert: CameraAlert): Promise<void> {
     if (alert.kind === "STORAGE_THRESHOLD") return this.storage(alert);
+    if (alert.kind === "INCOMING_BACKLOG") return this.backlog(alert);
 
     const camera = await this.prisma.camera.findUnique({
       where: { id: alert.cameraId },
@@ -49,6 +51,16 @@ export class CameraAlertsService {
         limit: `${alert.maxWidth} × ${alert.maxHeight}`,
       },
       dedupeKey: `camera:${camera.id}`,
+      dedupeWindowSeconds: HOUR_S,
+    });
+  }
+
+  /** Réception bloquée (CAM-12) : HOMNET seul est prévenu, au plus une fois par heure. */
+  private async backlog(alert: Extract<CameraAlert, { kind: "INCOMING_BACKLOG" }>) {
+    await this.notifications.notify({
+      event: "reception.backlog",
+      payload: { count: alert.count, since: formatDouala(new Date(alert.oldestAt)) },
+      dedupeKey: "incoming",
       dedupeWindowSeconds: HOUR_S,
     });
   }

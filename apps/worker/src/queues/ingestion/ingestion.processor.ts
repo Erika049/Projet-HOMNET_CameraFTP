@@ -118,6 +118,16 @@ export interface IngestionRepository {
   readSettings(keys: string[]): Promise<Record<string, unknown>>;
   /** Image déjà reçue de cette caméra avec la même empreinte. */
   findDuplicate(cameraId: string, sha256: string): Promise<{ receivedAt: Date } | null>;
+  /**
+   * Ce dépôt (même caméra, contenu, date de réception et nom) est déjà enregistré : tâche
+   * rejouée après une interruption survenue entre l'enregistrement et le retrait de incoming/.
+   */
+  isRecordedDeposit(deposit: {
+    cameraId: string;
+    sha256: string;
+    receivedAt: Date;
+    originalFilename: string;
+  }): Promise<boolean>;
   logRejection(entry: ReceptionLogEntry): Promise<void>;
   /** Une image enregistrée utilise déjà cette clé (nom de fichier déjà pris ce jour-là). */
   objectKeyInUse(objectKey: string): Promise<boolean>;
@@ -158,7 +168,8 @@ export interface IngestionStorage {
 export type IngestionResult =
   | { outcome: "ACCEPTED"; upload: AcceptedUpload }
   | { outcome: RejectedOutcome; quarantineKey: string | null }
-  | { outcome: "MISSING" };
+  | { outcome: "MISSING" }
+  | { outcome: "ALREADY_RECORDED" };
 
 /** Erreur définitive : rejouer la tâche ne changerait rien. */
 export class InvalidIngestionJobError extends Error {
@@ -264,6 +275,19 @@ export class IngestionProcessor {
     }
 
     const sha256 = createHash("sha256").update(data).digest("hex");
+    // Reprise après une coupure (CAM-12) : l'image est déjà classée, seul le retrait de
+    // incoming/ manquait. Ce n'est pas un doublon envoyé par la caméra.
+    if (
+      await this.repository.isRecordedDeposit({
+        cameraId: job.cameraId,
+        sha256,
+        receivedAt,
+        originalFilename: filename,
+      })
+    ) {
+      await this.storage.remove(job.objectKey);
+      return { outcome: "ALREADY_RECORDED" };
+    }
     const duplicate = await this.repository.findDuplicate(job.cameraId, sha256);
     if (duplicate) {
       // L'original est déjà conservé : la copie n'est pas isolée mais supprimée.
