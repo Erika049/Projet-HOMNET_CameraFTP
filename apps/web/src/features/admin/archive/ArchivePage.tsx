@@ -24,8 +24,16 @@ import {
 } from "@camera-ftp/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
-import { IconArchive, IconDots, IconEye, IconEyeOff, IconRotate, IconTrash } from "../../../components/ui-icons";
+import {
+  IconArchive,
+  IconDots,
+  IconEye,
+  IconEyeOff,
+  IconRotate,
+  IconTrash,
+} from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
 import { clientsApi } from "../../../lib/api/identity";
 import { formatBytes, formatDate } from "../../../lib/format";
@@ -67,9 +75,15 @@ function conservationPill(f: ArchiveFolder): { label: string; tone: StatusPillTo
         tone: "info",
       };
     case "END_OF_RETENTION":
-      return { label: `Fin de conservation · J97 le ${dayMonth(f.retentionEndsAt)}`, tone: "warning" };
+      return {
+        label: `Fin de conservation · J97 le ${dayMonth(f.retentionEndsAt)}`,
+        tone: "warning",
+      };
     case "GRACE":
-      return { label: `Délai de grâce · suppression le ${dayMonth(f.retentionEndsAt)}`, tone: "danger" };
+      return {
+        label: `Délai de grâce · suppression le ${dayMonth(f.retentionEndsAt)}`,
+        tone: "danger",
+      };
     default:
       return { label: "Supprimé", tone: "masked" };
   }
@@ -92,12 +106,16 @@ export function ArchivePage() {
   const { data: user } = useSession();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
-  const [clientId, setClientId] = useState("");
-  const [cameraId, setCameraId] = useState("");
+  // ?clientId=&cameraId= viennent de la recherche globale de la console.
+  const [params] = useSearchParams();
+  const [clientId, setClientId] = useState(() => params.get("clientId") ?? "");
+  const [cameraId, setCameraId] = useState(() => params.get("cameraId") ?? "");
   const [stage, setStage] = useState<string | null>(null);
   const [dateTab, setDateTab] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [confirm, setConfirm] = useState<{ ids: string[]; action: ArchiveVisibilityAction } | null>(null);
+  const [confirm, setConfirm] = useState<{ ids: string[]; action: ArchiveVisibilityAction } | null>(
+    null,
+  );
 
   const clients = useQuery({
     queryKey: ["clients", "filter"],
@@ -294,11 +312,7 @@ export function ArchivePage() {
         </div>
       </Group>
 
-      <Paper
-        withBorder
-        radius={10}
-        style={{ borderColor: "#E2E8F0", overflow: "hidden" }}
-      >
+      <Paper withBorder radius={10} style={{ borderColor: "#E2E8F0", overflow: "hidden" }}>
         <Table.ScrollContainer minWidth={960}>
           <Table
             verticalSpacing={0}
@@ -422,15 +436,10 @@ export function ArchivePage() {
           </Table>
         </Table.ScrollContainer>
         {data && data.total > 15 && (
-          <Group
-            justify="space-between"
-            px="md"
-            py="sm"
-            style={{ borderTop: "1px solid #F1F5F9" }}
-          >
+          <Group justify="space-between" px="md" py="sm" style={{ borderTop: "1px solid #F1F5F9" }}>
             <Text size="xs" c="#94A3B8">
-              {(data.page - 1) * data.limit + 1} – {Math.min(data.page * data.limit, data.total)} sur{" "}
-              {data.total}
+              {(data.page - 1) * data.limit + 1} – {Math.min(data.page * data.limit, data.total)}{" "}
+              sur {data.total}
             </Text>
             <Pagination total={data.totalPages} value={page} onChange={setPage} size="sm" />
           </Group>
@@ -441,7 +450,13 @@ export function ArchivePage() {
         withBorder
         radius={10}
         p="md"
-        style={{ background: "#FEF2F2", borderColor: "#FECACA", display: "flex", gap: 12, alignItems: "flex-start" }}
+        style={{
+          background: "#FEF2F2",
+          borderColor: "#FECACA",
+          display: "flex",
+          gap: 12,
+          alignItems: "flex-start",
+        }}
       >
         <IconTrash size={20} color="#EF4444" style={{ marginTop: 2, flexShrink: 0 }} />
         <div>

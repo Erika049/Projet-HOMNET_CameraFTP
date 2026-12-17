@@ -479,3 +479,81 @@ export const SETTING_VALUE_SCHEMAS: Record<string, z.ZodType> = {
   [CAMERA_ACTIVITY_SETTINGS.offlineMissedCaptures]: cameraOfflineMissedCapturesSchema,
   [CAMERA_ACTIVITY_SETTINGS.offlineMinMinutes]: cameraOfflineMinMinutesSchema,
 };
+
+// --- Recherche globale (ADM-03, §11.3) ------------------------------------------
+
+export const globalSearchQuerySchema = z.object({
+  q: z.string().trim().min(2, "Au moins 2 caractères.").max(100),
+});
+export type GlobalSearchQuery = z.infer<typeof globalSearchQuerySchema>;
+
+/** Nombre maximal de résultats par catégorie : la recherche oriente vers l'écran détaillé. */
+export const GLOBAL_SEARCH_LIMIT = 5;
+
+export interface GlobalSearchClient {
+  id: string;
+  code: string;
+  name: string;
+  login: string;
+  status: string;
+}
+export interface GlobalSearchCamera {
+  id: string;
+  name: string;
+  serialNumber: string;
+  clientName: string | null;
+  status: string;
+}
+export interface GlobalSearchFolder {
+  id: string;
+  /** Jour du dossier, AAAA-MM-JJ. */
+  day: string;
+  clientId: string;
+  clientName: string;
+  cameraId: string;
+  cameraName: string;
+  imageCount: number;
+  visibility: string;
+}
+export interface GlobalSearchImage {
+  id: string;
+  originalFilename: string;
+  capturedAt: string;
+  clientId: string;
+  clientName: string;
+  cameraId: string;
+  cameraName: string;
+}
+export interface GlobalSearchVideo {
+  id: string;
+  name: string;
+  status: string;
+  clientId: string;
+  clientName: string;
+  cameraName: string;
+  createdAt: string;
+}
+export interface GlobalSearchRequest {
+  id: string;
+  kind: DemandeKind;
+  clientName: string;
+  cameraName: string | null;
+  status: string;
+  receivedAt: string;
+  /** Onglet de la page Demandes où se trouve la demande. */
+  tab: "pending" | "ongoing" | "history";
+}
+
+/**
+ * Résultats groupés ; une catégorie vaut null quand le profil n'a pas le droit de la consulter
+ * (elle n'est alors ni cherchée ni affichée).
+ */
+export interface GlobalSearchResult {
+  q: string;
+  clients: GlobalSearchClient[] | null;
+  cameras: GlobalSearchCamera[] | null;
+  folders: GlobalSearchFolder[] | null;
+  images: GlobalSearchImage[] | null;
+  videos: GlobalSearchVideo[] | null;
+  requests: GlobalSearchRequest[] | null;
+}

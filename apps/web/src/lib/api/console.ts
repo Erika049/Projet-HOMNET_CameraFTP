@@ -20,6 +20,7 @@ import type {
   DemandeQuery,
   EvidenceRenewalInput,
   EvidenceValidateInput,
+  GlobalSearchResult,
   PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
@@ -126,6 +127,8 @@ export const consoleApi = {
     api<void>(`/admin/requests/evidence/${id}/lift`, { method: "POST", body: { reason } }),
   rejectEvidence: (id: string, reason: string) =>
     api<void>(`/admin/requests/evidence/${id}/reject`, { method: "POST", body: { reason } }),
+
+  search: (q: string) => api<GlobalSearchResult>("/admin/search", { query: { q } }),
 
   supervision: () => api<SupervisionResponse>("/admin/supervision"),
 

@@ -21,6 +21,8 @@ import {
   evidenceReasonSchema,
   evidenceRenewalSchema,
   evidenceValidateSchema,
+  globalSearchQuerySchema,
+  type GlobalSearchResult,
   interruptionQuerySchema,
   DEMANDE_KINDS,
   settingUpdateSchema,
@@ -39,6 +41,7 @@ import { ReqMeta, type RequestMeta } from "../../common/request-meta";
 import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth.decorators";
 import { AdminConsoleService } from "./admin.service";
 import { EvidenceProtectionService } from "./evidence-protection.service";
+import { GlobalSearchService } from "./global-search.service";
 
 const demandeQuerySchema = z.object({
   kind: z.enum(DEMANDE_KINDS).optional(),
@@ -54,7 +57,22 @@ export class AdminConsoleController {
   constructor(
     private readonly console: AdminConsoleService,
     private readonly evidence: EvidenceProtectionService,
+    private readonly globalSearch: GlobalSearchService,
   ) {}
+
+  @Get("search")
+  @RequirePermissions("clients.read")
+  @ApiOperation({
+    summary:
+      "Recherche rapide : clients, caméras, dossiers, images, vidéos et demandes, selon les droits du profil",
+  })
+  search(
+    @CurrentUser() user: AuthUser,
+    @Query(new ZodValidationPipe(globalSearchQuerySchema))
+    query: z.output<typeof globalSearchQuerySchema>,
+  ): Promise<GlobalSearchResult> {
+    return this.globalSearch.search(user, query.q);
+  }
 
   @Get("dashboard")
   @RequirePermissions("clients.read")

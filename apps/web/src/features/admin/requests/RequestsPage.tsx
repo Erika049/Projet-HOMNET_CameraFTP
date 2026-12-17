@@ -15,6 +15,7 @@ import { notifications } from "@mantine/notifications";
 import type { DemandeItem, DemandeKind } from "@camera-ftp/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
 import { consoleApi } from "../../../lib/api/console";
 import { can, useSession } from "../../../lib/session";
@@ -91,9 +92,14 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export function RequestsPage() {
   const { data: user } = useSession();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("pending");
+  // ?tab=&id=KIND-uuid viennent de la recherche globale de la console.
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = params.get("tab");
+    return TABS.some((x) => x.value === t) ? (t as Tab) : "pending";
+  });
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get("id"));
   const [reason, setReason] = useState("");
 
   const { data, isLoading } = useQuery({
