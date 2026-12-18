@@ -71,6 +71,10 @@ export const AUDIT_ACTIONS = {
   "subscription.assigned": { label: "Attribution d'une offre", category: "DATA" },
   "subscription.renewed": { label: "Renouvellement d'abonnement", category: "DATA" },
   "subscription.changed": { label: "Changement d'offre", category: "DATA" },
+  "subscription.suspended": { label: "Suspension d'abonnement", category: "DATA" },
+  "subscription.resumed": { label: "Reprise d'abonnement", category: "DATA" },
+  "subscription.grace_started": { label: "Abonnement en période de grâce", category: "DATA" },
+  "subscription.expired": { label: "Expiration d'abonnement", category: "DATA" },
   // Accès aux fichiers (IAM-08)
   "file.link_issued": { label: "Lien de téléchargement émis", category: "DATA" },
   "file.download": { label: "Téléchargement", category: "DATA" },
@@ -82,6 +86,16 @@ export const AUDIT_ACTIONS = {
     label: "Demande de renouvellement de protection",
     category: "DATA",
   },
+  "evidence.validated": { label: "Validation d'une protection de preuves", category: "DATA" },
+  "evidence.rejected": { label: "Refus d'une protection de preuves", category: "DATA" },
+  "evidence.renewed": { label: "Renouvellement d'une protection de preuves", category: "DATA" },
+  "evidence.renewal_rejected": {
+    label: "Refus du renouvellement d'une protection",
+    category: "DATA",
+  },
+  "evidence.paid": { label: "Paiement d'une protection enregistré", category: "DATA" },
+  "evidence.lifted": { label: "Levée d'une protection de preuves", category: "DATA" },
+  "evidence.expired": { label: "Fin d'une protection de preuves", category: "DATA" },
   "audit.exported": { label: "Export du journal d'audit", category: "SECURITY" },
 } as const satisfies Record<string, { label: string; category: AuditCategory }>;
 

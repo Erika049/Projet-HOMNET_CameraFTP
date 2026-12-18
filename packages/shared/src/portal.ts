@@ -79,6 +79,10 @@ export type PortalOffer = {
    * porte sur une date et une plage horaire (cahier des charges §9.2, §9.9).
    */
   maxVideoPeriodHours: number;
+  /** Demandes d'export autorisées par mois calendaire ; null = illimité (ABO-03). */
+  maxExportsPerMonth: number | null;
+  /** Demandes d'export du mois en cours (refusées et échouées non comptées). */
+  exportsThisMonth: number;
 };
 
 export type PortalSummary = {
@@ -122,6 +126,8 @@ export type PortalImagePage = {
   pageSize: number;
   latestCapturedAt: string | null;
   earliestCapturedAt: string | null;
+  /** Jours (AAAA-MM-JJ) de la période masqués ou archivés par HOMNET : indisponibles (CON-02). */
+  unavailableDays: string[];
 };
 
 export type PortalExportRequest = {
@@ -151,6 +157,8 @@ export type PortalEvidenceProtection = {
   activeUntil: string | null;
   renewable: boolean;
   renewalRequested: boolean;
+  /** Validée sans paiement reçu : protection provisoire (PC-8). */
+  paymentPending: boolean;
 };
 
 export type PortalArchiveRequestInput = {

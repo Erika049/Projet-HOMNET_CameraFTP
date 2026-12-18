@@ -170,7 +170,8 @@ export class ClientSubscriptionsService {
         terms.priceAmount !== undefined ? terms.priceAmount : samePlan ? current.priceAmount : null;
       await this.claim(db, current, {
         planId: plan.id,
-        status: "ACTIVE",
+        // Une suspension n'est levée que par « Reprendre » : le renouvellement la conserve.
+        status: current.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
         startsAt: ended ? start : current.startsAt,
         endsAt,
         graceEndsAt: null,
@@ -285,6 +286,107 @@ export class ClientSubscriptionsService {
             : "",
       },
     });
+  }
+
+  /**
+   * Suspension par HOMNET (§13.2) : la réception des images et la génération de vidéos sont
+   * bloquées (seuls ACTIVE et GRACE_PERIOD les autorisent) ; les données restent consultables.
+   */
+  async suspend(
+    actor: AuthUser,
+    clientId: string,
+    reason: string,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const plan = await this.prisma.$transaction(async (db) => {
+      const client = await this.findClient(db, clientId);
+      const current = await this.requireOpen(db, clientId);
+      if (current.status === "SUSPENDED") {
+        throw conflict("SUBSCRIPTION_ALREADY_SUSPENDED", "Cet abonnement est déjà suspendu.");
+      }
+      if (current.status === "EXPIRED") {
+        throw unprocessable(
+          "SUBSCRIPTION_EXPIRED",
+          "Cet abonnement a expiré : ses droits sont déjà bloqués. Renouvelez-le pour les rétablir.",
+        );
+      }
+      await this.claim(db, current, { status: "SUSPENDED" });
+      await this.audit.record(
+        {
+          action: "subscription.suspended",
+          actor: actorOf(actor),
+          meta,
+          target: {
+            type: "subscription",
+            id: current.id,
+            label: `${client.code} · ${current.plan.name}`,
+          },
+          clientId,
+          reason,
+          metadata: { previousStatus: current.status },
+        },
+        db,
+      );
+      return current.plan;
+    });
+    await this.notifications.notify({
+      event: "subscription.suspended",
+      clientId,
+      payload: { offer: plan.name, reason },
+    });
+  }
+
+  /**
+   * Reprise après suspension : l'abonnement redevient actif. Si son échéance est passée entre-temps,
+   * la tâche du cycle de vie le fera passer en période de grâce, comme tout abonnement échu.
+   */
+  async resume(actor: AuthUser, clientId: string, meta: RequestMeta): Promise<void> {
+    const plan = await this.prisma.$transaction(async (db) => {
+      const client = await this.findClient(db, clientId);
+      const current = await this.requireOpen(db, clientId);
+      if (current.status !== "SUSPENDED") {
+        throw conflict("SUBSCRIPTION_NOT_SUSPENDED", "Cet abonnement n'est pas suspendu.");
+      }
+      await this.claim(db, current, { status: "ACTIVE", graceEndsAt: null });
+      await this.audit.record(
+        {
+          action: "subscription.resumed",
+          actor: actorOf(actor),
+          meta,
+          target: {
+            type: "subscription",
+            id: current.id,
+            label: `${client.code} · ${current.plan.name}`,
+          },
+          clientId,
+        },
+        db,
+      );
+      return current.plan;
+    });
+    await this.notifications.notify({
+      event: "subscription.resumed",
+      clientId,
+      payload: { offer: plan.name },
+    });
+  }
+
+  /**
+   * Une caméra de plus pour ce client (création ou transfert de propriété) : refusée si son
+   * offre en vigueur en compte déjà le maximum (ABO-03, §13.4). Sans abonnement, aucune limite
+   * n'est connue ; la réception refusera alors les images (CAM-11).
+   */
+  async assertCameraCapacity(clientId: string, db: Db = this.prisma): Promise<void> {
+    const record = await this.findOpen(db, clientId);
+    const max = record?.plan.maxCameras ?? null;
+    if (!record || max === null) return;
+    const cameras = await db.camera.count({ where: { clientId, status: { not: "DETACHED" } } });
+    if (cameras >= max) {
+      throw unprocessable(
+        "PLAN_CAMERA_LIMIT_REACHED",
+        `Ce client a déjà ${cameras} caméra${cameras > 1 ? "s" : ""} ; son offre ${record.plan.name} en autorise ${max}. Changez d'offre ou détachez une caméra.`,
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -448,6 +550,8 @@ export function present(record: SubscriptionRecord, now: Date): ClientSubscripti
     startsAt: record.startsAt.toISOString(),
     endsAt: record.endsAt?.toISOString() ?? null,
     ended: isEnded(record, now),
+    graceEndsAt:
+      record.status === "GRACE_PERIOD" ? (record.graceEndsAt?.toISOString() ?? null) : null,
     priceAmount: record.priceAmount,
     currency: record.currency,
     history,

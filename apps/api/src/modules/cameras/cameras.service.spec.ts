@@ -6,6 +6,8 @@ import type { AuthUser } from "../identity/auth.decorators";
 import type { CamerasPresenter } from "./cameras.presenter";
 import type { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
 import type { CamerasRepository } from "./cameras.repository";
+import type { ClientSubscriptionsService } from "../subscriptions/client-subscriptions.service";
+import { unprocessable } from "../../common/errors";
 import { CamerasService } from "./cameras.service";
 import type { CameraRecord, PortalCameraRecord } from "./cameras.types";
 
@@ -50,6 +52,9 @@ function duplicateSerial(): Prisma.PrismaClientKnownRequestError {
 }
 
 describe("CamerasService", () => {
+  const subscriptions = { assertCameraCapacity: jest.fn() };
+  const limitReached = () =>
+    unprocessable("PLAN_CAMERA_LIMIT_REACHED", "Ce client a déjà 2 caméras ; son offre en autorise 2.");
   const repository = {
     list: jest.fn(),
     findDetail: jest.fn(),
@@ -90,6 +95,7 @@ describe("CamerasService", () => {
       presenter as unknown as CamerasPresenter,
       transferAccounts as unknown as CameraTransferAccountsService,
       audit as unknown as AuditService,
+      subscriptions as unknown as ClientSubscriptionsService,
     );
     presenter.present.mockReturnValue(ITEM);
     repository.findClient.mockResolvedValue({
@@ -151,6 +157,40 @@ describe("CamerasService", () => {
         resolutionHeight: 1440,
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("offre au maximum de caméras : refusée avant la création du compte de transfert (ABO-03)", async () => {
+    subscriptions.assertCameraCapacity.mockRejectedValue(limitReached());
+
+    await expect(
+      service.create({
+        clientId: CLIENT_ID,
+        name: "Quai",
+        serialNumber: "DEMO-CAM-09",
+        manufacturer: "HIKVISION",
+        location: "Quai",
+        resolutionWidth: 1920,
+        resolutionHeight: 1080,
+      }),
+    ).rejects.toMatchObject({ code: "PLAN_CAMERA_LIMIT_REACHED" });
+    expect(subscriptions.assertCameraCapacity).toHaveBeenCalledWith(CLIENT_ID);
+    expect(transferAccounts.provision).not.toHaveBeenCalled();
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it("caméra détachée remise en service : limite de l'offre vérifiée ; autre changement : non", async () => {
+    repository.findDetail.mockResolvedValue({ ...RECORD, status: "DETACHED" });
+    subscriptions.assertCameraCapacity.mockRejectedValue(limitReached());
+    await expect(service.changeStatus(CAMERA_ID, { status: "ACTIVE" })).rejects.toMatchObject({
+      code: "PLAN_CAMERA_LIMIT_REACHED",
+    });
+    expect(transferAccounts.synchronize).not.toHaveBeenCalled();
+
+    subscriptions.assertCameraCapacity.mockReset();
+    repository.findDetail.mockResolvedValue({ ...RECORD, status: "ACTIVE" });
+    repository.updateStatus.mockResolvedValue(RECORD);
+    await service.changeStatus(CAMERA_ID, { status: "SUSPENDED" });
+    expect(subscriptions.assertCameraCapacity).not.toHaveBeenCalled();
   });
 
   it("signale un numÃ©ro de sÃ©rie dÃ©jÃ  utilisÃ©", async () => {
@@ -362,6 +402,17 @@ describe("CamerasService", () => {
       await expect(service.transferOwnership(CAMERA_ID, input, ADMIN, META)).rejects.toMatchObject({
         code: "CLIENT_NOT_ACTIVE",
       });
+      expect(transferAccounts.rotateForTransfer).not.toHaveBeenCalled();
+      expect(repository.transferOwnership).not.toHaveBeenCalled();
+    });
+
+    it("nouveau client au maximum de caméras de son offre : rien n'est transféré (ABO-03)", async () => {
+      repository.findDetail.mockResolvedValue(existing("ACTIVE"));
+      subscriptions.assertCameraCapacity.mockRejectedValue(limitReached());
+      await expect(service.transferOwnership(CAMERA_ID, input, ADMIN, META)).rejects.toMatchObject({
+        code: "PLAN_CAMERA_LIMIT_REACHED",
+      });
+      expect(subscriptions.assertCameraCapacity).toHaveBeenCalledWith(NEW_CLIENT_ID);
       expect(transferAccounts.rotateForTransfer).not.toHaveBeenCalled();
       expect(repository.transferOwnership).not.toHaveBeenCalled();
     });

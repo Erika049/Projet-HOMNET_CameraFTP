@@ -85,7 +85,8 @@ export function InterruptionHistory() {
         <div>
           <Text fw={700}>Historique des interruptions</Text>
           <Text size="xs" c="dimmed">
-            Périodes sans image reçue dans le délai attendu, de la dernière image à la reprise. Les images manquées sont estimées d'après la fréquence de chaque caméra.
+            Périodes sans image reçue dans le délai attendu, de la dernière image à la reprise. Les
+            images manquées sont estimées d'après la fréquence de chaque caméra.
           </Text>
         </div>
         <Group gap="sm" align="flex-end">

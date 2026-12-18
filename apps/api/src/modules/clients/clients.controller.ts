@@ -26,6 +26,7 @@ import {
   subscriptionAssignSchema,
   subscriptionChangeSchema,
   subscriptionRenewSchema,
+  subscriptionSuspendSchema,
   terminationSchema,
 } from "@camera-ftp/shared";
 import type { z } from "zod";
@@ -190,6 +191,37 @@ export class ClientsAdminController {
   ): Promise<ClientDetail> {
     const { planId, ...terms } = body;
     await this.subscriptions.assign(user, id, planId, terms, meta);
+    return this.clients.detail(id);
+  }
+
+  @Post(":id/subscription/suspend")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({
+    summary:
+      "Suspend l'abonnement (motif requis) : réception des images et vidéos bloquées jusqu'à la reprise",
+  })
+  async suspendSubscription(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(subscriptionSuspendSchema))
+    body: z.output<typeof subscriptionSuspendSchema>,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientDetail> {
+    await this.subscriptions.suspend(user, id, body.reason, meta);
+    return this.clients.detail(id);
+  }
+
+  @Post(":id/subscription/resume")
+  @HttpCode(200)
+  @RequirePermissions("clients.update")
+  @ApiOperation({ summary: "Reprend un abonnement suspendu : il redevient actif" })
+  async resumeSubscription(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<ClientDetail> {
+    await this.subscriptions.resume(user, id, meta);
     return this.clients.detail(id);
   }
 

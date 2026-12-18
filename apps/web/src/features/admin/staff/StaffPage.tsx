@@ -62,11 +62,7 @@ export function StaffTeamPanel() {
         </Text>
       )}
 
-      <Paper
-        withBorder
-        radius={10}
-        style={{ borderColor: "#E2E8F0", overflow: "hidden" }}
-      >
+      <Paper withBorder radius={10} style={{ borderColor: "#E2E8F0", overflow: "hidden" }}>
         <Table.ScrollContainer minWidth={760}>
           <Table
             verticalSpacing={0}

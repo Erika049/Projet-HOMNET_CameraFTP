@@ -29,6 +29,7 @@ import type { CameraStatus } from "@prisma/client";
 import type { RequestMeta } from "../../common/request-meta";
 import { AuditService } from "../audit/audit.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
+import { ClientSubscriptionsService } from "../subscriptions/client-subscriptions.service";
 import { CamerasPresenter } from "./cameras.presenter";
 import { CamerasRepository } from "./cameras.repository";
 import { CameraTransferAccountsService } from "./camera-transfer-accounts.service";
@@ -41,6 +42,7 @@ export class CamerasService {
     private readonly presenter: CamerasPresenter,
     private readonly transferAccounts: CameraTransferAccountsService,
     private readonly audit: AuditService,
+    private readonly subscriptions: ClientSubscriptionsService,
   ) {}
 
   async list(input: CameraListInput): Promise<CameraListPage> {
@@ -67,6 +69,8 @@ export class CamerasService {
         message: "Le client propriétaire est introuvable.",
       });
     }
+    // Limite de caméras de l'offre (ABO-03) vérifiée avant de créer le compte de transfert.
+    await this.subscriptions.assertCameraCapacity(client.id);
 
     const cameraId = randomUUID();
     const protocol = input.transferProtocol ?? "SFTP";
@@ -158,6 +162,10 @@ export class CamerasService {
   async changeStatus(id: string, input: CameraStatusUpdateInput): Promise<CameraItem> {
     const existing = await this.repository.findDetail(id);
     if (!existing) throw this.notFound();
+    // Une caméra détachée remise en service compte de nouveau dans l'offre du client (ABO-03).
+    if (existing.status === "DETACHED" && existing.clientId) {
+      await this.subscriptions.assertCameraCapacity(existing.clientId);
+    }
 
     let transferStatus: Awaited<ReturnType<CameraTransferAccountsService["synchronize"]>>;
     try {
@@ -220,6 +228,7 @@ export class CamerasService {
         "Une caméra ne peut être transférée qu’à un client actif.",
       );
     }
+    await this.subscriptions.assertCameraCapacity(toClient.id);
 
     // Suspendue : elle le reste. Sinon, en attente de la première image chez le nouveau client.
     const status: CameraStatus = existing.status === "SUSPENDED" ? "SUSPENDED" : "PENDING";

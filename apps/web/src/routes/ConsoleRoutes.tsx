@@ -25,6 +25,7 @@ import { RequestsPage } from "../features/admin/requests/RequestsPage";
 import { ParametresPage } from "../features/admin/settings/ParametresPage";
 import { SupervisionPage } from "../features/admin/supervision/SupervisionPage";
 import { NotificationsPage } from "../features/notifications/NotificationsPage";
+import { GlobalSearchPage } from "../features/admin/search/GlobalSearchPage";
 import { can, useSession } from "../lib/session";
 import { RequireStaff } from "./guards";
 
@@ -40,6 +41,14 @@ export function consoleRoutes() {
           <Route path="/admin" element={<Navigate to="/admin/tableau-de-bord" replace />} />
           <Route path="/admin/tableau-de-bord" element={<DashboardPage />} />
           <Route path="/admin/notifications" element={<NotificationsPage />} />
+          <Route
+            path="/admin/recherche"
+            element={
+              <Guard permission="clients.read">
+                <GlobalSearchPage />
+              </Guard>
+            }
+          />
           <Route
             path="/admin/clients"
             element={
@@ -182,10 +191,10 @@ function AdminShell() {
       notificationsPath="/admin/notifications"
       nav={nav}
       mobileTabs={mobileTabs}
-      searchPlaceholder="Rechercher un client…"
+      searchPlaceholder="Rechercher un client, une caméra, un fichier…"
       onSearch={
         can(user, "clients.read")
-          ? (q) => navigate(`/admin/clients${q ? `?q=${encodeURIComponent(q)}` : ""}`)
+          ? (q) => navigate(`/admin/recherche?q=${encodeURIComponent(q)}`)
           : undefined
       }
     >

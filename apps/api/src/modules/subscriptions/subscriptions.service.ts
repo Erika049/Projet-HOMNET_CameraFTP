@@ -111,11 +111,7 @@ export class SubscriptionsAdminService {
     return (await this.listPlans()).find((p) => p.id === created.id)!;
   }
 
-  async duplicatePlan(
-    actor: AuthUser,
-    planId: string,
-    meta: RequestMeta,
-  ): Promise<PlanSummary> {
+  async duplicatePlan(actor: AuthUser, planId: string, meta: RequestMeta): Promise<PlanSummary> {
     const source = await this.prisma.plan.findUnique({ where: { id: planId } });
     if (!source) throw notFound("PLAN_NOT_FOUND", "Offre introuvable.");
 
@@ -174,7 +170,10 @@ export class SubscriptionsAdminService {
           ? { extendedRetentionDays: input.extendedRetentionDays }
           : {}),
         ...(input.storageQuotaBytes !== undefined
-          ? { storageQuotaBytes: input.storageQuotaBytes === null ? null : BigInt(input.storageQuotaBytes) }
+          ? {
+              storageQuotaBytes:
+                input.storageQuotaBytes === null ? null : BigInt(input.storageQuotaBytes),
+            }
           : {}),
         ...(input.maxConcurrentVideoJobs !== undefined
           ? { maxConcurrentVideoJobs: input.maxConcurrentVideoJobs }

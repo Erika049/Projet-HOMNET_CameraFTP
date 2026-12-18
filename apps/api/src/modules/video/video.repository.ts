@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma, VideoStatus } from "@prisma/client";
 import type { VideoCadence } from "@camera-ftp/shared";
+import { CLIENT_VISIBLE_IMAGE } from "../../common/images/client-visible-images";
 import { PrismaService } from "../../database/prisma.service";
 import type { ExistingVideo, VideoCamera, VideoImage, VideoPolicyContext } from "./video.types";
 
@@ -61,7 +62,7 @@ export class VideoRepository {
           where: {
             clientId,
             cameraId,
-            status: "AVAILABLE",
+            ...CLIENT_VISIBLE_IMAGE,
             capturedAt: { gte: from, lte: to },
           },
           select: { id: true, capturedAt: true },

@@ -68,6 +68,8 @@ export const mockOffer: Offer = {
   maxVideos: 50,
   concurrentGenerations: 2,
   maxVideoPeriodHours: 24,
+  maxExportsPerMonth: 4,
+  exportsThisMonth: 1,
 };
 
 export const mockSummary: ClientSummary = {

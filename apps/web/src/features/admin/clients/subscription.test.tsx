@@ -49,6 +49,7 @@ function subscription(over: Partial<ClientSubscription> = {}): ClientSubscriptio
     startsAt: new Date(Date.now() - 30 * DAY_MS).toISOString(),
     endsAt: new Date(Date.now() + 335 * DAY_MS).toISOString(),
     ended: false,
+    graceEndsAt: null,
     priceAmount: 100000,
     currency: "XAF",
     history: [
@@ -216,6 +217,64 @@ describe("Fiche client : abonnement", () => {
     expect(screen.getByText(/une nouvelle période démarre/)).toBeInTheDocument();
     expect(await offerInput()).toBeEnabled();
     expect(screen.getByLabelText(/^Date de début/)).toBeInTheDocument();
+  });
+
+  it("période de grâce : fin de la grâce et conséquences affichées (ABO-02)", () => {
+    const graceEndsAt = new Date(Date.now() + 20 * DAY_MS).toISOString();
+    const grace = subscription({
+      status: "GRACE_PERIOD",
+      endsAt: new Date(Date.now() - 10 * DAY_MS).toISOString(),
+      ended: true,
+      graceEndsAt,
+    });
+    renderWithProviders(<SubscriptionPanel client={client(grace)} canManage />);
+    expect(screen.getByText("Période de grâce", { selector: "span, div" })).toBeInTheDocument();
+    expect(screen.getByText("Fin de la période de grâce")).toBeInTheDocument();
+    expect(screen.getByText(/les images sont encore reçues/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Renouveler" })).toBeInTheDocument();
+  });
+
+  it("suspend avec un motif obligatoire, puis reprend un abonnement suspendu (ABO-02)", async () => {
+    const { unmount } = renderWithProviders(
+      <SubscriptionPanel client={client(subscription())} canManage />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Suspendre" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "Suspendre l'abonnement" });
+    fireEvent.click(confirm);
+    expect(await within(dialog).findByText(/Indiquez un motif/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+
+    fireEvent.change(within(dialog).getByLabelText(/Motif/), { target: { value: "Impayé" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const post = calls.find((c) => c.method === "POST");
+    expect(post?.path).toMatch(/\/subscription\/suspend$/);
+    expect(post?.body).toEqual({ reason: "Impayé" });
+    unmount();
+
+    calls = [];
+    renderWithProviders(
+      <SubscriptionPanel client={client(subscription({ status: "SUSPENDED" }))} canManage />,
+    );
+    expect(screen.getByText(/Abonnement suspendu/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Suspendre" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre l'abonnement" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.path).toMatch(/\/subscription\/resume$/),
+    );
+  });
+
+  it("abonnement expiré : pas de suspension possible, renouvellement proposé", () => {
+    const expired = subscription({
+      status: "EXPIRED",
+      endsAt: new Date(Date.now() - 40 * DAY_MS).toISOString(),
+      ended: true,
+    });
+    renderWithProviders(<SubscriptionPanel client={client(expired)} canManage />);
+    expect(screen.getByText(/Abonnement expiré/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Suspendre" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Renouveler" })).toBeInTheDocument();
   });
 
   it("avant l'échéance : le renouvellement garde l'offre actuelle", async () => {

@@ -20,6 +20,9 @@ describe("Portail client (e2e)", () => {
   let otherCameraId: string;
   let imageId: string;
   let otherImageId: string;
+  let folderId: string;
+  let planId: string;
+  let folderDay: string;
 
   beforeAll(async () => {
     ctx = await createTestApp();
@@ -70,6 +73,7 @@ describe("Portail client (e2e)", () => {
         supportChannels: ["EMAIL", "PHONE"],
       },
     });
+    planId = plan.id;
     await ctx.prisma.subscription.create({
       data: {
         clientId,
@@ -150,6 +154,8 @@ describe("Portail client (e2e)", () => {
       },
     });
     imageId = image.id.toString();
+    folderId = folder.id;
+    folderDay = folder.day.toISOString().slice(0, 10);
     const otherFolder = await ctx.prisma.dayFolder.create({
       data: {
         clientId: otherClient.id,
@@ -370,5 +376,60 @@ describe("Portail client (e2e)", () => {
       })
       .expect(422);
     expect(response.body).toMatchObject({ code: "PERIOD_OUT_OF_RANGE" });
+  });
+
+  it("période masquée ou archivée par HOMNET : indisponible pour le client (CON-02)", async () => {
+    const getObject = jest.spyOn(ctx.app.get(MinioStorageService), "getObject");
+    try {
+      for (const visibility of ["HIDDEN", "ARCHIVED"] as const) {
+        await ctx.prisma.dayFolder.update({ where: { id: folderId }, data: { visibility } });
+
+        const page = await agent.get("/api/v1/portal/images").expect(200);
+        expect(page.body).toMatchObject({ total: 0, items: [], unavailableDays: [folderDay] });
+        const content = await agent.get(`/api/v1/portal/images/${imageId}/content`).expect(404);
+        expect(content.body.code).toBe("IMAGE_NOT_FOUND");
+        await agent
+          .post("/api/v1/portal/images/download")
+          .send({ imageIds: [imageId] })
+          .expect(404);
+        const summary = await agent.get("/api/v1/portal/summary").expect(200);
+        expect(summary.body.imagesToday + summary.body.imagesYesterday).toBe(0);
+      }
+      expect(getObject).not.toHaveBeenCalled();
+
+      // Restaurée : de nouveau consultable, plus aucun jour indisponible.
+      await ctx.prisma.dayFolder.update({ where: { id: folderId }, data: { visibility: "VISIBLE" } });
+      const page = await agent.get("/api/v1/portal/images").expect(200);
+      expect(page.body).toMatchObject({ total: 1, unavailableDays: [] });
+    } finally {
+      getObject.mockRestore();
+      await ctx.prisma.dayFolder.update({ where: { id: folderId }, data: { visibility: "VISIBLE" } });
+    }
+  });
+
+  it("limite mensuelle d'exports de l'offre : affichée puis appliquée (ABO-03)", async () => {
+    const before = await agent.get("/api/v1/portal/offer").expect(200);
+    const used: number = before.body.exportsThisMonth;
+    expect(used).toBeGreaterThanOrEqual(1);
+    await ctx.prisma.plan.update({ where: { id: planId }, data: { maxExportsPerMonth: used } });
+    try {
+      const offer = await agent.get("/api/v1/portal/offer").expect(200);
+      expect(offer.body).toMatchObject({ maxExportsPerMonth: used, exportsThisMonth: used });
+
+      const refused = await agent
+        .post("/api/v1/portal/exports")
+        .send({
+          cameraId,
+          from: new Date(Date.now() - 3_600_000).toISOString(),
+          to: new Date().toISOString(),
+          reason: "Encore une",
+        })
+        .expect(422);
+      expect(refused.body.code).toBe("EXPORT_MONTHLY_LIMIT");
+      const exports = await agent.get("/api/v1/portal/exports").expect(200);
+      expect(exports.body).toHaveLength(used);
+    } finally {
+      await ctx.prisma.plan.update({ where: { id: planId }, data: { maxExportsPerMonth: null } });
+    }
   });
 });

@@ -122,5 +122,6 @@ export function queryMockImages(query: ImageQuery = {}): ImagePage {
       order === "asc"
         ? (filtered[0]?.capturedAt ?? null)
         : (filtered[filtered.length - 1]?.capturedAt ?? null),
+    unavailableDays: [],
   };
 }

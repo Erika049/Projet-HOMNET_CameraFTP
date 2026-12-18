@@ -27,12 +27,20 @@ export const NOTIFICATION_EVENTS = [
   "subscription.expiring",
   "subscription.expired",
   "subscription.changed",
+  "subscription.grace_started",
+  "subscription.suspended",
+  "subscription.resumed",
   // Résiliation et conservation (Dév. 2 / Dév. 4)
   "termination.requested",
   "termination.access_closed",
   "grace.started",
   "export.ready",
   "evidence.requested",
+  "evidence.renewal_requested",
+  "evidence.validated",
+  "evidence.renewed",
+  "evidence.renewal_rejected",
+  "evidence.ended",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 

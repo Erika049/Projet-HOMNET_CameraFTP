@@ -181,6 +181,36 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
       text: `Votre offre ${v(p.offer)} a expiré le ${v(p.expiredOn)}. Contactez HOMNET pour la renouveler.`,
     }),
   },
+  "subscription.grace_started": {
+    clientChannels: ["EMAIL", "WHATSAPP", "PORTAL"],
+    console: true,
+    render: (p) => ({
+      subject: "Votre abonnement Camera FTP est arrivé à échéance",
+      text:
+        `Votre offre ${v(p.offer)} est arrivée à échéance le ${v(p.endedOn)}. Une période de grâce vous est accordée jusqu'au ${v(p.graceEndsOn)} : vos caméras continuent d'envoyer leurs images. Sans renouvellement d'ici là, la réception des images et la génération de vidéos s'arrêteront.` +
+        SIGNATURE,
+    }),
+  },
+  "subscription.suspended": {
+    clientChannels: ["EMAIL", "WHATSAPP", "PORTAL"],
+    console: true,
+    render: (p) => ({
+      subject: "Votre abonnement Camera FTP est suspendu",
+      text:
+        `Votre offre ${v(p.offer)} est suspendue par HOMNET (${v(p.reason)}). Pendant la suspension, les images de vos caméras ne sont plus reçues et aucune vidéo ne peut être générée ; les images déjà reçues restent consultables. Contactez HOMNET pour rétablir l'abonnement.` +
+        SIGNATURE,
+    }),
+  },
+  "subscription.resumed": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: "Votre abonnement Camera FTP est rétabli",
+      text:
+        `Votre offre ${v(p.offer)} est de nouveau active : la réception des images et la génération de vidéos reprennent.` +
+        SIGNATURE,
+    }),
+  },
   "subscription.changed": {
     clientChannels: ["EMAIL", "PORTAL"],
     console: false,
@@ -235,6 +265,57 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
     render: (p) => ({
       subject: `Protection des preuves demandée : ${v(p.cameraName)}`,
       text: `Demande de Protection des preuves pour « ${v(p.cameraName)} » (${v(p.period)}). La protection est activée temporairement en attendant la validation de HOMNET.`,
+    }),
+  },
+  "evidence.renewal_requested": {
+    clientChannels: [],
+    console: true,
+    render: (p) => ({
+      subject: `Renouvellement de protection demandé : ${v(p.cameraName)}`,
+      text: `Le client demande le renouvellement de la Protection des preuves de « ${v(p.cameraName)} » (${v(p.period)}), active jusqu'au ${v(p.protectedUntil)}.`,
+    }),
+  },
+  "evidence.validated": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: `Protection des preuves validée : ${v(p.cameraName)}`,
+      text:
+        `La Protection des preuves de « ${v(p.cameraName)} » (${v(p.period)}) est validée jusqu'au ${v(p.protectedUntil)} : les images de cette période ne seront pas supprimées automatiquement.` +
+        (v(p.paymentPending)
+          ? " Elle reste provisoire jusqu'à réception du paiement ; HOMNET vous contactera."
+          : "") +
+        SIGNATURE,
+    }),
+  },
+  "evidence.renewed": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: `Protection des preuves renouvelée : ${v(p.cameraName)}`,
+      text:
+        `La Protection des preuves de « ${v(p.cameraName)} » (${v(p.period)}) est prolongée jusqu'au ${v(p.protectedUntil)}.` +
+        SIGNATURE,
+    }),
+  },
+  "evidence.renewal_rejected": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: `Renouvellement de protection refusé : ${v(p.cameraName)}`,
+      text:
+        `Le renouvellement de la Protection des preuves de « ${v(p.cameraName)} » n'a pas été accepté (${v(p.reason)}). La protection reste active jusqu'au ${v(p.protectedUntil)}.` +
+        SIGNATURE,
+    }),
+  },
+  "evidence.ended": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: true,
+    render: (p) => ({
+      subject: `Fin de la Protection des preuves : ${v(p.cameraName)}`,
+      text:
+        `La Protection des preuves de « ${v(p.cameraName)} » (${v(p.period)}) a pris fin : ${v(p.cause)}. Les images de cette période suivent de nouveau la politique de conservation.` +
+        SIGNATURE,
     }),
   },
 };

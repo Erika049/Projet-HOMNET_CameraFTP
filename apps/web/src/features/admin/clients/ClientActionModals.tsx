@@ -174,6 +174,33 @@ export function TerminateClientModal({
   );
 }
 
+export function SuspendSubscriptionModal({
+  client,
+  opened,
+  onClose,
+}: {
+  client: ClientDetail;
+  opened: boolean;
+  onClose: () => void;
+}) {
+  const mutation = useClientMutation(
+    client.id,
+    (reason: string) => clientsApi.suspendSubscription(client.id, reason),
+    () => undefined,
+  );
+  return (
+    <ReasonModal
+      opened={opened}
+      onClose={onClose}
+      title="Suspendre l'abonnement"
+      color="orange"
+      warning="Tant que l'abonnement est suspendu, les images des caméras ne sont plus reçues et aucune vidéo ne peut être générée. Le client garde l'accès aux images déjà reçues et il est informé de la suspension et de son motif."
+      confirmLabel="Suspendre l'abonnement"
+      onConfirm={(reason) => mutation.mutateAsync(reason)}
+    />
+  );
+}
+
 export function EditClientModal({
   client,
   opened,

@@ -459,33 +459,43 @@ export class AdminConsoleService {
         .map((s) => s.trim())
         .filter(Boolean) ?? [];
     // Les ongets de la page Demandes regroupent des statuts différents selon le type de demande.
-    const tabStatuses: Record<
+    // Une protection active dont le client demande le renouvellement attend une décision :
+    // elle est « à traiter », pas « en cours » (CON-06).
+    const tabWhere: Record<
       NonNullable<DemandeQuery["tab"]>,
-      { export: ExportStatus[]; evidence: EvidenceStatus[] }
+      { export: Prisma.ExportRequestWhereInput; evidence: Prisma.EvidenceProtectionWhereInput }
     > = {
-      pending: { export: ["REQUESTED"], evidence: ["REQUESTED"] },
-      ongoing: { export: ["APPROVED", "PROCESSING", "READY"], evidence: ["ACTIVE"] },
+      pending: {
+        export: { status: "REQUESTED" },
+        evidence: {
+          OR: [{ status: "REQUESTED" }, { status: "ACTIVE", renewalRequested: true }],
+        },
+      },
+      ongoing: {
+        export: { status: { in: ["APPROVED", "PROCESSING", "READY"] } },
+        evidence: { status: "ACTIVE", renewalRequested: false },
+      },
       history: {
-        export: ["REJECTED", "EXPIRED", "FAILED"],
-        evidence: ["REJECTED", "EXPIRED", "LIFTED"],
+        export: { status: { in: ["REJECTED", "EXPIRED", "FAILED"] } },
+        evidence: { status: { in: ["REJECTED", "EXPIRED", "LIFTED"] } },
       },
     };
-    const tabbed = query.tab ? tabStatuses[query.tab] : null;
-    const exportWhere = tabbed
-      ? { status: { in: tabbed.export } }
+    const tabbed = query.tab ? tabWhere[query.tab] : null;
+    const exportWhere: Prisma.ExportRequestWhereInput = tabbed
+      ? tabbed.export
       : statuses.length
         ? { status: { in: statuses as ExportStatus[] } }
         : {};
-    const evidenceWhere = tabbed
-      ? { status: { in: tabbed.evidence } }
+    const evidenceWhere: Prisma.EvidenceProtectionWhereInput = tabbed
+      ? tabbed.evidence
       : statuses.length
         ? { status: { in: statuses as EvidenceStatus[] } }
         : {};
 
-    const countPair = (exportStatuses: ExportStatus[], evidenceStatuses: EvidenceStatus[]) =>
+    const countPair = (tab: NonNullable<DemandeQuery["tab"]>) =>
       Promise.all([
-        this.prisma.exportRequest.count({ where: { status: { in: exportStatuses } } }),
-        this.prisma.evidenceProtection.count({ where: { status: { in: evidenceStatuses } } }),
+        this.prisma.exportRequest.count({ where: tabWhere[tab].export }),
+        this.prisma.evidenceProtection.count({ where: tabWhere[tab].evidence }),
       ]).then(([e, v]) => e + v);
 
     const [exports, evidences, pending, ongoing, history] = await Promise.all([
@@ -508,14 +518,15 @@ export class AdminConsoleService {
               client: { select: { name: true } },
               camera: { select: { name: true } },
               requestedBy: { select: { fullName: true } },
+              validatedBy: { select: { fullName: true } },
             },
             orderBy: { createdAt: "desc" },
             take: limit * 2,
           })
         : Promise.resolve([]),
-      countPair(["REQUESTED"], ["REQUESTED"]),
-      countPair(["APPROVED", "PROCESSING", "READY"], ["ACTIVE"]),
-      countPair(["REJECTED", "EXPIRED", "FAILED"], ["REJECTED", "EXPIRED", "LIFTED"]),
+      countPair("pending"),
+      countPair("ongoing"),
+      countPair("history"),
     ]);
 
     const items: DemandeItem[] = [
@@ -540,6 +551,7 @@ export class AdminConsoleService {
         ],
         incidentReference: null,
         reason: e.reason,
+        evidence: null,
       })),
       ...evidences.map((ev) => ({
         id: ev.id,
@@ -560,6 +572,14 @@ export class AdminConsoleService {
         ],
         incidentReference: ev.incidentReference,
         reason: ev.reason,
+        evidence: {
+          protectedUntil: ev.protectedUntil?.toISOString() ?? null,
+          isPaid: ev.isPaid,
+          renewalRequested: ev.renewalRequested,
+          renewalCount: ev.renewalCount,
+          validatedBy: ev.validatedBy?.fullName ?? null,
+          liftedAt: ev.liftedAt?.toISOString() ?? null,
+        },
       })),
     ]
       .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
@@ -616,38 +636,6 @@ export class AdminConsoleService {
         label: `${request.periodStart.toISOString().slice(0, 10)}`,
       },
       clientId: request.clientId,
-      reason,
-    });
-  }
-
-  async reviewEvidence(
-    actor: AuthUser,
-    id: string,
-    status: "ACTIVE" | "REJECTED",
-    reason: string | null,
-    meta: RequestMeta,
-  ): Promise<void> {
-    const protection = await this.prisma.evidenceProtection.findUnique({ where: { id } });
-    if (!protection) throw notFound("EVIDENCE_NOT_FOUND", "Demande de protection introuvable.");
-    if (protection.status !== "REQUESTED") {
-      throw unprocessable("EVIDENCE_NOT_PENDING", "Cette demande a déjà été traitée.");
-    }
-    if (status === "REJECTED" && !reason?.trim()) {
-      throw unprocessable("REJECTION_REASON_REQUIRED", "Le motif de refus est requis.");
-    }
-    await this.prisma.evidenceProtection.update({
-      where: { id },
-      data:
-        status === "ACTIVE"
-          ? { status, validatedById: actor.id, validatedAt: new Date() }
-          : { status, validatedById: actor.id, liftReason: reason },
-    });
-    await this.audit.record({
-      action: status === "ACTIVE" ? "evidence.validated" : "evidence.rejected",
-      actor: actorOf(actor),
-      meta,
-      target: { type: "evidence_protection", id },
-      clientId: protection.clientId,
       reason,
     });
   }

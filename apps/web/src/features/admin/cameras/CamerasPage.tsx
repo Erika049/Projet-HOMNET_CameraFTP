@@ -112,6 +112,11 @@ export function CamerasPage() {
     }
   }, [params, setParams]);
   const [form, setForm] = useState(EMPTY_FORM);
+  // ?q= vient de la recherche globale de la console.
+  const searchParam = params.get("q");
+  useEffect(() => {
+    if (searchParam !== null) setSearch(searchParam);
+  }, [searchParam]);
 
   useEffect(() => {
     const t = setTimeout(() => {

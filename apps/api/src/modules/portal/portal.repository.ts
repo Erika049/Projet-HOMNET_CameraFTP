@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
+import { CLIENT_VISIBLE_IMAGE } from "../../common/images/client-visible-images";
 import { PrismaService } from "../../database/prisma.service";
 
 export type PortalProfileRecord = {
@@ -143,14 +144,14 @@ export class PortalRepository {
         this.prisma.image.count({
           where: {
             clientId,
-            status: "AVAILABLE",
+            ...CLIENT_VISIBLE_IMAGE,
             receivedAt: { gte: todayStart },
           },
         }),
         this.prisma.image.count({
           where: {
             clientId,
-            status: "AVAILABLE",
+            ...CLIENT_VISIBLE_IMAGE,
             receivedAt: { gte: yesterdayStart, lt: todayStart },
           },
         }),
@@ -189,7 +190,7 @@ export class PortalRepository {
   async listImages(input: PortalImageListInput): Promise<PortalImagePageRecord> {
     const where: Prisma.ImageWhereInput = {
       clientId: input.clientId,
-      status: "AVAILABLE",
+      ...CLIENT_VISIBLE_IMAGE,
       receivedAt: { gte: input.retentionStart },
       ...(input.cameraId ? { cameraId: input.cameraId } : {}),
       ...(input.from || input.to
@@ -226,6 +227,35 @@ export class PortalRepository {
     };
   }
 
+  /**
+   * Jours masqués ou archivés par HOMNET (CON-02) entre deux jours inclus, au format
+   * AAAA-MM-JJ : la galerie les signale comme indisponibles, sans en montrer le contenu.
+   */
+  async unavailableDays(input: {
+    clientId: string;
+    cameraId?: string;
+    fromDay: string;
+    toDay: string;
+  }): Promise<string[]> {
+    const folders = await this.prisma.dayFolder.findMany({
+      where: {
+        clientId: input.clientId,
+        ...(input.cameraId ? { cameraId: input.cameraId } : {}),
+        visibility: { not: "VISIBLE" },
+        deletedAt: null,
+        day: {
+          gte: new Date(`${input.fromDay}T00:00:00.000Z`),
+          lte: new Date(`${input.toDay}T00:00:00.000Z`),
+        },
+      },
+      select: { day: true },
+      distinct: ["day"],
+      orderBy: { day: "asc" },
+      take: 100,
+    });
+    return folders.map((folder) => folder.day.toISOString().slice(0, 10));
+  }
+
   findImagesForDownload(
     clientId: string,
     imageIds: bigint[],
@@ -235,7 +265,7 @@ export class PortalRepository {
       where: {
         clientId,
         id: { in: imageIds },
-        status: "AVAILABLE",
+        ...CLIENT_VISIBLE_IMAGE,
         receivedAt: { gte: retentionStart },
       },
       include: CAMERA_INCLUDE,
@@ -254,7 +284,7 @@ export class PortalRepository {
       where: {
         clientId,
         cameraId,
-        status: "AVAILABLE",
+        ...CLIENT_VISIBLE_IMAGE,
         capturedAt: { gte: from, lte: to },
         receivedAt: { gte: retentionStart },
       },
@@ -267,6 +297,13 @@ export class PortalRepository {
       include: CAMERA_INCLUDE,
       orderBy: { createdAt: "desc" },
       take: 100,
+    });
+  }
+
+  /** Demandes d'export depuis une date ; les refusées et les échouées ne comptent pas. */
+  countExportsSince(clientId: string, since: Date): Promise<number> {
+    return this.prisma.exportRequest.count({
+      where: { clientId, createdAt: { gte: since }, status: { notIn: ["REJECTED", "FAILED"] } },
     });
   }
 

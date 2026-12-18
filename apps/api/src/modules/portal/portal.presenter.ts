@@ -37,7 +37,7 @@ export class PortalPresenter {
     };
   }
 
-  presentOffer(record: PortalSubscriptionRecord): PortalOffer {
+  presentOffer(record: PortalSubscriptionRecord, exportsThisMonth: number): PortalOffer {
     const plan = record.plan;
     const totalRetentionDays = Math.max(0, plan.retentionDays + plan.extendedRetentionDays);
     const standardDays = Math.min(PORTAL_RETENTION_STANDARD_DAYS, totalRetentionDays);
@@ -59,6 +59,8 @@ export class PortalPresenter {
       maxVideos: plan.maxStoredVideos,
       concurrentGenerations: plan.maxConcurrentVideoJobs,
       maxVideoPeriodHours: effectiveVideoPeriodHours(plan.maxVideoPeriodHours),
+      maxExportsPerMonth: plan.maxExportsPerMonth,
+      exportsThisMonth,
     };
   }
 
@@ -100,6 +102,7 @@ export class PortalPresenter {
     retentionDays: number,
     page: number,
     pageSize: number,
+    unavailableDays: string[],
   ): PortalImagePage {
     return {
       items: record.items.map((item) => this.presentImage(item, retentionDays)),
@@ -108,6 +111,7 @@ export class PortalPresenter {
       pageSize,
       latestCapturedAt: record.latestCapturedAt?.toISOString() ?? null,
       earliestCapturedAt: record.earliestCapturedAt?.toISOString() ?? null,
+      unavailableDays,
     };
   }
 
@@ -141,6 +145,7 @@ export class PortalPresenter {
       activeUntil: record.protectedUntil?.toISOString() ?? null,
       renewable: record.status === "ACTIVE" && !record.renewalRequested,
       renewalRequested: record.renewalRequested,
+      paymentPending: record.status === "ACTIVE" && !record.isPaid,
     };
   }
 

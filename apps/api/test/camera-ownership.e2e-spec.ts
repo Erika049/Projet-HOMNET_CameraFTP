@@ -346,4 +346,34 @@ describe("Transfert de propriété d'une caméra (e2e)", () => {
     await newOwner.get("/api/v1/portal/cameras/former").expect(200);
     await ctx.http().get("/api/v1/portal/cameras/former").expect(401);
   });
+
+  it("client destinataire au maximum de caméras de son offre : transfert refusé (ABO-03)", async () => {
+    const full = await client("Client complet");
+    const plan = await ctx.prisma.plan.create({
+      data: { code: `UNE-CAM-${uid().toUpperCase()}`, name: "Une caméra", maxCameras: 1 },
+    });
+    await ctx.prisma.subscription.create({
+      data: { clientId: full.id, planId: plan.id, status: "ACTIVE", startsAt: new Date() },
+    });
+    await ctx.prisma.camera.create({
+      data: {
+        clientId: full.id,
+        name: "Déjà là",
+        serialNumber: `SN-${uid()}`,
+        manufacturer: "HIKVISION",
+        status: "ACTIVE",
+      },
+    });
+    const { camera } = await cameraWithImage("Caméra en trop");
+
+    const res = await admin
+      .post(transferUrl(camera.id))
+      .send({ toClientId: full.id, confirm: true })
+      .expect(422);
+    expect(res.body.code).toBe("PLAN_CAMERA_LIMIT_REACHED");
+    expect(res.body.message).toContain("Une caméra");
+    const unchanged = await ctx.prisma.camera.findUniqueOrThrow({ where: { id: camera.id } });
+    expect(unchanged.clientId).toBe(oldClientId);
+    expect(gateway.resetPassword).not.toHaveBeenCalled();
+  });
 });

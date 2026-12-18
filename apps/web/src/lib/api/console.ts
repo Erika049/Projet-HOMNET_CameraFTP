@@ -18,6 +18,11 @@ import type {
   DemandeKind,
   DemandePage,
   DemandeQuery,
+  EvidenceRenewalInput,
+  EvidenceValidateInput,
+  GlobalSearchResult,
+  IncidentPage,
+  IncidentQuery,
   PlanCreateInput,
   PlanSummary,
   PlanUpdateInput,
@@ -109,12 +114,35 @@ export const consoleApi = {
     api<void>(`/admin/requests/exports/${id}/approve`, { method: "POST" }),
   rejectExport: (id: string, reason: string) =>
     api<void>(`/admin/requests/exports/${id}/reject`, { method: "POST", body: { reason } }),
-  validateEvidence: (id: string) =>
-    api<void>(`/admin/requests/evidence/${id}/validate`, { method: "POST" }),
+  validateEvidence: (id: string, body: EvidenceValidateInput) =>
+    api<void>(`/admin/requests/evidence/${id}/validate`, { method: "POST", body }),
+  approveEvidenceRenewal: (id: string, body: EvidenceRenewalInput) =>
+    api<void>(`/admin/requests/evidence/${id}/renewal/approve`, { method: "POST", body }),
+  rejectEvidenceRenewal: (id: string, reason: string) =>
+    api<void>(`/admin/requests/evidence/${id}/renewal/reject`, {
+      method: "POST",
+      body: { reason },
+    }),
+  markEvidencePaid: (id: string) =>
+    api<void>(`/admin/requests/evidence/${id}/paid`, { method: "POST" }),
+  liftEvidence: (id: string, reason: string) =>
+    api<void>(`/admin/requests/evidence/${id}/lift`, { method: "POST", body: { reason } }),
   rejectEvidence: (id: string, reason: string) =>
     api<void>(`/admin/requests/evidence/${id}/reject`, { method: "POST", body: { reason } }),
 
+  search: (q: string) => api<GlobalSearchResult>("/admin/search", { query: { q } }),
+
   supervision: () => api<SupervisionResponse>("/admin/supervision"),
+
+  incidents: (params: IncidentQuery) =>
+    api<IncidentPage>("/admin/supervision/incidents", {
+      query: {
+        category: params.category,
+        period: params.period,
+        page: params.page,
+        limit: params.limit,
+      },
+    }),
 
   interruptions: (params: InterruptionQuery) =>
     api<CameraInterruptionPage>("/admin/supervision/interruptions", {

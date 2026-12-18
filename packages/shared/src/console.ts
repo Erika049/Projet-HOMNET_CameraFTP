@@ -184,6 +184,18 @@ export interface DemandeItem {
   detailLines: { label: string; value: string }[];
   incidentReference: string | null;
   reason: string | null;
+  /** Protection des preuves (kind EVIDENCE) : durée, paiement et renouvellement ; null sinon. */
+  evidence: DemandeEvidence | null;
+}
+
+export interface DemandeEvidence {
+  protectedUntil: string | null;
+  /** Paiement reçu (PC-8 : sans paiement en ligne, marqué par l'administrateur). */
+  isPaid: boolean;
+  renewalRequested: boolean;
+  renewalCount: number;
+  validatedBy: string | null;
+  liftedAt: string | null;
 }
 
 export interface DemandePage {
@@ -207,6 +219,33 @@ export const demandeActionSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 export type DemandeActionInput = z.infer<typeof demandeActionSchema>;
+
+/** Durée de protection décidée par HOMNET à la validation ou au renouvellement (PC-8). */
+export const EVIDENCE_MAX_DURATION_DAYS = 3650;
+const evidenceDurationSchema = z.coerce
+  .number({ error: "Durée requise." })
+  .int("Nombre de jours entier.")
+  .min(1, "Au moins 1 jour.")
+  .max(EVIDENCE_MAX_DURATION_DAYS, `Au plus ${EVIDENCE_MAX_DURATION_DAYS} jours.`);
+
+/**
+ * Validation d'une protection : durée, et paiement déjà reçu ou non. Non payée, la protection
+ * est active à titre provisoire et peut être levée si le client ne paie pas (PC-8).
+ */
+export const evidenceValidateSchema = z.object({
+  durationDays: evidenceDurationSchema,
+  paid: z.boolean().default(false),
+});
+export type EvidenceValidateInput = z.input<typeof evidenceValidateSchema>;
+
+export const evidenceRenewalSchema = z.object({ durationDays: evidenceDurationSchema });
+export type EvidenceRenewalInput = z.input<typeof evidenceRenewalSchema>;
+
+/** Levée d'une protection ou refus d'un renouvellement : motif obligatoire (§12.3). */
+export const evidenceReasonSchema = z.object({
+  reason: z.string().trim().min(3, "Motif requis.").max(255),
+});
+export type EvidenceReasonInput = z.input<typeof evidenceReasonSchema>;
 
 // --- Supervision ---------------------------------------------------------------
 
@@ -440,3 +479,129 @@ export const SETTING_VALUE_SCHEMAS: Record<string, z.ZodType> = {
   [CAMERA_ACTIVITY_SETTINGS.offlineMissedCaptures]: cameraOfflineMissedCapturesSchema,
   [CAMERA_ACTIVITY_SETTINGS.offlineMinMinutes]: cameraOfflineMinMinutesSchema,
 };
+
+// --- Recherche globale (ADM-03, §11.3) ------------------------------------------
+
+export const globalSearchQuerySchema = z.object({
+  q: z.string().trim().min(2, "Au moins 2 caractères.").max(100),
+});
+export type GlobalSearchQuery = z.infer<typeof globalSearchQuerySchema>;
+
+/** Nombre maximal de résultats par catégorie : la recherche oriente vers l'écran détaillé. */
+export const GLOBAL_SEARCH_LIMIT = 5;
+
+export interface GlobalSearchClient {
+  id: string;
+  code: string;
+  name: string;
+  login: string;
+  status: string;
+}
+export interface GlobalSearchCamera {
+  id: string;
+  name: string;
+  serialNumber: string;
+  clientName: string | null;
+  status: string;
+}
+export interface GlobalSearchFolder {
+  id: string;
+  /** Jour du dossier, AAAA-MM-JJ. */
+  day: string;
+  clientId: string;
+  clientName: string;
+  cameraId: string;
+  cameraName: string;
+  imageCount: number;
+  visibility: string;
+}
+export interface GlobalSearchImage {
+  id: string;
+  originalFilename: string;
+  capturedAt: string;
+  clientId: string;
+  clientName: string;
+  cameraId: string;
+  cameraName: string;
+}
+export interface GlobalSearchVideo {
+  id: string;
+  name: string;
+  status: string;
+  clientId: string;
+  clientName: string;
+  cameraName: string;
+  createdAt: string;
+}
+export interface GlobalSearchRequest {
+  id: string;
+  kind: DemandeKind;
+  clientName: string;
+  cameraName: string | null;
+  status: string;
+  receivedAt: string;
+  /** Onglet de la page Demandes où se trouve la demande. */
+  tab: "pending" | "ongoing" | "history";
+}
+
+/**
+ * Résultats groupés ; une catégorie vaut null quand le profil n'a pas le droit de la consulter
+ * (elle n'est alors ni cherchée ni affichée).
+ */
+export interface GlobalSearchResult {
+  q: string;
+  clients: GlobalSearchClient[] | null;
+  cameras: GlobalSearchCamera[] | null;
+  folders: GlobalSearchFolder[] | null;
+  images: GlobalSearchImage[] | null;
+  videos: GlobalSearchVideo[] | null;
+  requests: GlobalSearchRequest[] | null;
+}
+
+// --- Journal des incidents (ADM-04, cahier des charges §11.5) -------------------
+
+export const INCIDENT_CATEGORIES = ["RECEPTION", "VIDEO", "EXPORT", "ARCHIVE", "NOTIFICATION"] as const;
+export type IncidentCategory = (typeof INCIDENT_CATEGORIES)[number];
+
+export const INCIDENT_CATEGORY_LABELS: Record<IncidentCategory, string> = {
+  RECEPTION: "Fichier refusé",
+  VIDEO: "Échec de génération",
+  EXPORT: "Export non abouti",
+  ARCHIVE: "Anomalie d'archivage",
+  NOTIFICATION: "Notification non envoyée",
+};
+
+export const incidentQuerySchema = z.object({
+  category: z.enum(INCIDENT_CATEGORIES, "Catégorie inconnue.").optional(),
+  period: z.enum(INTERRUPTION_PERIODS, "Période inconnue.").default("7d"),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+export interface IncidentQuery {
+  category?: IncidentCategory;
+  period?: InterruptionPeriod;
+  page?: number;
+  limit?: number;
+}
+
+export interface IncidentItem {
+  /** Identifiant unique dans le journal : catégorie + identifiant de la source. */
+  id: string;
+  category: IncidentCategory;
+  occurredAt: string;
+  /** Élément concerné : fichier, vidéo, dossier, export… */
+  title: string;
+  /** Informations de diagnostic : motif, code d'erreur, clé de quarantaine… */
+  detail: string;
+  clientName: string | null;
+  cameraName: string | null;
+}
+
+export interface IncidentPage {
+  items: IncidentItem[];
+  total: number;
+  page: number;
+  limit: number;
+  /** Nombre d'incidents par catégorie sur la période. */
+  counts: Record<IncidentCategory, number>;
+}
