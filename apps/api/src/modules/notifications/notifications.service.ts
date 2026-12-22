@@ -27,6 +27,7 @@ import {
   WHATSAPP_PROVIDER,
 } from "./providers/messaging.provider";
 import { EVENT_TEMPLATES, type TemplatePayload } from "./templates";
+import { otpSmsText } from "./otp-sms";
 
 export const NOTIFICATIONS_QUEUE = "notifications";
 
@@ -263,6 +264,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       this.settings.getBoolean("notifications.otp_sms_fallback_enabled", true),
     ]);
     const text = `${brand} : votre code ${what} est ${input.code}. Il est valable ${input.ttlMinutes} minutes. Ne le communiquez à personne, HOMNET ne vous le demandera jamais.`;
+    // Texte SMS imposé par HOMNET (modèle validé auprès de Techsoft le 18/12/2026).
+    const smsText = otpSmsText(input.code, input.purpose, brand);
     const masked = `${brand} : code ${what} [masqué], valable ${input.ttlMinutes} minutes.`;
     const subject = input.purpose === "login" ? "Code de vérification" : "Code de réinitialisation";
     const event = input.purpose === "login" ? "otp.login" : "otp.password_reset";
@@ -284,7 +287,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
     if (input.preferred === "SMS" || smsFallbackEnabled) {
       const smsRow = await this.prisma.notification.create({ data: { ...base, channel: "SMS" } });
-      if (await this.sendNow(smsRow, subject, text)) {
+      if (await this.sendNow(smsRow, subject, smsText)) {
         return { channel: "SMS", fellBackToSms: input.preferred === "WHATSAPP" };
       }
     }

@@ -106,3 +106,73 @@ export class HttpMessagingProvider implements MessagingProvider {
     }
   }
 }
+
+/** Numéro au format attendu par Techsoft : chiffres seuls, indicatif pays inclus (237…). */
+export function toTechsoftRecipient(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length === 9 && digits.startsWith("6") ? `237${digits}` : digits;
+}
+
+/**
+ * Fournisseur SMS réel de HOMNET : Techsoft Bulk SMS, API v3 (`POST {base}sms/send`, jeton
+ * Bearer, champs `recipient`, `sender_id`, `type`, `message`). Contrat vérifié le 22/12/2026
+ * sur le compte HOMNET (historique `GET /api/v3/sms` : expéditeur HOMNET, type `plain`).
+ * Techsoft répond parfois 200 avec `status: "error"` : la réponse est donc lue avant de conclure.
+ */
+export class TechsoftSmsProvider implements MessagingProvider {
+  readonly name = "techsoft-sms";
+  private readonly url: string;
+
+  constructor(
+    private readonly options: {
+      baseUrl: string;
+      token: string;
+      sender: string;
+      timeoutMs?: number;
+    },
+  ) {
+    this.url = `${options.baseUrl.replace(/\/+$/, "")}/sms/send`;
+  }
+
+  async send(to: string, text: string): Promise<MessageResult> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? 10_000);
+    try {
+      const response = await fetch(this.url, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          authorization: `Bearer ${this.options.token}`,
+        },
+        body: JSON.stringify({
+          recipient: toTechsoftRecipient(to),
+          sender_id: this.options.sender,
+          type: "plain",
+          message: text,
+        }),
+        signal: controller.signal,
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        status?: string;
+        message?: string;
+        data?: { uid?: string } | null;
+      };
+      if (!response.ok || payload.status !== "success") {
+        throw new MessagingError(
+          this.name,
+          `${this.name} refused the message (${response.status}): ${payload.message ?? "no detail"}`,
+        );
+      }
+      return { messageId: payload.data?.uid ?? null };
+    } catch (error) {
+      if (error instanceof MessagingError) throw error;
+      throw new MessagingError(
+        this.name,
+        `${this.name} request failed: ${(error as Error).message}`,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}

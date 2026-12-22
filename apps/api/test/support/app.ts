@@ -68,12 +68,13 @@ export async function createUser(
   return { id: user.id, login, password, phone };
 }
 
-/** Dernier code à 6 chiffres envoyé à ce numéro (WhatsApp ou SMS simulés). */
+/** Dernier code à 6 chiffres (avec ou sans tiret) envoyé à ce numéro (WhatsApp ou SMS simulés). */
 export function lastCode(ctx: TestContext, phone: string): string {
   const all = [...ctx.whatsapp.sent, ...ctx.sms.sent].filter((m) => m.to === phone);
-  const match = /(\d{6})/.exec(all.at(-1)?.text ?? "");
-  if (!match?.[1]) throw new Error(`No code sent to ${phone}`);
-  return match[1];
+  // WhatsApp : « 123456 » ; SMS (modèle HOMNET) : « 123-456 ».
+  const match = /(\d{3})-?(\d{3})/.exec(all.at(-1)?.text ?? "");
+  if (!match?.[1] || !match[2]) throw new Error(`No code sent to ${phone}`);
+  return match[1] + match[2];
 }
 
 /** Connexion complète (mot de passe + OTP). Renvoie un agent porteur des cookies de session. */
