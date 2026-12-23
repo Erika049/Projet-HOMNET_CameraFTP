@@ -31,7 +31,8 @@ function techsoftSms(c: AppConfig): MessagingProvider {
     );
   }
   return new TechsoftSmsProvider({
-    baseUrl: c.SMS_API_URL ?? "https://app.techsoft-sms.com/api/v3/",
+    // `||` et non `??` : une ligne `SMS_API_URL=` vide doit aussi prendre l'adresse par défaut.
+    baseUrl: c.SMS_API_URL || "https://app.techsoft-sms.com/api/v3/",
     token: c.SMS_API_TOKEN,
     sender: c.SMS_SENDER,
   });
