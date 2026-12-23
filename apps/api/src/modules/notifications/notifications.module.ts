@@ -4,25 +4,12 @@ import { NotificationsController } from "./notifications.controller";
 import { NotificationsService } from "./notifications.service";
 import { EmailProvider } from "./providers/email.provider";
 import {
-  HttpMessagingProvider,
   type MessagingProvider,
   MockMessagingProvider,
   SMS_PROVIDER,
   TechsoftSmsProvider,
   WHATSAPP_PROVIDER,
 } from "./providers/messaging.provider";
-
-function httpProvider(
-  name: string,
-  url?: string,
-  token?: string,
-  sender?: string,
-): MessagingProvider {
-  if (!url || !token || !sender) {
-    throw new Error(`Invalid API configuration: ${name} provider requires URL, token and sender`);
-  }
-  return new HttpMessagingProvider({ name, url, token, sender });
-}
 
 function techsoftSms(c: AppConfig): MessagingProvider {
   if (!c.SMS_API_TOKEN || !c.SMS_SENDER) {
@@ -34,6 +21,21 @@ function techsoftSms(c: AppConfig): MessagingProvider {
     baseUrl: c.SMS_API_URL ?? "https://app.techsoft-sms.com/api/v3/",
     token: c.SMS_API_TOKEN,
     sender: c.SMS_SENDER,
+  });
+}
+
+function techsoftWhatsApp(c: AppConfig): MessagingProvider {
+  const token = c.WHATSAPP_API_TOKEN ?? c.SMS_API_TOKEN;
+  if (!token || !c.WHATSAPP_SENDER) {
+    throw new Error(
+      "Invalid API configuration: techsoft-whatsapp requires WHATSAPP_SENDER (scanned WhatsApp number) and a Techsoft token",
+    );
+  }
+  return new TechsoftSmsProvider({
+    baseUrl: c.WHATSAPP_API_URL ?? c.SMS_API_URL ?? "https://app.techsoft-sms.com/api/v3/",
+    token,
+    sender: c.WHATSAPP_SENDER,
+    channel: "whatsapp",
   });
 }
 
@@ -53,12 +55,7 @@ function techsoftSms(c: AppConfig): MessagingProvider {
       useFactory: (c: AppConfig): MessagingProvider =>
         c.WHATSAPP_PROVIDER === "mock"
           ? new MockMessagingProvider("WhatsApp", c.MOCK_WHATSAPP_FAIL)
-          : httpProvider(
-              "techsoft-whatsapp",
-              c.WHATSAPP_API_URL,
-              c.WHATSAPP_API_TOKEN,
-              c.WHATSAPP_SENDER,
-            ),
+          : techsoftWhatsApp(c),
     },
     {
       provide: SMS_PROVIDER,
