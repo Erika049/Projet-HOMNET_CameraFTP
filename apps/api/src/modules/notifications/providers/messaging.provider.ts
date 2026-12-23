@@ -120,17 +120,25 @@ export function toTechsoftRecipient(phone: string): string {
  * Techsoft répond parfois 200 avec `status: "error"` : la réponse est donc lue avant de conclure.
  */
 export class TechsoftSmsProvider implements MessagingProvider {
-  readonly name = "techsoft-sms";
+  readonly name: string;
   private readonly url: string;
 
+  /**
+   * `channel: "whatsapp"` utilise la même route avec `type: "whatsapp"` (documentation Techsoft,
+   * rubrique API WhatsApp, lue le 23/12/2026) : `sender_id` est alors le numéro WhatsApp scanné
+   * sur la plateforme, et `delay: "no"` supprime l'attente de 15 s entre deux messages, admise
+   * par Techsoft pour des messages personnalisés comme un OTP.
+   */
   constructor(
     private readonly options: {
       baseUrl: string;
       token: string;
       sender: string;
+      channel?: "sms" | "whatsapp";
       timeoutMs?: number;
     },
   ) {
+    this.name = options.channel === "whatsapp" ? "techsoft-whatsapp" : "techsoft-sms";
     this.url = `${options.baseUrl.replace(/\/+$/, "")}/sms/send`;
   }
 
@@ -148,8 +156,9 @@ export class TechsoftSmsProvider implements MessagingProvider {
         body: JSON.stringify({
           recipient: toTechsoftRecipient(to),
           sender_id: this.options.sender,
-          type: "plain",
+          type: this.options.channel === "whatsapp" ? "whatsapp" : "plain",
           message: text,
+          ...(this.options.channel === "whatsapp" ? { delay: "no" } : {}),
         }),
         signal: controller.signal,
       });

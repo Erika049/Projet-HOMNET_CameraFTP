@@ -40,6 +40,27 @@ describe("TechsoftSmsProvider", () => {
     });
   });
 
+  it("envoie un WhatsApp sur la même route avec type whatsapp et sans délai", async () => {
+    const fn = mockFetch(200, { status: "success", data: { uid: "wa1" } });
+    const whatsapp = new TechsoftSmsProvider({
+      baseUrl: "https://app.techsoft-sms.com/api/v3",
+      token: "test-token",
+      sender: "237690000001",
+      channel: "whatsapp",
+    });
+    expect(whatsapp.name).toBe("techsoft-whatsapp");
+    await whatsapp.send("237690000000", "Code 230439");
+    const [url, init] = fn.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://app.techsoft-sms.com/api/v3/sms/send");
+    expect(JSON.parse(init.body as string)).toEqual({
+      recipient: "237690000000",
+      sender_id: "237690000001",
+      type: "whatsapp",
+      message: "Code 230439",
+      delay: "no",
+    });
+  });
+
   it("traite un statut « error » renvoyé avec HTTP 200 comme un échec", async () => {
     mockFetch(200, { status: "error", message: "Insufficient balance" });
     await expect(provider.send("237690000000", "x")).rejects.toThrow(MessagingError);
