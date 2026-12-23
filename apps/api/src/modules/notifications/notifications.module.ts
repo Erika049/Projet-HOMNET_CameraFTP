@@ -8,6 +8,7 @@ import {
   type MessagingProvider,
   MockMessagingProvider,
   SMS_PROVIDER,
+  TechsoftSmsProvider,
   WHATSAPP_PROVIDER,
 } from "./providers/messaging.provider";
 
@@ -21,6 +22,19 @@ function httpProvider(
     throw new Error(`Invalid API configuration: ${name} provider requires URL, token and sender`);
   }
   return new HttpMessagingProvider({ name, url, token, sender });
+}
+
+function techsoftSms(c: AppConfig): MessagingProvider {
+  if (!c.SMS_API_TOKEN || !c.SMS_SENDER) {
+    throw new Error(
+      "Invalid API configuration: techsoft-sms requires SMS_API_TOKEN and SMS_SENDER",
+    );
+  }
+  return new TechsoftSmsProvider({
+    baseUrl: c.SMS_API_URL ?? "https://app.techsoft-sms.com/api/v3/",
+    token: c.SMS_API_TOKEN,
+    sender: c.SMS_SENDER,
+  });
 }
 
 /**
@@ -50,9 +64,7 @@ function httpProvider(
       provide: SMS_PROVIDER,
       inject: [APP_CONFIG],
       useFactory: (c: AppConfig): MessagingProvider =>
-        c.SMS_PROVIDER === "mock"
-          ? new MockMessagingProvider("SMS")
-          : httpProvider("techsoft-sms", c.SMS_API_URL, c.SMS_API_TOKEN, c.SMS_SENDER),
+        c.SMS_PROVIDER === "mock" ? new MockMessagingProvider("SMS") : techsoftSms(c),
     },
   ],
   exports: [NotificationsService],
