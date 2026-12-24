@@ -79,7 +79,7 @@ describe("FolderPurgeService.check", () => {
     const deps = makeDeps(makeFolder(), [
       { id: "e1", status: "READY", downloadUntil: new Date("2026-12-20T00:00:00Z") },
     ]);
-    const check = await makeService(deps).check(FOLDER_ID);
+    const check = await makeService(deps).check(FOLDER_ID, NOW);
     expect(check.canDelete).toBe(false);
     expect(check.blockers[0]).toContain("export");
   });
@@ -88,7 +88,7 @@ describe("FolderPurgeService.check", () => {
     const deps = makeDeps(makeFolder(), [
       { id: "e1", status: "READY", downloadUntil: new Date("2026-12-01T00:00:00Z") },
     ]);
-    const check = await makeService(deps).check(FOLDER_ID);
+    const check = await makeService(deps).check(FOLDER_ID, NOW);
     expect(check.canDelete).toBe(true);
   });
 
