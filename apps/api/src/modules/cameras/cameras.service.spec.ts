@@ -76,20 +76,17 @@ describe("CamerasService", () => {
     applyProtocol: jest.fn(),
     rotateForTransfer: jest.fn(),
   };
-  const audit = { record: jest.fn() };
-  const prisma = {
-    subscription: { findFirst: jest.fn().mockResolvedValue(null) },
-    camera: { count: jest.fn().mockResolvedValue(0) },
-  };
+  const audit = { record: jest.fn().mockResolvedValue("ref-1"), recordSafely: jest.fn() };
   const tx = {
     cameraOwnershipTransfer: { create: jest.fn().mockResolvedValue({}) },
     camera: { update: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
     $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    subscription: { findFirst: jest.fn().mockResolvedValue(null) },
+    camera: { count: jest.fn().mockResolvedValue(0) },
     cameraOwnershipTransfer: { findMany: jest.fn().mockResolvedValue([]) },
   };
-  const audit = { record: jest.fn().mockResolvedValue("ref-1"), recordSafely: jest.fn() };
   const transferAccount = {
     username: "cam-0123456789abcdef01234567",
     password: "secret",

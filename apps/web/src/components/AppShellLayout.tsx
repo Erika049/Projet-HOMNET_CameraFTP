@@ -148,7 +148,7 @@ export function AppShellLayout({
               aria-label="Recherche"
               radius="md"
             />
-          )}
+          ))}
           <Group gap="md" wrap="nowrap">
             <NotificationsBell to={notificationsPath} />
             <Box className={classes.divider} />
