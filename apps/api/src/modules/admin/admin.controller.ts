@@ -25,6 +25,7 @@ import {
   evidenceValidateSchema,
   settingUpdateSchema,
   type CameraInterruptionPage,
+  type ClientStorageSummary,
   type DashboardResponse,
   type DemandeActionInput,
   type DemandeKind,
@@ -33,6 +34,7 @@ import {
   type EvidenceLiftInput,
   type EvidenceRenewInput,
   type EvidenceValidateInput,
+  type GlobalSearchResults,
   type SettingItem,
   type SupervisionResponse,
 } from "@camera-ftp/shared";
@@ -41,6 +43,7 @@ import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { ReqMeta, type RequestMeta } from "../../common/request-meta";
 import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth.decorators";
 import { AdminConsoleService } from "./admin.service";
+import { AdminSearchService } from "./search.service";
 
 const demandeQuerySchema = z.object({
   kind: z.enum(DEMANDE_KINDS).optional(),
@@ -53,7 +56,10 @@ const demandeQuerySchema = z.object({
 @ApiTags("admin/console")
 @Controller("admin")
 export class AdminConsoleController {
-  constructor(private readonly console: AdminConsoleService) {}
+  constructor(
+    private readonly console: AdminConsoleService,
+    private readonly search: AdminSearchService,
+  ) {}
 
   @Get("dashboard")
   @RequirePermissions("clients.read")
@@ -69,6 +75,27 @@ export class AdminConsoleController {
   @ApiOkResponse({ description: "Métriques temps réel et état des services." })
   supervision(): Promise<SupervisionResponse> {
     return this.console.supervision();
+  }
+
+  @Get("search")
+  @RequirePermissions("clients.read")
+  @ApiOperation({
+    summary: "Recherche globale : clients, caméras, dossiers, demandes et vidéos (ADM-03)",
+  })
+  @ApiOkResponse({ description: "Résultats groupés, filtrés selon les droits de l'utilisateur." })
+  globalSearch(
+    @CurrentUser() user: AuthUser,
+    @Query("q") q?: string,
+  ): Promise<GlobalSearchResults> {
+    return this.search.search(user, q ?? "");
+  }
+
+  @Get("clients/:id/storage")
+  @RequirePermissions("clients.read")
+  @ApiOperation({ summary: "Volumes conservés d'un client pour sa fiche (ADM-03)" })
+  @ApiParam({ name: "id", format: "uuid" })
+  clientStorage(@Param("id", ParseUUIDPipe) id: string): Promise<ClientStorageSummary> {
+    return this.search.clientStorage(id);
   }
 
   @Get("requests")

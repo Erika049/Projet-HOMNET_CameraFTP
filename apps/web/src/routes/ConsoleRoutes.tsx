@@ -22,6 +22,7 @@ import { ClientsListPage } from "../features/admin/clients/ClientsListPage";
 import { DashboardPage } from "../features/admin/dashboard/DashboardPage";
 import { OffersPage } from "../features/admin/offers/OffersPage";
 import { RequestsPage } from "../features/admin/requests/RequestsPage";
+import { GlobalSearch } from "../features/admin/search/GlobalSearch";
 import { ParametresPage } from "../features/admin/settings/ParametresPage";
 import { SupervisionPage } from "../features/admin/supervision/SupervisionPage";
 import { NotificationsPage } from "../features/notifications/NotificationsPage";
@@ -182,12 +183,7 @@ function AdminShell() {
       notificationsPath="/admin/notifications"
       nav={nav}
       mobileTabs={mobileTabs}
-      searchPlaceholder="Rechercher un client…"
-      onSearch={
-        can(user, "clients.read")
-          ? (q) => navigate(`/admin/clients${q ? `?q=${encodeURIComponent(q)}` : ""}`)
-          : undefined
-      }
+      searchSlot={<GlobalSearch />}
     >
       <Outlet />
     </AppShellLayout>

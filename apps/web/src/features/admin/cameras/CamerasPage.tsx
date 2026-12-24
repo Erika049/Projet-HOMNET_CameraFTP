@@ -93,9 +93,10 @@ const EMPTY_FORM = {
 export function CamerasPage() {
   const { data: user } = useSession();
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
   const [debounced, setDebounced] = useState("");
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(() => searchParams.get("clientId") ?? "");
   const [filter, setFilter] = useState<Filter>("ALL");
   const [page, setPage] = useState(1);
   const [credentials, setCredentials] = useState<CameraTransferCredentials | null>(null);

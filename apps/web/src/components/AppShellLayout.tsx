@@ -34,6 +34,8 @@ interface Props {
   mobileTabs?: NavItem[];
   /** Page ouverte par la cloche : /notifications (client) ou /admin/notifications. */
   notificationsPath: string;
+  /** Remplace le champ de recherche (ex. recherche globale de la console). */
+  searchSlot?: ReactNode;
 }
 
 /**
@@ -49,6 +51,7 @@ export function AppShellLayout({
   footer,
   mobileTabs,
   notificationsPath,
+  searchSlot,
 }: Props) {
   const { data: user } = useSession();
   const navigate = useNavigate();
@@ -122,7 +125,7 @@ export function AppShellLayout({
               <Brand />
             </Box>
           ) : null}
-          {onSearch ? (
+          {searchSlot ?? (onSearch ? (
             <form className={classes.search} role="search" onSubmit={submitSearch}>
               <TextInput
                 type="search"
