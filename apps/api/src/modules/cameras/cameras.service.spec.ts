@@ -81,6 +81,15 @@ describe("CamerasService", () => {
     subscription: { findFirst: jest.fn().mockResolvedValue(null) },
     camera: { count: jest.fn().mockResolvedValue(0) },
   };
+  const tx = {
+    cameraOwnershipTransfer: { create: jest.fn().mockResolvedValue({}) },
+    camera: { update: jest.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    $transaction: jest.fn((fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    cameraOwnershipTransfer: { findMany: jest.fn().mockResolvedValue([]) },
+  };
+  const audit = { record: jest.fn().mockResolvedValue("ref-1"), recordSafely: jest.fn() };
   const transferAccount = {
     username: "cam-0123456789abcdef01234567",
     password: "secret",
@@ -90,6 +99,9 @@ describe("CamerasService", () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    prisma.$transaction.mockImplementation((fn: (client: typeof tx) => Promise<unknown>) => fn(tx));
+    tx.cameraOwnershipTransfer.create.mockResolvedValue({});
+    tx.camera.update.mockResolvedValue({});
     service = new CamerasService(
       repository as unknown as CamerasRepository,
       presenter as unknown as CamerasPresenter,

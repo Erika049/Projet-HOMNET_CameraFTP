@@ -66,7 +66,6 @@ export const consoleApi = {
     api<CameraTransferCredentials>(`/admin/cameras/${id}/transfer-account/reset-password`, {
       method: "POST",
     }),
-
   transferCameraOwnership: (id: string, body: CameraOwnershipTransferInput) =>
     api<CameraOwnershipTransferResult>(`/admin/cameras/${id}/ownership-transfer`, {
       method: "POST",

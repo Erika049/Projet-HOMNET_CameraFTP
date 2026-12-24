@@ -45,7 +45,7 @@ import {
 } from "@nestjs/swagger";
 import type { ZodError, ZodType } from "zod";
 import { ReqMeta, type RequestMeta } from "../../common/request-meta";
-import { type AuthUser, CurrentUser, RequirePermissions } from "../identity/auth.decorators";
+import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth.decorators";
 import { CamerasService } from "./cameras.service";
 
 type ListQuery = {
