@@ -33,6 +33,9 @@ export const unauthorized = (code: string, message: string, details: unknown = n
   new AppException(code, message, HttpStatus.UNAUTHORIZED, details);
 export const forbidden = (code: string, message: string) =>
   new AppException(code, message, HttpStatus.FORBIDDEN);
+/** Dépendance indisponible (stockage, SFTPGo…) : l'action peut être retentée. */
+export const unavailable = (code: string, message: string) =>
+  new AppException(code, message, HttpStatus.SERVICE_UNAVAILABLE);
 export const tooMany = (code: string, message: string, details: unknown = null) =>
   new AppException(code, message, HttpStatus.TOO_MANY_REQUESTS, details);
 
@@ -44,6 +47,7 @@ const DEFAULT_CODES: Record<number, [string, string]> = {
   409: ["CONFLICT", "Conflit avec l'état actuel."],
   422: ["UNPROCESSABLE", "Règle métier non satisfaite."],
   429: ["TOO_MANY_REQUESTS", "Trop de tentatives. Réessayez plus tard."],
+  503: ["SERVICE_UNAVAILABLE", "Service momentanément indisponible. Réessayez plus tard."],
 };
 
 @Catch()

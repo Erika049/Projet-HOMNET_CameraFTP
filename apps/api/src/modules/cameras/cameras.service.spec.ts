@@ -1,5 +1,4 @@
-﻿import { ConflictException, NotFoundException } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+﻿import { Prisma } from "@prisma/client";
 import type { CameraItem } from "@camera-ftp/shared";
 import type { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../identity/auth.decorators";
@@ -167,7 +166,7 @@ describe("CamerasService", () => {
         resolutionWidth: 2560,
         resolutionHeight: 1440,
       }),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ status: 404, code: "CAMERA_CLIENT_NOT_FOUND" });
   });
 
   it("offre au maximum de caméras : refusée avant la création du compte de transfert (ABO-03)", async () => {
@@ -235,7 +234,10 @@ describe("CamerasService", () => {
   it("refuse la modification d'une camÃ©ra absente", async () => {
     repository.findDetail.mockResolvedValue(null);
 
-    await expect(update(CAMERA_ID, { name: "Nouveau" })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(update(CAMERA_ID, { name: "Nouveau" })).rejects.toMatchObject({
+      status: 404,
+      code: "CAMERA_NOT_FOUND",
+    });
   });
 
   describe("changement de protocole (PH-24)", () => {
@@ -323,7 +325,7 @@ describe("CamerasService", () => {
         resolutionWidth: 2560,
         resolutionHeight: 1440,
       }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    ).rejects.toMatchObject({ status: 409, code: "CAMERA_SERIAL_CONFLICT" });
   });
 
   describe("transferOwnership (CAM-07)", () => {
@@ -444,9 +446,10 @@ describe("CamerasService", () => {
 
     it("caméra inconnue : 404", async () => {
       repository.findDetail.mockResolvedValue(null);
-      await expect(service.transferOwnership(CAMERA_ID, input, ADMIN, META)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
+      await expect(service.transferOwnership(CAMERA_ID, input, ADMIN, META)).rejects.toMatchObject({
+        status: 404,
+        code: "CAMERA_NOT_FOUND",
+      });
     });
   });
 });

@@ -5,13 +5,7 @@ import {
   type CameraOwnershipTransferResult,
   type PortalFormerCameraItem,
 } from "@camera-ftp/shared";
-import {
-  ConflictException,
-  HttpStatus,
-  Injectable,
-  NotFoundException,
-  ServiceUnavailableException,
-} from "@nestjs/common";
+import { HttpStatus, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type {
   CameraItem,
@@ -24,7 +18,7 @@ import type {
   UpdateCameraInput,
 } from "@camera-ftp/shared";
 import { randomUUID } from "node:crypto";
-import { AppException, conflict, notFound } from "../../common/errors";
+import { AppException, conflict, notFound, unavailable } from "../../common/errors";
 import type { CameraStatus } from "@prisma/client";
 import type { RequestMeta } from "../../common/request-meta";
 import { AuditService } from "../audit/audit.service";
@@ -68,10 +62,7 @@ export class CamerasService {
   ): Promise<CreateCameraResult> {
     const client = await this.repository.findClient(input.clientId);
     if (!client) {
-      throw new NotFoundException({
-        code: "CAMERA_CLIENT_NOT_FOUND",
-        message: "Le client propriétaire est introuvable.",
-      });
+      throw notFound("CAMERA_CLIENT_NOT_FOUND", "Le client propriétaire est introuvable.");
     }
     // Limite de caméras de l'offre (ABO-03) vérifiée avant de créer le compte de transfert.
     await this.subscriptions.assertCameraCapacity(client.id);
@@ -87,10 +78,10 @@ export class CamerasService {
         protocol,
       );
     } catch {
-      throw new ServiceUnavailableException({
-        code: "CAMERA_TRANSFER_ACCOUNT_PROVISIONING_FAILED",
-        message: "Le compte de transfert de la caméra n’a pas pu être créé.",
-      });
+      throw unavailable(
+        "CAMERA_TRANSFER_ACCOUNT_PROVISIONING_FAILED",
+        "Le compte de transfert de la caméra n’a pas pu être créé.",
+      );
     }
 
     try {
@@ -129,10 +120,10 @@ export class CamerasService {
     } catch (error) {
       await this.transferAccounts.remove(transferAccount.credentials.username);
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new ConflictException({
-          code: "CAMERA_SERIAL_CONFLICT",
-          message: "Ce numéro de série est déjà associé à une caméra.",
-        });
+        throw conflict(
+          "CAMERA_SERIAL_CONFLICT",
+          "Ce numéro de série est déjà associé à une caméra.",
+        );
       }
       throw error;
     }
@@ -169,10 +160,10 @@ export class CamerasService {
       try {
         await this.transferAccounts.applyProtocol(id, existing.transferAccount, data.protocol);
       } catch {
-        throw new ServiceUnavailableException({
-          code: "CAMERA_TRANSFER_ACCOUNT_SYNC_FAILED",
-          message: "Le protocole du compte de transfert de la caméra n’a pas pu être modifié.",
-        });
+        throw unavailable(
+          "CAMERA_TRANSFER_ACCOUNT_SYNC_FAILED",
+          "Le protocole du compte de transfert de la caméra n’a pas pu être modifié.",
+        );
       }
     }
 
@@ -205,10 +196,10 @@ export class CamerasService {
     try {
       transferStatus = await this.transferAccounts.synchronize(existing, input.status);
     } catch {
-      throw new ServiceUnavailableException({
-        code: "CAMERA_TRANSFER_ACCOUNT_SYNC_FAILED",
-        message: "Le statut du compte de transfert de la caméra n’a pas pu être synchronisé.",
-      });
+      throw unavailable(
+        "CAMERA_TRANSFER_ACCOUNT_SYNC_FAILED",
+        "Le statut du compte de transfert de la caméra n’a pas pu être synchronisé.",
+      );
     }
 
     const record = await this.repository.updateStatus(id, input.status, transferStatus);
@@ -231,20 +222,20 @@ export class CamerasService {
     const existing = await this.repository.findDetail(id);
     if (!existing) throw this.notFound();
     if (!existing.transferAccount) {
-      throw new NotFoundException({
-        code: "CAMERA_TRANSFER_ACCOUNT_NOT_FOUND",
-        message: "Cette caméra ne possède pas de compte de transfert.",
-      });
+      throw notFound(
+        "CAMERA_TRANSFER_ACCOUNT_NOT_FOUND",
+        "Cette caméra ne possède pas de compte de transfert.",
+      );
     }
 
     let credentials: CameraTransferCredentials;
     try {
       credentials = await this.transferAccounts.reset(id, existing.transferAccount);
     } catch {
-      throw new ServiceUnavailableException({
-        code: "CAMERA_TRANSFER_PASSWORD_RESET_FAILED",
-        message: "Le mot de passe du compte de transfert n’a pas pu être réinitialisé.",
-      });
+      throw unavailable(
+        "CAMERA_TRANSFER_PASSWORD_RESET_FAILED",
+        "Le mot de passe du compte de transfert n’a pas pu être réinitialisé.",
+      );
     }
     // Le mot de passe n'est jamais journalisé : seul le fait est tracé.
     await this.audit.recordSafely({
@@ -371,11 +362,8 @@ export class CamerasService {
     return records.map((record) => this.presenter.presentPortal(record));
   }
 
-  private notFound(): NotFoundException {
-    return new NotFoundException({
-      code: "CAMERA_NOT_FOUND",
-      message: "La caméra demandée est introuvable.",
-    });
+  private notFound(): AppException {
+    return notFound("CAMERA_NOT_FOUND", "La caméra demandée est introuvable.");
   }
 }
 
