@@ -4,10 +4,11 @@ import { LockedIntervalScheduler } from "../../common/scheduling/locked-interval
 import { APP_CONFIG, type AppConfig } from "../../config/app-config";
 import { RetentionDeletionService } from "./retention-deletion.service";
 import { RetentionEngineService } from "./retention-engine.service";
+import { TerminationPurgeService } from "./termination-purge.service";
 
 /**
- * Moteur de conservation (CON-01) puis suppression contrôlée des dossiers échus (CON-04,
- * CON-07) chaque heure : les étapes changent à minuit, heure de Douala, et sont appliquées au
+ * Moteur de conservation (CON-01), suppression contrôlée des dossiers échus (CON-04, CON-07)
+ * puis purge des clients résiliés en fin de fenêtre d'export (PC-9), chaque heure : les étapes changent à minuit, heure de Douala, et sont appliquées au
  * plus tard une heure après. Chaque passage est idempotent ; un échec de l'une des deux étapes
  * n'empêche pas l'autre.
  */
@@ -19,6 +20,7 @@ export class RetentionEngineScheduler extends LockedIntervalScheduler {
   constructor(
     private readonly engine: RetentionEngineService,
     private readonly deletion: RetentionDeletionService,
+    private readonly terminations: TerminationPurgeService,
     redis: RedisService,
     @Inject(APP_CONFIG) config: AppConfig,
   ) {
@@ -39,6 +41,7 @@ export class RetentionEngineScheduler extends LockedIntervalScheduler {
     };
     await step("stages", () => this.engine.run());
     await step("deletion", () => this.deletion.run());
+    await step("terminations", () => this.terminations.run());
     return summary;
   }
 }

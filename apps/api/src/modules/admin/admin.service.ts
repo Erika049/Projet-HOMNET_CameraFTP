@@ -17,6 +17,7 @@ import type {
 import {
   cameraOfflineDelaySeconds,
   estimateMissedImages,
+  EXPORT_ORIGIN_LABELS,
   formatStorageSize,
   RECEPTION_SETTINGS,
   SETTING_VALUE_SCHEMAS,
@@ -33,6 +34,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { CameraTransferAccountsService } from "../cameras/camera-transfer-accounts.service";
+import { ExportWindowService } from "../exports/export-window.service";
 import { NotificationsService } from "../notifications/notifications.service";
 
 const DAY_MS = 86_400_000;
@@ -90,6 +92,7 @@ export class AdminConsoleService {
     private readonly notifications: NotificationsService,
     private readonly settings: PlatformSettingsService,
     private readonly transferAccounts: CameraTransferAccountsService,
+    private readonly exportWindows: ExportWindowService,
   ) {}
 
   private readonly logger = new Logger(AdminConsoleService.name);
@@ -552,6 +555,18 @@ export class AdminConsoleService {
         incidentReference: null,
         reason: e.reason,
         evidence: null,
+        export: {
+          origin: e.origin,
+          originLabel: EXPORT_ORIGIN_LABELS[e.origin],
+          readyAt: e.readyAt?.toISOString() ?? null,
+          downloadUntil: e.downloadUntil?.toISOString() ?? null,
+          sizeBytes: e.sizeBytes === null ? null : Number(e.sizeBytes),
+          downloadable:
+            e.status === "READY" &&
+            !!e.objectKey &&
+            (!e.downloadUntil || e.downloadUntil.getTime() > Date.now()),
+          failureReason: e.failureReason,
+        },
       })),
       ...evidences.map((ev) => ({
         id: ev.id,
@@ -572,6 +587,7 @@ export class AdminConsoleService {
         ],
         incidentReference: ev.incidentReference,
         reason: ev.reason,
+        export: null,
         evidence: {
           protectedUntil: ev.protectedUntil?.toISOString() ?? null,
           isPaid: ev.isPaid,
@@ -617,10 +633,21 @@ export class AdminConsoleService {
     if (status === "REJECTED" && !reason?.trim()) {
       throw unprocessable("REJECTION_REASON_REQUIRED", "Le motif de refus est requis.");
     }
+    // Validation : la fenêtre d'export du client doit être encore ouverte (PC-9).
+    const window =
+      status === "APPROVED"
+        ? await this.exportWindows.windowFor(
+            request.clientId,
+            request.cameraId,
+            new Date(),
+            request.origin,
+          )
+        : null;
     await this.prisma.exportRequest.update({
       where: { id },
       data: {
         status,
+        ...(window ? { origin: window.origin } : {}),
         reviewedById: actor.id,
         reviewedAt: new Date(),
         rejectionReason: status === "REJECTED" ? reason : null,

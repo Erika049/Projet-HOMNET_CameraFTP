@@ -452,14 +452,7 @@ export class PortalService {
       );
     }
 
-    const retentionDays = await this.retentionDays(clientId);
-    const count = await this.repository.countImagesInPeriod(
-      clientId,
-      input.cameraId,
-      from,
-      to,
-      new Date(now.getTime() - retentionDays * DAY_MS),
-    );
+    const count = await this.repository.countImagesInPeriod(clientId, input.cameraId, from, to);
     if (count === 0) {
       throw unprocessable(
         "NO_IMAGES_IN_PERIOD",

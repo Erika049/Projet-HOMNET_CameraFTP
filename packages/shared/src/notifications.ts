@@ -35,6 +35,7 @@ export const NOTIFICATION_EVENTS = [
   "termination.access_closed",
   "grace.started",
   "export.ready",
+  "export.failed",
   "evidence.requested",
   "evidence.renewal_requested",
   "evidence.validated",

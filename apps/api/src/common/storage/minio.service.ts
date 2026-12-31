@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { Client as MinioClient } from "minio";
+import type { Readable } from "node:stream";
 
 /**
  * Accès au stockage objet MinIO. Les buckets sont privés : aucun objet n'est
@@ -66,6 +67,18 @@ export class MinioService implements OnModuleInit {
       chunks.push(chunk as Buffer);
     }
     return Buffer.concat(chunks);
+  }
+
+  /** Ouvre un objet en lecture continue (archives d'export : sans tout charger en mémoire). */
+  getObjectStream(objectKey: string): Promise<Readable> {
+    return this.client.getObject(this.bucket, objectKey);
+  }
+
+  /** Dépose un flux de taille inconnue (envoi en plusieurs parties). */
+  async putObjectStream(objectKey: string, body: Readable, contentType: string): Promise<void> {
+    await this.client.putObject(this.bucket, objectKey, body, undefined, {
+      "Content-Type": contentType,
+    });
   }
 
   /** Dépose un objet dans le bucket privé. */

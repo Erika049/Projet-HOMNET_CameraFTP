@@ -259,6 +259,17 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
       text: `L'export « ${v(p.exportName)} » est disponible dans votre espace jusqu'au ${v(p.availableUntil)}.`,
     }),
   },
+  "export.failed": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: true,
+    render: (p) => ({
+      subject: "Votre export Camera FTP n'a pas pu être préparé",
+      text:
+        `L'export « ${v(p.exportName)} » n'a pas pu être préparé : ${v(p.reason)} ` +
+        "Vous pouvez faire une nouvelle demande depuis votre espace ou contacter HOMNET." +
+        SIGNATURE,
+    }),
+  },
   "evidence.requested": {
     clientChannels: ["PORTAL"],
     console: true,

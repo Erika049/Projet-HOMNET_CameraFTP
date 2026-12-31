@@ -18,8 +18,10 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
 import { consoleApi } from "../../../lib/api/console";
+import { formatBytes } from "../../../lib/format";
 import { can, useSession } from "../../../lib/session";
 import { EvidenceActions } from "./EvidenceActions";
+import { ExportCreateModal } from "./ExportCreateModal";
 
 type Tab = "pending" | "ongoing" | "history";
 
@@ -101,11 +103,19 @@ export function RequestsPage() {
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get("id"));
   const [reason, setReason] = useState("");
+  const [creating, setCreating] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "requests", tab, page],
     queryFn: () => consoleApi.requests({ tab, page, limit: 15 }),
     placeholderData: keepPreviousData,
+    // Archive en préparation : la liste se rafraîchit jusqu'à ce qu'elle soit prête.
+    refetchInterval: (query) =>
+      query.state.data?.items.some(
+        (it) => it.kind === "EXPORT" && (it.status === "APPROVED" || it.status === "PROCESSING"),
+      )
+        ? 10_000
+        : false,
   });
 
   const items = data?.items ?? [];
@@ -134,6 +144,12 @@ export function RequestsPage() {
     onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
   });
 
+  const download = useMutation({
+    mutationFn: (item: DemandeItem) => consoleApi.exportDownloadLink(item.id),
+    onSuccess: (link) => window.location.assign(link.url),
+    onError: (e: Error) => notifications.show({ color: "red", message: e.message }),
+  });
+
   const canDecide = can(user, "exports.validate");
   const counts = data?.counts ?? { pending: 0, ongoing: 0, history: 0 };
   const countOf = (t: Tab) =>
@@ -142,6 +158,7 @@ export function RequestsPage() {
   const requester = selected?.detailLines.find((d) => d.label === "Demandé par")?.value;
   const decidable = selected?.status === "REQUESTED";
   const ev = selected?.kind === "EVIDENCE" ? selected.evidence : null;
+  const ex = selected?.kind === "EXPORT" ? selected.export : null;
   const onEvidenceDone = () => {
     setSelectedId(null);
     invalidate();
@@ -149,14 +166,33 @@ export function RequestsPage() {
 
   return (
     <Stack gap="lg">
-      <div>
-        <Title order={1} fz={24} fw={700}>
-          Demandes
-        </Title>
-        <Text size="sm" c="#94A3B8">
-          Exports d'archives et Protections des preuves à traiter
-        </Text>
-      </div>
+      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+        <div>
+          <Title order={1} fz={24} fw={700}>
+            Demandes
+          </Title>
+          <Text size="sm" c="#94A3B8">
+            Exports d'archives et Protections des preuves à traiter
+          </Text>
+        </div>
+        {canDecide && <Button onClick={() => setCreating(true)}>Créer un export</Button>}
+      </Group>
+
+      <ExportCreateModal
+        opened={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(id) => {
+          setCreating(false);
+          notifications.show({
+            color: "teal",
+            message: "Export créé : l'archive est en préparation.",
+          });
+          setTab("ongoing");
+          setPage(1);
+          setSelectedId(`EXPORT-${id}`);
+          invalidate();
+        }}
+      />
 
       <div style={{ display: "flex", gap: 24, borderBottom: "1px solid #E2E8F0" }}>
         {TABS.map((t) => (
@@ -346,6 +382,20 @@ export function RequestsPage() {
                 <DetailRow label="Renouvellements" value={String(ev.renewalCount)} />
               )}
               {ev?.validatedBy && <DetailRow label="Décision par" value={ev.validatedBy} />}
+              {ex && <DetailRow label="Origine" value={ex.originLabel} />}
+              {ex?.readyAt && (
+                <DetailRow label="Archive prête le" value={dayMonthTime(ex.readyAt)} />
+              )}
+              {ex?.sizeBytes != null && (
+                <DetailRow label="Taille de l'archive" value={formatBytes(ex.sizeBytes)} />
+              )}
+              {ex?.downloadUntil && (
+                <DetailRow
+                  label={ex.downloadable ? "Téléchargeable jusqu'au" : "Archive supprimée le"}
+                  value={dayMonthTime(ex.downloadUntil)}
+                />
+              )}
+              {ex?.failureReason && <DetailRow label="Motif de l'échec" value={ex.failureReason} />}
 
               <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid #F1F5F9" }}>
                 <Text size="xs" fw={600} c="#1E293B" mb={6}>
@@ -398,13 +448,26 @@ export function RequestsPage() {
                     </div>
                   </>
                 )}
-                {selected.kind === "EXPORT" && (!canDecide || !decidable) && (
-                  <Text size="xs" c="#94A3B8">
-                    {decidable
-                      ? "Votre rôle ne permet pas de traiter cette demande."
-                      : "Demande déjà traitée."}
-                  </Text>
+                {selected.kind === "EXPORT" && canDecide && ex?.downloadable && (
+                  <Button
+                    fullWidth
+                    loading={download.isPending}
+                    onClick={() => download.mutate(selected)}
+                  >
+                    Télécharger l'archive
+                  </Button>
                 )}
+                {selected.kind === "EXPORT" &&
+                  (!canDecide || !decidable) &&
+                  !(canDecide && ex?.downloadable) && (
+                    <Text size="xs" c="#94A3B8">
+                      {decidable
+                        ? "Votre rôle ne permet pas de traiter cette demande."
+                        : selected.status === "APPROVED" || selected.status === "PROCESSING"
+                          ? "Archive en préparation : elle sera téléchargeable ici dès qu'elle sera prête."
+                          : "Demande déjà traitée."}
+                    </Text>
+                  )}
               </div>
             </>
           ) : (
