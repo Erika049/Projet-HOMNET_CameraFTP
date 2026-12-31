@@ -26,12 +26,15 @@ import {
   CAMERA_PROTOCOLS,
   type CameraItem,
   type CameraManufacturer,
+  type CameraSortField,
+  type SortState,
   type CameraProtocol,
   type CameraTransferCredentials,
   type CreateCameraInput,
 } from "@camera-ftp/shared";
 import { IconCheck, IconCopy, IconDots, IconPlus, IconSearch } from "../../../components/ui-icons";
 import { consoleApi } from "../../../lib/api/console";
+import { SortableTh } from "../../../components/SortableTh";
 import { TransferOwnershipModal } from "./TransferOwnershipModal";
 import { clientsApi } from "../../../lib/api/identity";
 import { formatElapsed, formatFrequencyLabel, formatNumber } from "../../../lib/format";
@@ -97,6 +100,14 @@ export function CamerasPage() {
   const [clientId, setClientId] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState<CameraSortField>>({
+    sort: "createdAt",
+    order: "desc",
+  });
+  const onSort = (next: SortState<CameraSortField>) => {
+    setSort(next);
+    setPage(1);
+  };
   const [credentials, setCredentials] = useState<CameraTransferCredentials | null>(null);
   const [transferCamera, setTransferCamera] = useState<CameraItem | null>(null);
   const [params, setParams] = useSearchParams();
@@ -127,13 +138,14 @@ export function CamerasPage() {
   }, [search]);
 
   const cameras = useQuery({
-    queryKey: ["admin", "cameras", debounced, clientId, page],
+    queryKey: ["admin", "cameras", debounced, clientId, page, sort],
     queryFn: () =>
       consoleApi.cameras({
         page,
         limit: PAGE_SIZE,
         search: debounced || undefined,
         clientId: clientId || undefined,
+        sort,
       }),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
@@ -315,13 +327,27 @@ export function CamerasPage() {
           <Table verticalSpacing="sm" highlightOnHover>
             <Table.Thead bg="gray.0">
               <Table.Tr>
-                <Table.Th>Caméra</Table.Th>
-                <Table.Th>Client</Table.Th>
-                <Table.Th>Modèle</Table.Th>
-                <Table.Th>Fréquence</Table.Th>
-                <Table.Th>Dernière image</Table.Th>
-                <Table.Th>État</Table.Th>
-                <Table.Th>Protocole</Table.Th>
+                <SortableTh field="name" sort={sort} onSort={onSort}>
+                  Caméra
+                </SortableTh>
+                <SortableTh field="client" sort={sort} onSort={onSort}>
+                  Client
+                </SortableTh>
+                <SortableTh field="model" sort={sort} onSort={onSort}>
+                  Modèle
+                </SortableTh>
+                <SortableTh field="captureInterval" sort={sort} onSort={onSort}>
+                  Fréquence
+                </SortableTh>
+                <SortableTh field="lastImageAt" sort={sort} onSort={onSort} firstOrder="desc">
+                  Dernière image
+                </SortableTh>
+                <SortableTh field="status" sort={sort} onSort={onSort}>
+                  État
+                </SortableTh>
+                <SortableTh field="protocol" sort={sort} onSort={onSort}>
+                  Protocole
+                </SortableTh>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>

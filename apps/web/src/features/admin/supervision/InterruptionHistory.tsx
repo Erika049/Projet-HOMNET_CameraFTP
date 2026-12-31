@@ -3,9 +3,12 @@ import {
   type CameraInterruption,
   captureRateLabel,
   type InterruptionPeriod,
+  type InterruptionSortField,
+  type SortState,
 } from "@camera-ftp/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { SortableTh } from "../../../components/SortableTh";
 import { StatusPill } from "../../../components/StatusPill";
 import { consoleApi } from "../../../lib/api/console";
 import { formatElapsed, formatShortDateTime } from "../../../lib/format";
@@ -44,6 +47,14 @@ export function InterruptionHistory() {
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState<InterruptionSortField>>({
+    sort: "startedAt",
+    order: "desc",
+  });
+  const onSort = (next: SortState<InterruptionSortField>) => {
+    setSort(next);
+    setPage(1);
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -51,9 +62,16 @@ export function InterruptionHistory() {
   }, [search]);
 
   const history = useQuery({
-    queryKey: ["admin", "supervision", "interruptions", period, cameraId, page],
+    queryKey: ["admin", "supervision", "interruptions", period, cameraId, page, sort],
     queryFn: () =>
-      consoleApi.interruptions({ period, cameraId: cameraId ?? undefined, page, limit: LIMIT }),
+      consoleApi.interruptions({
+        period,
+        cameraId: cameraId ?? undefined,
+        page,
+        limit: LIMIT,
+        sort: sort.sort,
+        order: sort.order,
+      }),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
@@ -130,12 +148,24 @@ export function InterruptionHistory() {
           <Table verticalSpacing="sm">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Caméra</Table.Th>
-                <Table.Th>Début</Table.Th>
-                <Table.Th>Fin</Table.Th>
-                <Table.Th>Durée</Table.Th>
-                <Table.Th>Images manquées</Table.Th>
-                <Table.Th>État</Table.Th>
+                <SortableTh field="camera" sort={sort} onSort={onSort}>
+                  Caméra
+                </SortableTh>
+                <SortableTh field="startedAt" sort={sort} onSort={onSort} firstOrder="desc">
+                  Début
+                </SortableTh>
+                <SortableTh field="endedAt" sort={sort} onSort={onSort} firstOrder="desc">
+                  Fin
+                </SortableTh>
+                <SortableTh field="duration" sort={sort} onSort={onSort} firstOrder="desc">
+                  Durée
+                </SortableTh>
+                <SortableTh field="missedImages" sort={sort} onSort={onSort} firstOrder="desc">
+                  Images manquées
+                </SortableTh>
+                <SortableTh field="status" sort={sort} onSort={onSort}>
+                  État
+                </SortableTh>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>

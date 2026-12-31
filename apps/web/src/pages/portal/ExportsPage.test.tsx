@@ -27,6 +27,33 @@ describe("ExportsPage", () => {
     expect(await screen.findByText("Nouvelle protection de preuves")).toBeInTheDocument();
   });
 
+  it("trie les demandes par caméra au clic sur l'en-tête (PH-14)", async () => {
+    renderWithProviders(<ExportsPage />, { route: "/exports" });
+    await screen.findByText("Exports et protection des preuves");
+    const cameraColumn = () =>
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        // Nom de la caméra seul (la référence de la demande s'affiche dessous).
+        .map((row) => within(row).getAllByRole("cell")[1]?.firstElementChild?.textContent ?? "");
+    const collator = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
+
+    fireEvent.click(screen.getByRole("button", { name: /Caméra/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("columnheader", { name: /Caméra/ })).toHaveAttribute(
+        "aria-sort",
+        "ascending",
+      ),
+    );
+    const ascending = cameraColumn();
+    expect(ascending).toEqual([...ascending].sort(collator.compare));
+
+    fireEvent.click(screen.getByRole("button", { name: /Caméra/ }));
+    const descending = cameraColumn();
+    expect(descending).toEqual([...ascending].sort((a, b) => collator.compare(b, a)));
+    expect(descending[0]).not.toBe(ascending[0]);
+  });
+
   it("crée une demande d'export", async () => {
     renderWithProviders(<ExportsPage />, { route: "/exports" });
 

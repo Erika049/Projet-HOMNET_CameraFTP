@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sortSchema } from "./sorting";
 
 /** Profils du §3. Le profil « Installateur » est exclu de cette version (décision HOMNET). */
 export const USER_ROLES = ["SUPER_ADMIN", "ADMIN", "SUPPORT", "CLIENT"] as const;
@@ -365,10 +366,22 @@ export interface StaffMember {
   createdAt: string;
 }
 
-export const clientListQuerySchema = paginationSchema.extend({
-  search: z.string().trim().max(100).optional(),
-  status: z.enum(CLIENT_STATUSES).optional(),
-});
+export const CLIENT_SORT_FIELDS = [
+  "code",
+  "name",
+  "contactName",
+  "login",
+  "status",
+  "createdAt",
+] as const;
+export type ClientSortField = (typeof CLIENT_SORT_FIELDS)[number];
+
+export const clientListQuerySchema = paginationSchema
+  .extend({
+    search: z.string().trim().max(100).optional(),
+    status: z.enum(CLIENT_STATUSES).optional(),
+  })
+  .extend(sortSchema(CLIENT_SORT_FIELDS, { sort: "code", order: "asc" }).shape);
 export type ClientListQuery = z.input<typeof clientListQuerySchema>;
 
 export interface ClientSummary {

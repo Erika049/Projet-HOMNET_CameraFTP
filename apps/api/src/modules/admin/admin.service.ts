@@ -7,15 +7,19 @@ import type {
   DemandeKind,
   DemandePage,
   DemandeQuery,
+  DemandeSortField,
   EvidenceStatus,
+  InterruptionSortField,
   ExportStatus,
   InterruptionPeriod,
   SettingItem,
+  SortOrder,
   SupervisionCamera,
   SupervisionResponse,
 } from "@camera-ftp/shared";
 import {
   cameraOfflineDelaySeconds,
+  DEMANDE_KIND_LABELS,
   estimateMissedImages,
   EXPORT_ORIGIN_LABELS,
   formatStorageSize,
@@ -85,6 +89,52 @@ function fmtSince(d: Date): string {
  * Console d'administration (MAD-*) : tableau de bord, supervision, demandes
  * (exports + protections des preuves) et paramètres globaux.
  */
+/**
+ * Tri de l'historique des interruptions (PH-14). Expressions SQL fixes, choisies dans une
+ * liste fermée : aucune valeur venant de la requête n'est injectée dans le SQL.
+ */
+function interruptionOrderBy(sort: InterruptionSortField, order: SortOrder): Prisma.Sql {
+  const direction = order === "asc" ? "ASC" : "DESC";
+  // Fin effective : la fin enregistrée, ou maintenant pour une interruption en cours.
+  const end = "COALESCE(i.ended_at, CASE WHEN c.status = 'OFFLINE' THEN now() END)";
+  const expressions: Record<InterruptionSortField, string> = {
+    camera: `c.name ${direction}`,
+    startedAt: `i.started_at ${direction}`,
+    endedAt: `i.ended_at ${direction} NULLS LAST`,
+    duration: `(${end} - i.started_at) ${direction} NULLS LAST`,
+    missedImages: `EXTRACT(EPOCH FROM (${end} - i.started_at)) / NULLIF(c.capture_interval_seconds, 0) ${direction} NULLS LAST`,
+    // « En cours » d'abord en ordre croissant, puis par motif de fin.
+    status: `(i.ended_at IS NULL AND c.status = 'OFFLINE') ${order === "asc" ? "DESC" : "ASC"}, i.next_status ${direction} NULLS LAST`,
+  };
+  return Prisma.raw(expressions[sort]);
+}
+
+/** Ordre de la page Demandes (PH-14) ; la date de réception (plus récente d'abord) départage. */
+function compareDemandes(
+  sort: DemandeSortField,
+  order: SortOrder,
+): (a: DemandeItem, b: DemandeItem) => number {
+  const direction = order === "asc" ? 1 : -1;
+  const collator = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
+  // Valeurs affichées dans les colonnes : libellé du type, client puis caméra, période.
+  const keys = (item: DemandeItem): string[] =>
+    ({
+      kind: [DEMANDE_KIND_LABELS[item.kind]],
+      client: [item.clientName ?? "", item.scopeLabel],
+      period: [item.periodStart],
+      receivedAt: [item.receivedAt],
+    })[sort];
+  return (a, b) => {
+    const left = keys(a);
+    const right = keys(b);
+    for (let i = 0; i < left.length; i += 1) {
+      const order = collator.compare(left[i]!, right[i]!);
+      if (order !== 0) return order * direction;
+    }
+    return b.receivedAt.localeCompare(a.receivedAt);
+  };
+}
+
 @Injectable()
 export class AdminConsoleService {
   constructor(
@@ -373,6 +423,8 @@ export class AdminConsoleService {
     period: InterruptionPeriod;
     page: number;
     limit: number;
+    sort?: InterruptionSortField;
+    order?: SortOrder;
   }): Promise<CameraInterruptionPage> {
     const since = new Date(Date.now() - INTERRUPTION_PERIOD_MS[query.period]);
     const offset = (query.page - 1) * query.limit;
@@ -411,7 +463,8 @@ export class AdminConsoleService {
       JOIN cameras c ON c.id = i.camera_id
       LEFT JOIN clients cl ON cl.id = c.client_id
       WHERE (i.ended_at IS NULL OR i.ended_at >= ${since}) ${camera}
-      ORDER BY i.started_at DESC, i.id DESC
+      ORDER BY ${interruptionOrderBy(query.sort ?? "startedAt", query.order ?? "desc")},
+               i.started_at DESC, i.id DESC
       LIMIT ${query.limit} OFFSET ${offset}
     `;
 
@@ -455,6 +508,17 @@ export class AdminConsoleService {
   async requests(query: DemandeQuery): Promise<DemandePage> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 15;
+    const sort = query.sort ?? "receivedAt";
+    const order = query.order ?? "desc";
+    // Deux tables fusionnées : chacune est triée par la base sur la même clé et on en lit les
+    // page × limit premières lignes ; la page demandée est alors forcément parmi elles.
+    const window = page * limit;
+    const dbOrder = {
+      kind: [{ createdAt: "desc" as const }],
+      client: [{ client: { name: order } }, { createdAt: "desc" as const }],
+      period: [{ periodStart: order }, { createdAt: "desc" as const }],
+      receivedAt: [{ createdAt: order }],
+    }[sort];
     const kinds: DemandeKind[] = query.kind ? [query.kind] : ["EXPORT", "EVIDENCE"];
     // `status` accepte une liste séparée par des virgules (ex. « REQUESTED,APPROVED »).
     const statuses =
@@ -511,8 +575,8 @@ export class AdminConsoleService {
               camera: { select: { name: true } },
               requestedBy: { select: { fullName: true } },
             },
-            orderBy: { createdAt: "desc" },
-            take: limit * 2,
+            orderBy: dbOrder,
+            take: window,
           })
         : Promise.resolve([]),
       kinds.includes("EVIDENCE")
@@ -524,8 +588,8 @@ export class AdminConsoleService {
               requestedBy: { select: { fullName: true } },
               validatedBy: { select: { fullName: true } },
             },
-            orderBy: { createdAt: "desc" },
-            take: limit * 2,
+            orderBy: dbOrder,
+            take: window,
           })
         : Promise.resolve([]),
       countPair("pending"),
@@ -599,7 +663,7 @@ export class AdminConsoleService {
         },
       })),
     ]
-      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+      .sort(compareDemandes(sort, order))
       .slice((page - 1) * limit, page * limit);
 
     const total =

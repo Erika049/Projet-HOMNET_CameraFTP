@@ -1,3 +1,4 @@
+import type { CameraSortField, SortState } from "@camera-ftp/shared";
 import type {
   CameraStatus,
   ClientStatus,
@@ -43,6 +44,7 @@ export type CameraListInput = {
   search?: string;
   status?: CameraStatus;
   clientId?: string;
+  sort?: SortState<CameraSortField>;
 };
 
 export type CameraClientRecord = {

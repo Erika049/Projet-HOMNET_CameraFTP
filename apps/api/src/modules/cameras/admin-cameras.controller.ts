@@ -9,8 +9,14 @@ import {
   Post,
   Query,
   UnprocessableEntityException,
+  HttpStatus,
 } from "@nestjs/common";
+import { AppException } from "../../common/errors";
 import {
+  CAMERA_SORT_FIELDS,
+  cameraSortSchema,
+  type CameraSortField,
+  type SortState,
   cameraOwnershipTransferSchema,
   cameraStatusSchema,
   cameraStatusUpdateSchema,
@@ -54,6 +60,8 @@ type ListQuery = {
   search?: string;
   status?: string;
   clientId?: string;
+  sort?: string;
+  order?: string;
 };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -129,6 +137,8 @@ export class AdminCamerasController {
   @ApiQuery({ name: "search", required: false })
   @ApiQuery({ name: "status", required: false, enum: [...CAMERA_STATUSES] })
   @ApiQuery({ name: "clientId", required: false, format: "uuid" })
+  @ApiQuery({ name: "sort", required: false, enum: [...CAMERA_SORT_FIELDS] })
+  @ApiQuery({ name: "order", required: false, enum: ["asc", "desc"] })
   @ApiOkResponse({ description: "Page de caméras avec leur client." })
   @ApiUnprocessableEntityResponse({ description: "Statut caméra invalide." })
   list(@Query() query: ListQuery): Promise<CameraListPage> {
@@ -138,6 +148,7 @@ export class AdminCamerasController {
       search: query.search?.trim() || undefined,
       status: parseStatus(query.status),
       clientId: parseOptionalId(query.clientId),
+      sort: parseSort(query),
     });
   }
 
@@ -254,6 +265,22 @@ export class AdminCamerasController {
 function parseBody<T>(schema: ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw invalidRequest(parsed.error);
+  return parsed.data;
+}
+
+function parseSort(query: ListQuery): SortState<CameraSortField> {
+  const parsed = cameraSortSchema.safeParse({
+    sort: query.sort || undefined,
+    order: query.order || undefined,
+  });
+  if (!parsed.success) {
+    // Même réponse que les autres listes (ZodValidationPipe) : 400 VALIDATION_ERROR.
+    throw new AppException(
+      "VALIDATION_ERROR",
+      "Le tri demandé est invalide.",
+      HttpStatus.BAD_REQUEST,
+    );
+  }
   return parsed.data;
 }
 

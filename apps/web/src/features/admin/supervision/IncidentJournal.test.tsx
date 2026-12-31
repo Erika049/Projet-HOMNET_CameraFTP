@@ -57,7 +57,22 @@ describe("IncidentJournal (ADM-04)", () => {
     expect(screen.getByText("Anomalie d'archivage")).toBeInTheDocument();
     expect(screen.getByText(/quarantaine : quarantine\/quai3-0001.png/)).toBeInTheDocument();
     expect(screen.getByText(/1 – 2 sur 2 incidents/)).toBeInTheDocument();
-    expect(paths[0]).toMatch(/\/admin\/supervision\/incidents\?period=7d&page=1&limit=10$/);
+    expect(paths[0]).toMatch(
+      /\/admin\/supervision\/incidents\?period=7d&page=1&limit=10&order=desc$/,
+    );
+  });
+
+  it("trie par date : plus anciens d'abord au clic sur l'en-tête (PH-14)", async () => {
+    renderWithProviders(<IncidentJournal />);
+    await screen.findByText("quai3-0001.png");
+    const header = screen.getByRole("columnheader", { name: /Date/ });
+    expect(header).toHaveAttribute("aria-sort", "descending");
+    fireEvent.click(screen.getByRole("button", { name: /Date/ }));
+    await waitFor(() => expect(paths.some((p) => p.includes("order=asc"))).toBe(true));
+    expect(screen.getByRole("columnheader", { name: /Date/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
   });
 
   it("change de période : nouvelle requête", async () => {

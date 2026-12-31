@@ -12,7 +12,14 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import type { DemandeItem, DemandeKind } from "@camera-ftp/shared";
+import {
+  DEMANDE_KIND_LABELS,
+  type DemandeItem,
+  type DemandeKind,
+  type DemandeSortField,
+  type SortState,
+} from "@camera-ftp/shared";
+import { SortableTh } from "../../../components/SortableTh";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -30,8 +37,6 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "ongoing", label: "En cours" },
   { value: "history", label: "Historique" },
 ];
-
-const KIND_LABELS: Record<DemandeKind, string> = { EXPORT: "Export", EVIDENCE: "Preuves" };
 
 const EXPORT_STATUS: Record<string, { label: string; tone: StatusPillTone }> = {
   REQUESTED: { label: "À traiter", tone: "warning" },
@@ -101,13 +106,22 @@ export function RequestsPage() {
     return TABS.some((x) => x.value === t) ? (t as Tab) : "pending";
   });
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState<DemandeSortField>>({
+    sort: "receivedAt",
+    order: "desc",
+  });
+  const onSort = (next: SortState<DemandeSortField>) => {
+    setSort(next);
+    setPage(1);
+  };
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get("id"));
   const [reason, setReason] = useState("");
   const [creating, setCreating] = useState(false);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["admin", "requests", tab, page],
-    queryFn: () => consoleApi.requests({ tab, page, limit: 15 }),
+    queryKey: ["admin", "requests", tab, page, sort],
+    queryFn: () =>
+      consoleApi.requests({ tab, page, limit: 15, sort: sort.sort, order: sort.order }),
     placeholderData: keepPreviousData,
     // Archive en préparation : la liste se rafraîchit jusqu'à ce qu'elle soit prête.
     refetchInterval: (query) =>
@@ -256,10 +270,18 @@ export function RequestsPage() {
             >
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Type</Table.Th>
-                  <Table.Th>Client · Caméra</Table.Th>
-                  <Table.Th>Période</Table.Th>
-                  <Table.Th>Reçue le</Table.Th>
+                  <SortableTh field="kind" sort={sort} onSort={onSort}>
+                    Type
+                  </SortableTh>
+                  <SortableTh field="client" sort={sort} onSort={onSort}>
+                    Client · Caméra
+                  </SortableTh>
+                  <SortableTh field="period" sort={sort} onSort={onSort} firstOrder="desc">
+                    Période
+                  </SortableTh>
+                  <SortableTh field="receivedAt" sort={sort} onSort={onSort} firstOrder="desc">
+                    Reçue le
+                  </SortableTh>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -280,7 +302,7 @@ export function RequestsPage() {
                     >
                       <Table.Td>
                         <StatusPill tone={it.kind === "EXPORT" ? "info" : "warning"}>
-                          {KIND_LABELS[it.kind]}
+                          {DEMANDE_KIND_LABELS[it.kind]}
                         </StatusPill>
                       </Table.Td>
                       <Table.Td>
@@ -340,7 +362,7 @@ export function RequestsPage() {
             <>
               <div style={{ marginBottom: 20 }}>
                 <Text fw={700} fz={16} c="#1E293B">
-                  {KIND_LABELS[selected.kind]} · {selected.clientName ?? "-"}
+                  {DEMANDE_KIND_LABELS[selected.kind]} · {selected.clientName ?? "-"}
                 </Text>
                 <Text size="xs" c="#94A3B8">
                   Demandé{requester ? ` par ${requester}` : ""} le{" "}

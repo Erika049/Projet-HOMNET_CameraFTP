@@ -6,6 +6,7 @@ import {
   type IncidentItem,
   type IncidentPage,
   type InterruptionPeriod,
+  type SortOrder,
 } from "@camera-ftp/shared";
 import { PrismaService } from "../../database/prisma.service";
 
@@ -32,6 +33,8 @@ interface Window {
   now: Date;
   /** Nombre de lignes à lire par source pour pouvoir paginer la fusion. */
   take: number;
+  /** Sens chronologique (PH-14) : plus récents (desc, défaut) ou plus anciens d'abord. */
+  order: SortOrder;
 }
 
 interface ArchiveRow {
@@ -63,12 +66,15 @@ export class IncidentsService {
     period: InterruptionPeriod;
     page: number;
     limit: number;
+    order?: SortOrder;
   }): Promise<IncidentPage> {
+    const order = query.order ?? "desc";
     const now = new Date();
     const window: Window = {
       since: new Date(now.getTime() - PERIOD_MS[query.period]),
       now,
       take: query.page * query.limit,
+      order,
     };
     const categories = query.category ? [query.category] : [...INCIDENT_CATEGORIES];
     const [lists, countValues] = await Promise.all([
@@ -82,7 +88,7 @@ export class IncidentsService {
     const offset = (query.page - 1) * query.limit;
     const items = lists
       .flat()
-      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) * (order === "asc" ? 1 : -1))
       .slice(offset, offset + query.limit);
     const total = categories.reduce((sum, c) => sum + counts[c], 0);
     return { items, total, page: query.page, limit: query.limit, counts };
@@ -139,7 +145,7 @@ export class IncidentsService {
         quarantineKey: true,
         camera: { select: { name: true, client: { select: { name: true } } } },
       },
-      orderBy: { receivedAt: "desc" },
+      orderBy: { receivedAt: w.order },
       take: w.take,
     });
     return rows.map((r) => ({
@@ -174,7 +180,7 @@ export class IncidentsService {
         client: { select: { name: true } },
         camera: { select: { name: true } },
       },
-      orderBy: { updatedAt: "desc" },
+      orderBy: { updatedAt: w.order },
       take: w.take,
     });
     return rows.map((v) => ({
@@ -199,7 +205,7 @@ export class IncidentsService {
         client: { select: { name: true } },
         camera: { select: { name: true } },
       },
-      orderBy: { updatedAt: "desc" },
+      orderBy: { updatedAt: w.order },
       take: w.take,
     });
     return rows.map((e) => ({
@@ -241,7 +247,7 @@ export class IncidentsService {
 
   private async archive(w: Window): Promise<IncidentItem[]> {
     const rows = await this.prisma.$queryRaw<ArchiveRow[]>`
-      SELECT * FROM (${this.archiveSql(w)}) a ORDER BY occurred_at DESC LIMIT ${w.take}`;
+      SELECT * FROM (${this.archiveSql(w)}) a ORDER BY occurred_at ${Prisma.raw(w.order === "asc" ? "ASC" : "DESC")} LIMIT ${w.take}`;
     return rows.map((r) => {
       const day = r.day.toISOString().slice(0, 10);
       return {
@@ -271,7 +277,7 @@ export class IncidentsService {
         error: true,
         client: { select: { name: true } },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: { createdAt: w.order },
       take: w.take,
     });
     return rows.map((n) => ({

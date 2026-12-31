@@ -25,7 +25,11 @@ import { IconInfo } from "../../components/ui-icons";
 import {
   EvidenceProtectionStatusBadge,
   ExportStatusBadge,
+  exportStatusLabel,
+  protectionStatusLabel,
 } from "../../features/portal/components/StatusBadge";
+import { SortableTh, sortRows } from "../../components/SortableTh";
+import type { SortState } from "@camera-ftp/shared";
 import { downloadExport } from "../../features/portal/downloads";
 import {
   useCameras,
@@ -236,6 +240,26 @@ function ArchiveRequestForm({ kind, cameras, submitting, onSubmit }: ArchiveRequ
 type RequestItem =
   { kind: "export"; request: ExportRequest } | { kind: "protection"; request: EvidenceProtection };
 
+/** Tri des demandes d'archives (PH-14) ; par défaut les plus récentes d'abord. */
+type RequestSortField = "requestedAt" | "kind" | "camera" | "period" | "status";
+
+function requestSortValue(item: RequestItem, field: RequestSortField): string {
+  switch (field) {
+    case "requestedAt":
+      return item.request.requestedAt;
+    case "kind":
+      return item.kind === "export" ? "Export" : "Protection";
+    case "camera":
+      return item.request.cameraName;
+    case "period":
+      return item.request.from;
+    case "status":
+      return item.kind === "export"
+        ? exportStatusLabel(item.request.status)
+        : protectionStatusLabel(item.request.status);
+  }
+}
+
 interface RequestRowProps {
   item: RequestItem;
   renewingId: string | null;
@@ -378,6 +402,10 @@ export function ExportsPage() {
   const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortState<RequestSortField>>({
+    sort: "requestedAt",
+    order: "desc",
+  });
 
   const requests = useMemo<RequestItem[]>(() => {
     const items: RequestItem[] = [
@@ -390,12 +418,8 @@ export function ExportsPage() {
         request,
       })),
     ];
-    return items.sort(
-      (left, right) =>
-        new Date(right.request.requestedAt).getTime() -
-        new Date(left.request.requestedAt).getTime(),
-    );
-  }, [exportRequests.data, protections.data]);
+    return sortRows(items, sort, requestSortValue);
+  }, [exportRequests.data, protections.data, sort]);
 
   if (cameras.isPending || exportRequests.isPending || protections.isPending) {
     return <LoadingState label="Chargement de vos demandes…" />;
@@ -498,10 +522,18 @@ export function ExportsPage() {
         <Table verticalSpacing="sm" highlightOnHover>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th>Type</Table.Th>
-              <Table.Th>Caméra</Table.Th>
-              <Table.Th>Période</Table.Th>
-              <Table.Th>État</Table.Th>
+              <SortableTh field="kind" sort={sort} onSort={setSort}>
+                Type
+              </SortableTh>
+              <SortableTh field="camera" sort={sort} onSort={setSort}>
+                Caméra
+              </SortableTh>
+              <SortableTh field="period" sort={sort} onSort={setSort} firstOrder="desc">
+                Période
+              </SortableTh>
+              <SortableTh field="status" sort={sort} onSort={setSort}>
+                État
+              </SortableTh>
               <Table.Th>Action</Table.Th>
             </Table.Tr>
           </Table.Thead>
