@@ -16,6 +16,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from "@nestjs/swagger";
 import {
+  archiveSortSchema,
   archiveVisibilityActionSchema,
   RETENTION_STAGES,
   ARCHIVE_VISIBILITIES,
@@ -29,7 +30,7 @@ import { ReqMeta, type RequestMeta } from "../../common/request-meta";
 import { CurrentUser, RequirePermissions, type AuthUser } from "../identity/auth.decorators";
 import { RetentionAdminService } from "./retention.service";
 
-const folderQuerySchema = z.object({
+const folderQuerySchema = archiveSortSchema.extend({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(15),
   clientId: z.string().uuid().optional(),

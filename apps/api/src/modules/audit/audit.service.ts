@@ -4,9 +4,11 @@ import {
   AUDIT_ACTIONS,
   type AuditLogEntry,
   type AuditQuery,
+  type AuditSortField,
   auditActionLabel,
   type KnownAuditAction,
   type Paginated,
+  type SortOrder,
 } from "@camera-ftp/shared";
 import { Prisma, type Role as UserRole } from "@prisma/client";
 import type { RequestMeta } from "../../common/request-meta";
@@ -41,6 +43,19 @@ const FORBIDDEN_METADATA_KEYS = /pass(word)?|otp|code|token|secret|signature|url
  * (trigger `audit_logs_no_update_delete`). Un échec d'écriture du journal ne doit jamais
  * faire échouer silencieusement l'action : il est consigné dans les logs techniques.
  */
+/** Tri du journal (PH-14) ; la date puis l'identifiant départagent les égalités. */
+function auditOrderBy(query: AuditQuery): Prisma.AuditLogOrderByWithRelationInput[] {
+  const order: SortOrder = query.order ?? "desc";
+  const byColumn: Record<AuditSortField, Prisma.AuditLogOrderByWithRelationInput> = {
+    occurredAt: { occurredAt: order },
+    actor: { actorLabel: order },
+    action: { action: order },
+    target: { entityLabel: { sort: order, nulls: "last" } },
+    ipAddress: { ipAddress: { sort: order, nulls: "last" } },
+  };
+  return [byColumn[query.sort ?? "occurredAt"], { occurredAt: "desc" }, { id: "desc" }];
+}
+
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
@@ -106,7 +121,7 @@ export class AuditService {
       this.prisma.auditLog.count({ where }),
       this.prisma.auditLog.findMany({
         where,
-        orderBy: { occurredAt: "desc" },
+        orderBy: auditOrderBy(query),
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -118,7 +133,7 @@ export class AuditService {
     const where = this.buildWhere(query, {});
     const rows = await this.prisma.auditLog.findMany({
       where,
-      orderBy: { occurredAt: "desc" },
+      orderBy: auditOrderBy(query),
       take: 50_000,
     });
     const header = [

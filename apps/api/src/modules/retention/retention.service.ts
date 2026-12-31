@@ -1,3 +1,4 @@
+import type { ArchiveSortField, SortOrder } from "@camera-ftp/shared";
 import { Injectable } from "@nestjs/common";
 import type {
   ArchiveFolder,
@@ -27,6 +28,8 @@ const VISIBILITY_TARGET: Record<ArchiveVisibilityAction, FolderVisibility> = {
 };
 
 interface FolderQuery {
+  sort: ArchiveSortField;
+  order: SortOrder;
   page: number;
   limit: number;
   clientId?: string;
@@ -47,6 +50,23 @@ type FolderRow = DayFolder & {
  * Console d'archivage (ARCH-*) : lecture des dossiers J0 et actions de visibilité.
  * Masquer, archiver et restaurer sont trois actions distinctes ; aucune ne supprime.
  */
+/** Tri de la console d'archivage (PH-14) ; jour puis identifiant pour une pagination stable. */
+function folderOrderBy(
+  sort: ArchiveSortField,
+  order: SortOrder,
+): Prisma.DayFolderOrderByWithRelationInput[] {
+  const byColumn: Record<ArchiveSortField, Prisma.DayFolderOrderByWithRelationInput> = {
+    day: { day: order },
+    client: { client: { name: order } },
+    camera: { camera: { name: order } },
+    imageCount: { imageCount: order },
+    totalBytes: { totalBytes: order },
+    visibility: { visibility: order },
+    retentionEndsAt: { retentionEndsAt: order },
+  };
+  return [byColumn[sort], { day: "desc" }, { id: "asc" }];
+}
+
 @Injectable()
 export class RetentionAdminService {
   constructor(
@@ -88,7 +108,7 @@ export class RetentionAdminService {
           camera: { select: { id: true, name: true } },
           client: { select: { id: true, name: true } },
         },
-        orderBy: [{ retentionEndsAt: "asc" }, { day: "desc" }],
+        orderBy: folderOrderBy(query.sort, query.order),
         skip: (page - 1) * limit,
         take: limit,
       }),

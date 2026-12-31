@@ -27,6 +27,7 @@ import {
   type GlobalSearchResult,
   interruptionQuerySchema,
   DEMANDE_KINDS,
+  demandeSortSchema,
   settingUpdateSchema,
   type CameraInterruptionPage,
   type DashboardResponse,
@@ -46,7 +47,7 @@ import { EvidenceProtectionService } from "./evidence-protection.service";
 import { GlobalSearchService } from "./global-search.service";
 import { IncidentsService } from "./incidents.service";
 
-const demandeQuerySchema = z.object({
+const demandeQuerySchema = demandeSortSchema.extend({
   kind: z.enum(DEMANDE_KINDS).optional(),
   status: z.string().trim().max(30).optional(),
   tab: z.enum(["pending", "ongoing", "history"]).optional(),

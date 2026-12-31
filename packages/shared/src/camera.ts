@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sortSchema } from "./sorting";
 
 export const CAMERA_STATUSES = ["PENDING", "ACTIVE", "OFFLINE", "SUSPENDED", "DETACHED"] as const;
 export type CameraStatus = (typeof CAMERA_STATUSES)[number];
@@ -154,3 +155,21 @@ export type PortalFormerCameraItem = {
   transferredAt: string;
   imagesAvailableUntil: string;
 };
+
+// --- Tri de la liste des caméras de la console (PH-14) ----------------------------------
+
+export const CAMERA_SORT_FIELDS = [
+  "name",
+  "client",
+  "model",
+  "captureInterval",
+  "lastImageAt",
+  "status",
+  "protocol",
+  "createdAt",
+] as const;
+export type CameraSortField = (typeof CAMERA_SORT_FIELDS)[number];
+export const cameraSortSchema = sortSchema(CAMERA_SORT_FIELDS, {
+  sort: "createdAt",
+  order: "desc",
+});

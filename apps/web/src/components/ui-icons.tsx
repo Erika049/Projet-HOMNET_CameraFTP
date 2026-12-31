@@ -208,6 +208,22 @@ export const IconTrash = (p: IconProps) => (
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" />
   </Icon>
 );
+/** Indicateurs de tri des en-têtes de tableau (PH-14). */
+export const IconSortAsc = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m7 14 5-5 5 5" />
+  </Icon>
+);
+export const IconSortDesc = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m7 10 5 5 5-5" />
+  </Icon>
+);
+export const IconSortNone = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m8 9 4-4 4 4M8 15l4 4 4-4" />
+  </Icon>
+);
 export const IconMenu = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 7h16M4 12h16M4 17h16" />

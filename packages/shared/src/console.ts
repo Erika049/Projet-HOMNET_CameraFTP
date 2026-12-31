@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SORT_ORDERS, sortSchema, type SortOrder } from "./sorting";
 
 // -----------------------------------------------------------------------------
 // Console d'administration : archivage, offres, demandes, supervision, paramètres
@@ -51,7 +52,25 @@ export interface ArchiveFolderPage {
   totalPages: number;
 }
 
+/** Colonnes triables de la console d'archivage (PH-14). */
+export const ARCHIVE_SORT_FIELDS = [
+  "day",
+  "client",
+  "camera",
+  "imageCount",
+  "totalBytes",
+  "visibility",
+  "retentionEndsAt",
+] as const;
+export type ArchiveSortField = (typeof ARCHIVE_SORT_FIELDS)[number];
+export const archiveSortSchema = sortSchema(ARCHIVE_SORT_FIELDS, {
+  sort: "retentionEndsAt",
+  order: "asc",
+});
+
 export interface ArchiveFolderQuery {
+  sort?: ArchiveSortField;
+  order?: SortOrder;
   page?: number;
   limit?: number;
   clientId?: string;
@@ -152,6 +171,10 @@ export type PlanCreateInput = z.infer<typeof planCreateSchema>;
 
 export const DEMANDE_KINDS = ["EXPORT", "EVIDENCE"] as const;
 export type DemandeKind = (typeof DEMANDE_KINDS)[number];
+export const DEMANDE_KIND_LABELS: Record<DemandeKind, string> = {
+  EXPORT: "Export",
+  EVIDENCE: "Preuves",
+};
 
 export const EXPORT_STATUSES = [
   "REQUESTED",
@@ -273,7 +296,17 @@ export interface DemandePage {
   counts: { pending: number; ongoing: number; history: number };
 }
 
+/** Colonnes triables de la page Demandes (PH-14). */
+export const DEMANDE_SORT_FIELDS = ["kind", "client", "period", "receivedAt"] as const;
+export type DemandeSortField = (typeof DEMANDE_SORT_FIELDS)[number];
+export const demandeSortSchema = sortSchema(DEMANDE_SORT_FIELDS, {
+  sort: "receivedAt",
+  order: "desc",
+});
+
 export interface DemandeQuery {
+  sort?: DemandeSortField;
+  order?: SortOrder;
   kind?: DemandeKind;
   status?: string;
   /** Onglet de la page Demandes : demande, en cours ou historique. */
@@ -342,13 +375,29 @@ export interface SupervisionResponse {
 export const INTERRUPTION_PERIODS = ["24h", "7d", "30d", "90d"] as const;
 export type InterruptionPeriod = (typeof INTERRUPTION_PERIODS)[number];
 
-export const interruptionQuerySchema = z.object({
+/** Colonnes triables de l'historique des interruptions (PH-14). */
+export const INTERRUPTION_SORT_FIELDS = [
+  "camera",
+  "startedAt",
+  "endedAt",
+  "duration",
+  "missedImages",
+  "status",
+] as const;
+export type InterruptionSortField = (typeof INTERRUPTION_SORT_FIELDS)[number];
+
+export const interruptionQuerySchema = sortSchema(INTERRUPTION_SORT_FIELDS, {
+  sort: "startedAt",
+  order: "desc",
+}).extend({
   cameraId: z.uuid("Caméra inconnue.").optional(),
   period: z.enum(INTERRUPTION_PERIODS, "Période inconnue.").default("7d"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 export interface InterruptionQuery {
+  sort?: InterruptionSortField;
+  order?: SortOrder;
   cameraId?: string;
   period?: InterruptionPeriod;
   page?: number;
@@ -684,7 +733,13 @@ export interface GlobalSearchResult {
 
 // --- Journal des incidents (ADM-04, cahier des charges §11.5) -------------------
 
-export const INCIDENT_CATEGORIES = ["RECEPTION", "VIDEO", "EXPORT", "ARCHIVE", "NOTIFICATION"] as const;
+export const INCIDENT_CATEGORIES = [
+  "RECEPTION",
+  "VIDEO",
+  "EXPORT",
+  "ARCHIVE",
+  "NOTIFICATION",
+] as const;
 export type IncidentCategory = (typeof INCIDENT_CATEGORIES)[number];
 
 export const INCIDENT_CATEGORY_LABELS: Record<IncidentCategory, string> = {
@@ -696,12 +751,15 @@ export const INCIDENT_CATEGORY_LABELS: Record<IncidentCategory, string> = {
 };
 
 export const incidentQuerySchema = z.object({
+  /** Tri par date (PH-14) : les sources fusionnées ne permettent qu'un tri chronologique. */
+  order: z.enum(SORT_ORDERS, "Ordre de tri invalide.").default("desc"),
   category: z.enum(INCIDENT_CATEGORIES, "Catégorie inconnue.").optional(),
   period: z.enum(INTERRUPTION_PERIODS, "Période inconnue.").default("7d"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 export interface IncidentQuery {
+  order?: SortOrder;
   category?: IncidentCategory;
   period?: InterruptionPeriod;
   page?: number;

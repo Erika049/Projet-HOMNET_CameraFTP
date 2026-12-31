@@ -1,5 +1,7 @@
 import type {
   AdminExportCreateInput,
+  CameraSortField,
+  SortState,
   DownloadLink,
   ArchiveFolderPage,
   ArchiveFolderQuery,
@@ -41,6 +43,7 @@ export interface CameraListParams {
   search?: string;
   status?: string;
   clientId?: string;
+  sort?: SortState<CameraSortField>;
 }
 
 export const consoleApi = {
@@ -54,6 +57,8 @@ export const consoleApi = {
         search: params.search || undefined,
         status: params.status || undefined,
         clientId: params.clientId || undefined,
+        sort: params.sort?.sort,
+        order: params.sort?.order,
       },
     }),
 
@@ -94,6 +99,8 @@ export const consoleApi = {
         expiringWithinDays: params.expiringWithinDays,
         from: params.from || undefined,
         to: params.to || undefined,
+        sort: params.sort,
+        order: params.order,
       },
     }),
   setFolderVisibility: (id: string, action: ArchiveVisibilityAction) =>
@@ -110,6 +117,8 @@ export const consoleApi = {
         tab: params.tab || undefined,
         page: params.page,
         limit: params.limit,
+        sort: params.sort,
+        order: params.order,
       },
     }),
   approveExport: (id: string) =>
@@ -146,6 +155,7 @@ export const consoleApi = {
         period: params.period,
         page: params.page,
         limit: params.limit,
+        order: params.order,
       },
     }),
 
@@ -156,6 +166,8 @@ export const consoleApi = {
         period: params.period,
         page: params.page,
         limit: params.limit,
+        sort: params.sort,
+        order: params.order,
       },
     }),
 

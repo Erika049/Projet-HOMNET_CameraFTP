@@ -10,12 +10,18 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { CLIENT_STATUS_LABELS, type ClientStatus } from "@camera-ftp/shared";
+import {
+  CLIENT_STATUS_LABELS,
+  type ClientSortField,
+  type ClientStatus,
+  type SortState,
+} from "@camera-ftp/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { IconPlus, IconSearch } from "../../../components/ui-icons";
 import { ClientStatusBadge } from "../../../components/StatusBadge";
+import { SortableTh } from "../../../components/SortableTh";
 import { clientsApi } from "../../../lib/api/identity";
 import { formatPhone } from "../../../lib/identity-format";
 import { can, useSession } from "../../../lib/session";
@@ -35,6 +41,11 @@ export function ClientsListPage() {
   const [debounced, setDebounced] = useState(initialSearch.trim());
   const [status, setStatus] = useState<ClientStatus | null>(null);
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState<ClientSortField>>({ sort: "code", order: "asc" });
+  const onSort = (next: SortState<ClientSortField>) => {
+    setSort(next);
+    setPage(1);
+  };
   const [creating, setCreating] = useState(
     () => params.get("nouveau") === "1" && can(user, "clients.create"),
   );
@@ -63,7 +74,7 @@ export function ClientsListPage() {
   }, [search]);
 
   const query = useQuery({
-    queryKey: ["clients", debounced, status, page],
+    queryKey: ["clients", debounced, status, page, sort],
     refetchInterval: POLL_IDLE_MS,
     queryFn: () =>
       clientsApi.list({
@@ -71,6 +82,8 @@ export function ClientsListPage() {
         status: status ?? undefined,
         page,
         limit: LIMIT,
+        sort: sort.sort,
+        order: sort.order,
       }),
     placeholderData: keepPreviousData,
   });
@@ -124,11 +137,21 @@ export function ClientsListPage() {
           <Table verticalSpacing="sm" horizontalSpacing="md" highlightOnHover>
             <Table.Thead bg="gray.0">
               <Table.Tr>
-                <Table.Th>Code</Table.Th>
-                <Table.Th>Client</Table.Th>
-                <Table.Th>Contact</Table.Th>
-                <Table.Th>Identifiant</Table.Th>
-                <Table.Th>État</Table.Th>
+                <SortableTh field="code" sort={sort} onSort={onSort}>
+                  Code
+                </SortableTh>
+                <SortableTh field="name" sort={sort} onSort={onSort}>
+                  Client
+                </SortableTh>
+                <SortableTh field="contactName" sort={sort} onSort={onSort}>
+                  Contact
+                </SortableTh>
+                <SortableTh field="login" sort={sort} onSort={onSort}>
+                  Identifiant
+                </SortableTh>
+                <SortableTh field="status" sort={sort} onSort={onSort}>
+                  État
+                </SortableTh>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>

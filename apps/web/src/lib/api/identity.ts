@@ -1,4 +1,7 @@
 import type {
+  AuditSortField,
+  ClientSortField,
+  SortOrder,
   AdminPasswordResetInput,
   AdminPasswordResetResult,
   AuditLogEntry,
@@ -32,6 +35,8 @@ export interface ClientListParams {
   limit: number;
   search?: string;
   status?: ClientStatus;
+  sort?: ClientSortField;
+  order?: SortOrder;
 }
 
 export interface AuditParams {
@@ -45,6 +50,8 @@ export interface AuditParams {
   from?: Date;
   to?: Date;
   search?: string;
+  sort?: AuditSortField;
+  order?: SortOrder;
 }
 
 /** Routes du module identité, clients, audit et notifications (Dév. 2). */

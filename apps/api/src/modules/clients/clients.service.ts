@@ -77,7 +77,8 @@ export class ClientsService {
       this.prisma.client.count({ where }),
       this.prisma.client.findMany({
         where,
-        orderBy: { code: "asc" },
+        // Tri demandé, puis le code client pour un ordre stable entre les pages.
+        orderBy: [{ [query.sort ?? "code"]: query.order ?? "asc" }, { code: "asc" }],
         skip: (page - 1) * limit,
         take: limit,
       }),

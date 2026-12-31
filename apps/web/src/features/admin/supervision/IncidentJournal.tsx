@@ -4,9 +4,11 @@ import {
   INCIDENT_CATEGORY_LABELS,
   type IncidentCategory,
   type InterruptionPeriod,
+  type SortState,
 } from "@camera-ftp/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { SortableTh } from "../../../components/SortableTh";
 import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
 import { consoleApi } from "../../../lib/api/console";
 import { formatShortDateTime } from "../../../lib/format";
@@ -37,11 +39,23 @@ export function IncidentJournal() {
   const [period, setPeriod] = useState<InterruptionPeriod>("7d");
   const [category, setCategory] = useState<IncidentCategory | null>(null);
   const [page, setPage] = useState(1);
+  // Seule la date est triable : le journal fusionne plusieurs sources par ordre chronologique.
+  const [sort, setSort] = useState<SortState<"occurredAt">>({ sort: "occurredAt", order: "desc" });
+  const onSort = (next: SortState<"occurredAt">) => {
+    setSort(next);
+    setPage(1);
+  };
 
   const journal = useQuery({
-    queryKey: ["admin", "supervision", "incidents", period, category, page],
+    queryKey: ["admin", "supervision", "incidents", period, category, page, sort.order],
     queryFn: () =>
-      consoleApi.incidents({ period, category: category ?? undefined, page, limit: LIMIT }),
+      consoleApi.incidents({
+        period,
+        category: category ?? undefined,
+        page,
+        limit: LIMIT,
+        order: sort.order,
+      }),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
@@ -99,7 +113,9 @@ export function IncidentJournal() {
           <Table verticalSpacing="sm">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Date</Table.Th>
+                <SortableTh field="occurredAt" sort={sort} onSort={onSort} firstOrder="desc">
+                  Date
+                </SortableTh>
                 <Table.Th>Type</Table.Th>
                 <Table.Th>Élément</Table.Th>
                 <Table.Th>Client / caméra</Table.Th>

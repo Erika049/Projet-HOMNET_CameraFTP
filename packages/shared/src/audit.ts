@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sortSchema } from "./sorting";
 
 export const AUDIT_CATEGORIES = ["SECURITY", "DATA", "CONFIGURATION"] as const;
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
@@ -132,7 +133,14 @@ export function auditActionLabel(action: string): string {
   return (AUDIT_ACTIONS as Record<string, { label: string }>)[action]?.label ?? action;
 }
 
-export const auditQuerySchema = z.object({
+/** Colonnes triables du journal d'audit (PH-14). */
+export const AUDIT_SORT_FIELDS = ["occurredAt", "actor", "action", "target", "ipAddress"] as const;
+export type AuditSortField = (typeof AUDIT_SORT_FIELDS)[number];
+
+export const auditQuerySchema = sortSchema(AUDIT_SORT_FIELDS, {
+  sort: "occurredAt",
+  order: "desc",
+}).extend({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   actorUserId: z.uuid().optional(),

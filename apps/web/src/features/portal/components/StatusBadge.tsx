@@ -49,6 +49,12 @@ const PROTECTION_STATUS: Record<EvidenceProtectionStatus, { label: string; color
   ended: { label: "Terminée", color: "gray" },
 };
 
+/** Libellés affichés, réutilisés pour trier les listes selon ce que voit le client (PH-14). */
+export const videoStatusLabel = (status: VideoStatus) => VIDEO_STATUS[status].label;
+export const exportStatusLabel = (status: ExportStatus) => EXPORT_STATUS[status].label;
+export const protectionStatusLabel = (status: EvidenceProtectionStatus) =>
+  PROTECTION_STATUS[status].label;
+
 function Dot() {
   return (
     <span

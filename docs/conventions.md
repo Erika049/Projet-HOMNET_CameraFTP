@@ -59,6 +59,11 @@ modules/<domaine>/
 - Contenu JSON uniquement, sauf téléchargements binaires.
 - Dates au format ISO 8601 UTC : `2026-11-18T08:00:00.000Z`.
 - Les listes sont paginées : `page`, `limit`, tri et filtres documentés dans Swagger.
+- Tri (PH-14) : paramètres `sort` (colonne parmi une liste fermée, `sortSchema` de
+  `packages/shared/src/sorting.ts`) et `order` (`asc` / `desc`), appliqués par l'API avant la
+  pagination, avec un départage stable (identifiant). Côté écran : `SortableTh` (en-tête
+  cliquable, `aria-sort`) et `sortRows` pour les listes chargées en entier. Colonnes texte
+  triables en collation `fr_natural` (ICU, insensible à la casse, nombres comparés numériquement).
 - Les réponses d'erreur utilisent une enveloppe commune :
 
 ```json

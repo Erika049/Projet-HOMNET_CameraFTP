@@ -21,10 +21,13 @@ import {
   type ArchiveVisibility,
   type ArchiveVisibilityAction,
   type RetentionStage,
+  type ArchiveSortField,
+  type SortState,
 } from "@camera-ftp/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { SortableTh } from "../../../components/SortableTh";
 import { StatusPill, type StatusPillTone } from "../../../components/StatusPill";
 import {
   IconArchive,
@@ -107,6 +110,14 @@ export function ArchivePage() {
   const { data: user } = useSession();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState<ArchiveSortField>>({
+    sort: "retentionEndsAt",
+    order: "asc",
+  });
+  const onSort = (next: SortState<ArchiveSortField>) => {
+    setSort(next);
+    setPage(1);
+  };
   // ?clientId=&cameraId= viennent de la recherche globale de la console.
   const [params] = useSearchParams();
   const [clientId, setClientId] = useState(() => params.get("clientId") ?? "");
@@ -131,7 +142,7 @@ export function ArchivePage() {
   });
 
   const { data, isLoading } = useQuery({
-    queryKey: ["admin", "archives", page, clientId, cameraId, stage, dateTab],
+    queryKey: ["admin", "archives", page, clientId, cameraId, stage, dateTab, sort],
     // Étapes de conservation avancées par le moteur (chaque heure), compression, suppression.
     refetchInterval: POLL_IDLE_MS,
     queryFn: () =>
@@ -142,6 +153,8 @@ export function ArchivePage() {
         cameraId: cameraId || undefined,
         stage: (stage as never) || undefined,
         expiringWithinDays: dateTab === "expiring" ? 7 : undefined,
+        sort: sort.sort,
+        order: sort.order,
       }),
     placeholderData: keepPreviousData,
   });
@@ -354,13 +367,27 @@ export function ArchivePage() {
                     />
                   )}
                 </Table.Th>
-                <Table.Th>Jour (J0)</Table.Th>
-                <Table.Th>Client</Table.Th>
-                <Table.Th>Caméra</Table.Th>
-                <Table.Th>Images</Table.Th>
-                <Table.Th>Volume</Table.Th>
-                <Table.Th>Visibilité</Table.Th>
-                <Table.Th>Conservation</Table.Th>
+                <SortableTh field="day" sort={sort} onSort={onSort} firstOrder="desc">
+                  Jour (J0)
+                </SortableTh>
+                <SortableTh field="client" sort={sort} onSort={onSort}>
+                  Client
+                </SortableTh>
+                <SortableTh field="camera" sort={sort} onSort={onSort}>
+                  Caméra
+                </SortableTh>
+                <SortableTh field="imageCount" sort={sort} onSort={onSort} firstOrder="desc">
+                  Images
+                </SortableTh>
+                <SortableTh field="totalBytes" sort={sort} onSort={onSort} firstOrder="desc">
+                  Volume
+                </SortableTh>
+                <SortableTh field="visibility" sort={sort} onSort={onSort}>
+                  Visibilité
+                </SortableTh>
+                <SortableTh field="retentionEndsAt" sort={sort} onSort={onSort}>
+                  Conservation
+                </SortableTh>
                 <Table.Th w={40} />
               </Table.Tr>
             </Table.Thead>

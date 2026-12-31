@@ -1,3 +1,4 @@
+import type { CameraSortField, SortState } from "@camera-ftp/shared";
 import { Injectable } from "@nestjs/common";
 import type { CameraStatus, Prisma, TransferAccountStatus, TransferProtocol } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
@@ -16,6 +17,24 @@ import {
   type PortalCameraRecord,
   type UpdateCameraRecord,
 } from "./cameras.types";
+
+/** Tri de la liste (PH-14) ; l'identifiant départage les égalités pour une pagination stable. */
+function cameraOrderBy({
+  sort,
+  order,
+}: SortState<CameraSortField>): Prisma.CameraOrderByWithRelationInput[] {
+  const byColumn: Record<CameraSortField, Prisma.CameraOrderByWithRelationInput[]> = {
+    name: [{ name: order }],
+    client: [{ client: { name: order } }],
+    model: [{ manufacturer: order }, { model: { sort: order, nulls: "last" } }],
+    captureInterval: [{ captureIntervalSeconds: order }],
+    lastImageAt: [{ lastImageAt: { sort: order, nulls: "last" } }],
+    status: [{ status: order }],
+    protocol: [{ protocol: order }],
+    createdAt: [{ createdAt: order }],
+  };
+  return [...byColumn[sort], { id: "asc" }];
+}
 
 @Injectable()
 export class CamerasRepository {
@@ -41,7 +60,7 @@ export class CamerasRepository {
       this.prisma.camera.findMany({
         where,
         include: cameraListInclude,
-        orderBy: { createdAt: "desc" },
+        orderBy: cameraOrderBy(input.sort ?? { sort: "createdAt", order: "desc" }),
         skip: (input.page - 1) * input.pageSize,
         take: input.pageSize,
       }),

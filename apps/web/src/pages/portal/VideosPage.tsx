@@ -29,7 +29,9 @@ import {
   IconVideo,
 } from "../../components/icons";
 import { StatCard } from "../../features/portal/components/StatCard";
-import { VideoStatusBadge } from "../../features/portal/components/StatusBadge";
+import { VideoStatusBadge, videoStatusLabel } from "../../features/portal/components/StatusBadge";
+import { SortableTh, sortRows } from "../../components/SortableTh";
+import type { SortState } from "@camera-ftp/shared";
 import { downloadVideo } from "../../features/portal/downloads";
 import {
   isOfferLoadFailure,
@@ -83,6 +85,26 @@ function regenerateUrl(video: VideoRequest): string {
   return `/videos/nouvelle?${params.toString()}`;
 }
 
+/** Tri de la file de génération (PH-14) ; « createdAt » est l'ordre par défaut (plus récentes). */
+type VideoSortField = "createdAt" | "name" | "period" | "cadence" | "status" | "size";
+
+function videoSortValue(video: VideoRequest, field: VideoSortField): string | number | null {
+  switch (field) {
+    case "createdAt":
+      return video.createdAt;
+    case "name":
+      return video.name;
+    case "period":
+      return video.from;
+    case "cadence":
+      return video.cadence;
+    case "status":
+      return videoStatusLabel(video.status);
+    case "size":
+      return video.sizeBytes;
+  }
+}
+
 function formatPeriod(video: VideoRequest): string {
   const from = new Date(video.from);
   const to = new Date(video.to);
@@ -109,6 +131,7 @@ export function VideosPage() {
   const deleteVideoMutation = useDeleteVideo();
   const [statusFilter, setStatusFilter] = useState<VideoFilter>("all");
   const [cameraFilter, setCameraFilter] = useState("all");
+  const [sort, setSort] = useState<SortState<VideoSortField>>({ sort: "createdAt", order: "desc" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Version à jour de la vidéo ouverte : le détail suit le rafraîchissement automatique.
   const selectedVideo = useMemo(
@@ -134,12 +157,13 @@ export function VideosPage() {
   }, [videos.data]);
 
   const filteredVideos = useMemo(() => {
-    return (videos.data ?? []).filter((video) => {
+    const filtered = (videos.data ?? []).filter((video) => {
       const statusMatches = statusFilter === "all" || video.status === statusFilter;
       const cameraMatches = cameraFilter === "all" || video.cameraId === cameraFilter;
       return statusMatches && cameraMatches;
     });
-  }, [cameraFilter, statusFilter, videos.data]);
+    return sortRows(filtered, sort, videoSortValue);
+  }, [cameraFilter, statusFilter, videos.data, sort]);
 
   if (videos.isPending || offer.isPending) {
     return <LoadingState label="Chargement de vos vidéos…" />;
@@ -288,11 +312,21 @@ export function VideosPage() {
             <Table verticalSpacing="sm" highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Vidéo</Table.Th>
-                  <Table.Th>Période</Table.Th>
-                  <Table.Th>Cadence</Table.Th>
-                  <Table.Th>État</Table.Th>
-                  <Table.Th>Durée · Taille</Table.Th>
+                  <SortableTh field="name" sort={sort} onSort={setSort}>
+                    Vidéo
+                  </SortableTh>
+                  <SortableTh field="period" sort={sort} onSort={setSort} firstOrder="desc">
+                    Période
+                  </SortableTh>
+                  <SortableTh field="cadence" sort={sort} onSort={setSort}>
+                    Cadence
+                  </SortableTh>
+                  <SortableTh field="status" sort={sort} onSort={setSort}>
+                    État
+                  </SortableTh>
+                  <SortableTh field="size" sort={sort} onSort={setSort} firstOrder="desc">
+                    Durée · Taille
+                  </SortableTh>
                   <Table.Th>Actions</Table.Th>
                 </Table.Tr>
               </Table.Thead>

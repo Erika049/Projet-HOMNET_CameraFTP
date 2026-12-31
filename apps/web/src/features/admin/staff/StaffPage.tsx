@@ -14,11 +14,13 @@ import {
   ROLE_LABELS,
   STAFF_ROLE_VALUES,
   staffCreateSchema,
+  type SortState,
   type StaffMember,
   type UserRole,
 } from "@camera-ftp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
+import { SortableTh, sortRows } from "../../../components/SortableTh";
 import { StatusPill } from "../../../components/StatusPill";
 import { IconPlus } from "../../../components/ui-icons";
 import { errorMessage } from "../../../lib/api-client";
@@ -34,6 +36,12 @@ export function StaffTeamPanel() {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const staff = useQuery({ queryKey: ["staff"], queryFn: staffApi.list });
+  // Liste complète (quelques membres) : triée à l'écran (PH-14).
+  const [sort, setSort] = useState<SortState<StaffSortField>>({ sort: "name", order: "asc" });
+  const members = useMemo(
+    () => (staff.data ? sortRows(staff.data, sort, staffSortValue) : undefined),
+    [staff.data, sort],
+  );
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["staff"] });
   const changeRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: UserRole }) =>
@@ -91,16 +99,26 @@ export function StaffTeamPanel() {
           >
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Membre</Table.Th>
-                <Table.Th>Profil</Table.Th>
-                <Table.Th>Téléphone</Table.Th>
-                <Table.Th>Dernière connexion</Table.Th>
-                <Table.Th>État</Table.Th>
+                <SortableTh field="name" sort={sort} onSort={setSort}>
+                  Membre
+                </SortableTh>
+                <SortableTh field="role" sort={sort} onSort={setSort}>
+                  Profil
+                </SortableTh>
+                <SortableTh field="phone" sort={sort} onSort={setSort}>
+                  Téléphone
+                </SortableTh>
+                <SortableTh field="lastLoginAt" sort={sort} onSort={setSort} firstOrder="desc">
+                  Dernière connexion
+                </SortableTh>
+                <SortableTh field="status" sort={sort} onSort={setSort}>
+                  État
+                </SortableTh>
                 <Table.Th />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {staff.data?.map((m) => (
+              {members?.map((m) => (
                 <StaffRow
                   key={m.id}
                   member={m}
@@ -125,6 +143,23 @@ export function StaffTeamPanel() {
       <CreateStaffModal opened={creating} onClose={() => setCreating(false)} />
     </Stack>
   );
+}
+
+type StaffSortField = "name" | "role" | "phone" | "lastLoginAt" | "status";
+
+function staffSortValue(member: StaffMember, field: StaffSortField): string | null {
+  switch (field) {
+    case "name":
+      return member.displayName;
+    case "role":
+      return ROLE_LABELS[member.role];
+    case "phone":
+      return member.phone;
+    case "lastLoginAt":
+      return member.lastLoginAt;
+    case "status":
+      return member.status === "ACTIVE" ? "Actif" : "Désactivé";
+  }
 }
 
 function StaffRow({

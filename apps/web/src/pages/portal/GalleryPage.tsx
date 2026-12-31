@@ -60,8 +60,15 @@ const MAX_LISTED_DAYS = 10;
 export function unavailableDaysLabel(days: string[]): string {
   const listed = days.slice(0, MAX_LISTED_DAYS).map((day) => formatDate(`${day}T12:00:00.000Z`));
   const rest = days.length - listed.length;
-  return rest > 0 ? `${listed.join(", ")} et ${rest} autre${rest > 1 ? "s" : ""} jour${rest > 1 ? "s" : ""}` : listed.join(", ");
+  return rest > 0
+    ? `${listed.join(", ")} et ${rest} autre${rest > 1 ? "s" : ""} jour${rest > 1 ? "s" : ""}`
+    : listed.join(", ");
 }
+
+const ORDER_OPTIONS = [
+  { value: "asc", label: "Plus anciennes d'abord" },
+  { value: "desc", label: "Plus récentes d'abord" },
+];
 
 export function GalleryPage() {
   const [searchParams] = useSearchParams();
@@ -70,6 +77,8 @@ export function GalleryPage() {
   const [customFrom, setCustomFrom] = useState(() => toDateInputValue(new Date()));
   const [customTo, setCustomTo] = useState(() => toDateInputValue(new Date()));
   const [page, setPage] = useState(1);
+  // Tri chronologique de la galerie (PH-14) ; « plus anciennes d'abord » suit le déroulé de la journée.
+  const [order, setOrder] = useState<"asc" | "desc">("asc");
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [selectedImages, setSelectedImages] = useState<Map<string, PortalImage>>(new Map());
   const [selectionError, setSelectionError] = useState<string | null>(null);
@@ -137,7 +146,7 @@ export function GalleryPage() {
       to: range.to.toISOString(),
       page,
       pageSize: PAGE_SIZE,
-      order: "asc",
+      order,
     },
     Boolean(cameraId),
   );
@@ -331,6 +340,18 @@ export function GalleryPage() {
               allowDeselect={false}
               disabled={cameras.isPending}
               w={{ base: "100%", sm: 360 }}
+            />
+            <Select
+              label="Ordre"
+              data={ORDER_OPTIONS}
+              value={order}
+              onChange={(value) => {
+                if (value !== "asc" && value !== "desc") return;
+                setOrder(value);
+                handlePageChange(1);
+              }}
+              allowDeselect={false}
+              w={{ base: "100%", sm: 220 }}
             />
             <Box style={{ overflowX: "auto", maxWidth: "100%" }}>
               <SegmentedControl

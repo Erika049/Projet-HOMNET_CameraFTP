@@ -12,10 +12,17 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { AUDIT_ACTIONS, type AuditCategory, type AuditLogEntry } from "@camera-ftp/shared";
+import {
+  AUDIT_ACTIONS,
+  type AuditCategory,
+  type AuditLogEntry,
+  type AuditSortField,
+  type SortState,
+} from "@camera-ftp/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { SortableTh } from "../../../components/SortableTh";
 import { IconDownload } from "../../../components/ui-icons";
 import { auditApi } from "../../../lib/api/identity";
 import { formatDateTimeSeconds, initials } from "../../../lib/identity-format";
@@ -43,6 +50,14 @@ export function AuditPage() {
   const [period, setPeriod] = useState("7");
   const [category, setCategory] = useState<"ALL" | AuditCategory>("ALL");
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState<AuditSortField>>({
+    sort: "occurredAt",
+    order: "desc",
+  });
+  const onSort = (next: SortState<AuditSortField>) => {
+    setSort(next);
+    setPage(1);
+  };
 
   const from = useMemo(
     () => (period === "all" ? undefined : new Date(Date.now() - Number(period) * 86_400_000)),
@@ -56,10 +71,12 @@ export function AuditPage() {
     action: action ?? undefined,
     category: category === "ALL" ? undefined : category,
     from,
+    sort: sort.sort,
+    order: sort.order,
   };
   const actors = useQuery({ queryKey: ["audit-actors"], queryFn: auditApi.actors });
   const list = useQuery({
-    queryKey: ["audit", clientId, actor, action, period, category, page],
+    queryKey: ["audit", clientId, actor, action, period, category, page, sort],
     refetchInterval: POLL_IDLE_MS,
     queryFn: () => auditApi.search(query),
     placeholderData: keepPreviousData,
@@ -158,11 +175,21 @@ export function AuditPage() {
           <Table verticalSpacing="sm" horizontalSpacing="md">
             <Table.Thead bg="gray.0">
               <Table.Tr>
-                <Table.Th>Date et heure</Table.Th>
-                <Table.Th>Utilisateur</Table.Th>
-                <Table.Th>Action</Table.Th>
-                <Table.Th>Cible</Table.Th>
-                <Table.Th>Adresse IP</Table.Th>
+                <SortableTh field="occurredAt" sort={sort} onSort={onSort} firstOrder="desc">
+                  Date et heure
+                </SortableTh>
+                <SortableTh field="actor" sort={sort} onSort={onSort}>
+                  Utilisateur
+                </SortableTh>
+                <SortableTh field="action" sort={sort} onSort={onSort}>
+                  Action
+                </SortableTh>
+                <SortableTh field="target" sort={sort} onSort={onSort}>
+                  Cible
+                </SortableTh>
+                <SortableTh field="ipAddress" sort={sort} onSort={onSort}>
+                  Adresse IP
+                </SortableTh>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
