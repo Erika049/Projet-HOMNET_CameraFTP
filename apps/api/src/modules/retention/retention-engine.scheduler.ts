@@ -2,11 +2,14 @@ import { Inject, Injectable } from "@nestjs/common";
 import { RedisService } from "../../common/redis/redis.service";
 import { LockedIntervalScheduler } from "../../common/scheduling/locked-interval.scheduler";
 import { APP_CONFIG, type AppConfig } from "../../config/app-config";
+import { RetentionDeletionService } from "./retention-deletion.service";
 import { RetentionEngineService } from "./retention-engine.service";
 
 /**
- * Moteur de conservation (CON-01) chaque heure : les étapes changent à minuit, heure de Douala,
- * et sont appliquées au plus tard une heure après. Chaque passage est idempotent.
+ * Moteur de conservation (CON-01) puis suppression contrôlée des dossiers échus (CON-04,
+ * CON-07) chaque heure : les étapes changent à minuit, heure de Douala, et sont appliquées au
+ * plus tard une heure après. Chaque passage est idempotent ; un échec de l'une des deux étapes
+ * n'empêche pas l'autre.
  */
 @Injectable()
 export class RetentionEngineScheduler extends LockedIntervalScheduler {
@@ -15,6 +18,7 @@ export class RetentionEngineScheduler extends LockedIntervalScheduler {
 
   constructor(
     private readonly engine: RetentionEngineService,
+    private readonly deletion: RetentionDeletionService,
     redis: RedisService,
     @Inject(APP_CONFIG) config: AppConfig,
   ) {
@@ -22,6 +26,19 @@ export class RetentionEngineScheduler extends LockedIntervalScheduler {
   }
 
   protected async run(): Promise<Record<string, number>> {
-    return { ...(await this.engine.run()) };
+    const summary: Record<string, number> = {};
+    const step = async (prefix: string, work: () => Promise<object>) => {
+      try {
+        for (const [key, value] of Object.entries(await work())) {
+          summary[`${prefix}.${key}`] = value as number;
+        }
+      } catch (error) {
+        summary[`${prefix}.error`] = 1;
+        this.logger.error(`${prefix} : ${(error as Error).message}`);
+      }
+    };
+    await step("stages", () => this.engine.run());
+    await step("deletion", () => this.deletion.run());
+    return summary;
   }
 }

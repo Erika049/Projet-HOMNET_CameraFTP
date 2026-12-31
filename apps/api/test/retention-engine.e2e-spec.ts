@@ -98,7 +98,7 @@ describe("Moteur de conservation (e2e)", () => {
     const j67 = await folder(owner, 67);
     const j68 = await folder(owner, 68);
 
-    const result = await engine.run(NOW);
+    const result = await engine.run(NOW, { clientIds: [owner.clientId] });
 
     expect(result.failedClients).toBe(0);
     expect(await stageOf(j7.id)).toBe("CURRENT");
@@ -127,7 +127,7 @@ describe("Moteur de conservation (e2e)", () => {
     const j37 = await folder(owner, 37);
     const j38 = await folder(owner, 38);
 
-    await engine.run(NOW);
+    await engine.run(NOW, { clientIds: [owner.clientId] });
 
     expect(await stageOf(j8.id)).toBe("EXTENDED");
     expect(await stageOf(j37.id)).toBe("EXTENDED");
@@ -141,7 +141,7 @@ describe("Moteur de conservation (e2e)", () => {
   it("montée en gamme : un dossier sorti de l'accès courant revient en conservation étendue", async () => {
     const owner = await client("Évolution");
     const j10 = await folder(owner, 10);
-    await engine.run(NOW);
+    await engine.run(NOW, { clientIds: [owner.clientId] });
     expect(await stageOf(j10.id)).toBe("END_OF_RETENTION");
 
     const premium = await ctx.prisma.plan.create({
@@ -156,8 +156,28 @@ describe("Moteur de conservation (e2e)", () => {
     await ctx.prisma.subscription.create({
       data: { clientId: owner.clientId, planId: premium.id, status: "ACTIVE", startsAt: NOW },
     });
-    await engine.run(NOW);
+    await engine.run(NOW, { clientIds: [owner.clientId] });
     expect(await stageOf(j10.id)).toBe("EXTENDED");
+  });
+
+  it("archive automatiquement à la sortie de l'accès client, sans toucher aux dossiers masqués", async () => {
+    // Réglage par défaut inséré par migration : archivage « à la sortie de l'accès client ».
+    const owner = await client("Archivage");
+    const visible = await folder(owner, 9);
+    const hidden = await folder(owner, 10);
+    await ctx.prisma.dayFolder.update({ where: { id: hidden.id }, data: { visibility: "HIDDEN" } });
+    const current = await folder(owner, 2);
+
+    await engine.run(NOW, { clientIds: [owner.clientId] });
+
+    const reload = (id: string) => ctx.prisma.dayFolder.findUniqueOrThrow({ where: { id } });
+    expect((await reload(visible.id)).visibility).toBe("ARCHIVED");
+    expect((await reload(hidden.id)).visibility).toBe("HIDDEN");
+    expect((await reload(current.id)).visibility).toBe("VISIBLE");
+    const audit = await ctx.prisma.auditLog.findFirstOrThrow({
+      where: { action: "retention.stage_changed", clientId: owner.clientId },
+    });
+    expect(audit.details).toMatchObject({ to: "END_OF_RETENTION", folders: 2, archived: 1 });
   });
 
   it("idempotent, et ne touche ni aux dossiers en grâce ni aux dossiers supprimés", async () => {
@@ -181,11 +201,11 @@ describe("Moteur de conservation (e2e)", () => {
       },
     });
 
-    await engine.run(NOW);
+    await engine.run(NOW, { clientIds: [owner.clientId] });
     const before = await ctx.prisma.auditLog.count({
       where: { action: "retention.stage_changed", clientId: owner.clientId },
     });
-    await engine.run(NOW);
+    await engine.run(NOW, { clientIds: [owner.clientId] });
     const after = await ctx.prisma.auditLog.count({
       where: { action: "retention.stage_changed", clientId: owner.clientId },
     });

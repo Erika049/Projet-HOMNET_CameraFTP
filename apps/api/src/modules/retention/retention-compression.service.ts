@@ -8,7 +8,7 @@ import {
   type ProtectedPeriod,
 } from "../../common/retention/data-guards";
 import { SYSTEM_META } from "../../common/request-meta";
-import { readCompressionQuality } from "../../common/settings/reception-settings";
+import { readRetentionSettings } from "../../common/settings/retention-settings";
 import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
 import { MinioService } from "../../common/storage/minio.service";
 import { PrismaService } from "../../database/prisma.service";
@@ -102,10 +102,17 @@ export class RetentionCompressionService {
     private readonly audit: AuditService,
   ) {}
 
-  /** `budgetMs` : durée au-delà de laquelle le passage s'arrête proprement entre deux lots. */
-  async run(now = new Date(), budgetMs = 8 * 60_000): Promise<CompressionRunResult> {
+  /**
+   * `budgetMs` : durée au-delà de laquelle le passage s'arrête proprement entre deux lots ;
+   * `clientIds` : limite le passage à ces clients (relance ciblée, tests).
+   */
+  async run(
+    now = new Date(),
+    budgetMs = 8 * 60_000,
+    scope: { clientIds?: string[] } = {},
+  ): Promise<CompressionRunResult> {
     const deadline = Date.now() + budgetMs;
-    const quality = await readCompressionQuality(this.settings);
+    const quality = (await readRetentionSettings(this.settings)).compressionQuality;
     const result: CompressionRunResult = {
       folders: 0,
       compressed: 0,
@@ -118,7 +125,12 @@ export class RetentionCompressionService {
     // Les moins récemment traités d'abord : un dossier dont toutes les images restantes sont
     // protégées repasse en fin de file et ne bloque pas les autres.
     const folders: FolderRow[] = await this.prisma.dayFolder.findMany({
-      where: { deletedAt: null, compressedAt: null, retentionStage: { in: COMPRESSIBLE } },
+      where: {
+        deletedAt: null,
+        compressedAt: null,
+        retentionStage: { in: COMPRESSIBLE },
+        ...(scope.clientIds ? { clientId: { in: scope.clientIds } } : {}),
+      },
       orderBy: { updatedAt: "asc" },
       take: FOLDERS_PER_PASS,
       select: {

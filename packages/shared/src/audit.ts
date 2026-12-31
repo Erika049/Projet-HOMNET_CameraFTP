@@ -70,6 +70,7 @@ export const AUDIT_ACTIONS = {
   // Conservation (§10)
   "retention.stage_changed": { label: "Changement d'étape de conservation", category: "DATA" },
   "retention.folder_compressed": { label: "Compression d'un dossier", category: "DATA" },
+  "retention.folder_deleted": { label: "Suppression définitive d'un dossier", category: "DATA" },
   // Abonnements (§13.2, §13.3)
   "subscription.assigned": { label: "Attribution d'une offre", category: "DATA" },
   "subscription.renewed": { label: "Renouvellement d'abonnement", category: "DATA" },

@@ -154,7 +154,7 @@ describe("Compression des images anciennes (e2e)", () => {
     const current = await folder("CURRENT", 1);
     const fresh = await image(current.id, current.day, "recente", await heavyJpeg());
 
-    const result = await service.run(now, 60_000);
+    const result = await service.run(now, 60_000, { clientIds: [clientId] });
     expect(result.failed).toBe(0);
 
     const compressed = await reload(heavy.id);
@@ -212,7 +212,7 @@ describe("Compression des images anciennes (e2e)", () => {
       },
     });
 
-    await service.run(now, 60_000);
+    await service.run(now, 60_000, { clientIds: [clientId] });
     expect((await reload(pending.id)).compressedKey).toBeNull();
     expect(await exists(pending.objectKey)).toBe(true);
 
@@ -220,7 +220,7 @@ describe("Compression des images anciennes (e2e)", () => {
       where: { id: exportRequest.id },
       data: { status: "READY" },
     });
-    await service.run(now, 60_000);
+    await service.run(now, 60_000, { clientIds: [clientId] });
     const after = await reload(pending.id);
     expect(after.compressedKey).toBe(after.objectKey);
     expect(after.objectKey.endsWith(".compressed.jpg")).toBe(true);

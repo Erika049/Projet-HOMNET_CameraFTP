@@ -9,7 +9,7 @@ de vie des abonnements, c'est une tâche planifiée de l'API, protégée par un 
 (`apps/api/src/modules/retention/retention-engine.service.ts`, passage chaque heure). Il n'y a
 pas de file BullMQ `retention`.
 
-## Étapes d'un dossier (J0 = date de réception)
+## Étapes d'un dossier (J0 = date de réception, délai de grâce par défaut de 30 jours)
 
 | Étape              | Standard  | Premium   | Accès                                   |
 | ------------------ | --------- | --------- | --------------------------------------- |
@@ -47,3 +47,27 @@ pas de file BullMQ `retention`.
   de la copie, `format` = JPEG ; `sha256` reste l'empreinte de l'original reçu. Le volume du
   dossier diminue d'autant. `day_folders.compressed_at` est renseigné quand le dossier est soldé.
 - Un enregistrement `retention.folder_compressed` par dossier traité dans le journal d'audit.
+
+## Suppression définitive (CON-04, CON-07)
+
+`apps/api/src/modules/retention/retention-deletion.service.ts`, exécutée chaque heure juste
+après le moteur. Un dossier `GRACE` dont `grace_ends_at` est passé est supprimé (fichiers
+MinIO : image, vignette, copie ; puis lignes `images`), après trois contrôles :
+
+- abonnement : si l'offre actuelle conserve le jour au-delà de J97 (Entreprise), il attend ;
+- exports en cours sur la période : dossier reporté (réglage « Vérifier les exports et preuves
+  avant suppression », activé par défaut) ;
+- protections des preuves demandées ou en vigueur : toujours respectées, quel que soit le
+  réglage ; les images couvertes restent, le dossier est soldé après la levée.
+
+Le dossier soldé passe à `DELETED` (`deleted_at`, compteurs à zéro) ; chaque suppression est
+journalisée (`retention.folder_deleted`).
+
+## Réglages (Paramètres → Conservation et suppression)
+
+| Clé                                | Défaut             | Effet                                                                                |
+| ---------------------------------- | ------------------ | ------------------------------------------------------------------------------------ |
+| `retention.grace_period_days`      | 30 (PC-7)          | Durée de l'étape `GRACE`, comptée avant J97 (7, 15 ou 30)                            |
+| `retention.auto_archive`           | `end_of_retention` | Visibilité « Archivé » à la sortie de l'accès client, au début de la grâce ou jamais |
+| `retention.check_pending_requests` | `true`             | La suppression attend la fin des exports en cours                                    |
+| `retention.compression_quality`    | 60                 | Qualité JPEG des copies compressées (30 à 90)                                        |

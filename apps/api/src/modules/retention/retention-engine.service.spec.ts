@@ -1,5 +1,7 @@
 import {
+  autoArchiveFrom,
   folderSchedule,
+  reachesArchiveStage,
   STANDARD_RETENTION,
   stageAt,
   type RetentionPlan,
@@ -56,5 +58,23 @@ describe("stageAt (étape d'un dossier)", () => {
     expect(stageAt(premium, just(startOfJ(38)))).toBe("EXTENDED");
     expect(stageAt(premium, startOfJ(38))).toBe("END_OF_RETENTION");
     expect(stageAt(premium, startOfJ(68))).toBe("GRACE");
+  });
+});
+
+describe("archivage automatique (Paramètres → Conservation)", () => {
+  it("étape d'archivage selon le mode", () => {
+    expect(autoArchiveFrom("end_of_retention")).toBe("END_OF_RETENTION");
+    expect(autoArchiveFrom("grace_end")).toBe("GRACE");
+    expect(autoArchiveFrom("never")).toBeNull();
+  });
+
+  it("archive en atteignant ou en dépassant l'étape, jamais en revenant en arrière", () => {
+    expect(reachesArchiveStage("CURRENT", "END_OF_RETENTION", "END_OF_RETENTION")).toBe(true);
+    expect(reachesArchiveStage("EXTENDED", "GRACE", "END_OF_RETENTION")).toBe(true);
+    expect(reachesArchiveStage("CURRENT", "EXTENDED", "END_OF_RETENTION")).toBe(false);
+    expect(reachesArchiveStage("CURRENT", "END_OF_RETENTION", "GRACE")).toBe(false);
+    expect(reachesArchiveStage("END_OF_RETENTION", "GRACE", "GRACE")).toBe(true);
+    expect(reachesArchiveStage("END_OF_RETENTION", "EXTENDED", "END_OF_RETENTION")).toBe(false);
+    expect(reachesArchiveStage("CURRENT", "GRACE", null)).toBe(false);
   });
 });

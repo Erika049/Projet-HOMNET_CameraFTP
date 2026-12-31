@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { StorageModule } from "../../common/storage/storage.module";
 import { RetentionCompressionScheduler } from "./retention-compression.scheduler";
 import { RetentionCompressionService } from "./retention-compression.service";
+import { RetentionDeletionService } from "./retention-deletion.service";
 import { RetentionEngineScheduler } from "./retention-engine.scheduler";
 import { RetentionEngineService } from "./retention-engine.service";
 import { RetentionAdminController } from "./retention.controller";
@@ -16,7 +17,8 @@ import { RetentionAdminService } from "./retention.service";
     RetentionEngineScheduler,
     RetentionCompressionService,
     RetentionCompressionScheduler,
+    RetentionDeletionService,
   ],
-  exports: [RetentionEngineService, RetentionCompressionService],
+  exports: [RetentionEngineService, RetentionCompressionService, RetentionDeletionService],
 })
 export class RetentionModule {}
