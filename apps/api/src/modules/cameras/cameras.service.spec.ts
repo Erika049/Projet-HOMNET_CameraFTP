@@ -54,7 +54,10 @@ function duplicateSerial(): Prisma.PrismaClientKnownRequestError {
 describe("CamerasService", () => {
   const subscriptions = { assertCameraCapacity: jest.fn() };
   const limitReached = () =>
-    unprocessable("PLAN_CAMERA_LIMIT_REACHED", "Ce client a déjà 2 caméras ; son offre en autorise 2.");
+    unprocessable(
+      "PLAN_CAMERA_LIMIT_REACHED",
+      "Ce client a déjà 2 caméras ; son offre en autorise 2.",
+    );
   const repository = {
     list: jest.fn(),
     findDetail: jest.fn(),
@@ -80,7 +83,15 @@ describe("CamerasService", () => {
     applyProtocol: jest.fn(),
     rotateForTransfer: jest.fn(),
   };
-  const audit = { record: jest.fn() };
+  const audit = { record: jest.fn(), recordSafely: jest.fn() };
+  const ACTOR = { id: "admin-0", role: "ADMIN", displayName: "Admin HOMNET" } as AuthUser;
+  const REQUEST = { ip: "127.0.0.1", userAgent: "jest", requestId: null };
+  const create = (input: Parameters<CamerasService["create"]>[0]) =>
+    service.create(input, ACTOR, REQUEST);
+  const update = (id: string, input: Parameters<CamerasService["update"]>[1]) =>
+    service.update(id, input, ACTOR, REQUEST);
+  const changeStatus = (id: string, input: Parameters<CamerasService["changeStatus"]>[1]) =>
+    service.changeStatus(id, input, ACTOR, REQUEST);
   const transferAccount = {
     username: "cam-0123456789abcdef01234567",
     password: "secret",
@@ -121,7 +132,7 @@ describe("CamerasService", () => {
     });
     repository.create.mockResolvedValue(RECORD);
 
-    const result = await service.create({
+    const result = await create({
       clientId: CLIENT_ID,
       name: "EntrÃ©e",
       serialNumber: " demo-cam-03 ",
@@ -147,7 +158,7 @@ describe("CamerasService", () => {
     repository.findClient.mockResolvedValue(null);
 
     await expect(
-      service.create({
+      create({
         clientId: CLIENT_ID,
         name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",
@@ -163,7 +174,7 @@ describe("CamerasService", () => {
     subscriptions.assertCameraCapacity.mockRejectedValue(limitReached());
 
     await expect(
-      service.create({
+      create({
         clientId: CLIENT_ID,
         name: "Quai",
         serialNumber: "DEMO-CAM-09",
@@ -181,7 +192,7 @@ describe("CamerasService", () => {
   it("caméra détachée remise en service : limite de l'offre vérifiée ; autre changement : non", async () => {
     repository.findDetail.mockResolvedValue({ ...RECORD, status: "DETACHED" });
     subscriptions.assertCameraCapacity.mockRejectedValue(limitReached());
-    await expect(service.changeStatus(CAMERA_ID, { status: "ACTIVE" })).rejects.toMatchObject({
+    await expect(changeStatus(CAMERA_ID, { status: "ACTIVE" })).rejects.toMatchObject({
       code: "PLAN_CAMERA_LIMIT_REACHED",
     });
     expect(transferAccounts.synchronize).not.toHaveBeenCalled();
@@ -189,8 +200,15 @@ describe("CamerasService", () => {
     subscriptions.assertCameraCapacity.mockReset();
     repository.findDetail.mockResolvedValue({ ...RECORD, status: "ACTIVE" });
     repository.updateStatus.mockResolvedValue(RECORD);
-    await service.changeStatus(CAMERA_ID, { status: "SUSPENDED" });
+    await changeStatus(CAMERA_ID, { status: "SUSPENDED" });
     expect(subscriptions.assertCameraCapacity).not.toHaveBeenCalled();
+    expect(audit.recordSafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "camera.status_changed",
+        target: expect.objectContaining({ type: "camera", id: CAMERA_ID }),
+        metadata: { from: "ACTIVE", to: "SUSPENDED" },
+      }),
+    );
   });
 
   it("signale un numÃ©ro de sÃ©rie dÃ©jÃ  utilisÃ©", async () => {
@@ -202,7 +220,7 @@ describe("CamerasService", () => {
     repository.create.mockRejectedValue(duplicateSerial());
 
     await expect(
-      service.create({
+      create({
         clientId: CLIENT_ID,
         name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",
@@ -217,9 +235,7 @@ describe("CamerasService", () => {
   it("refuse la modification d'une camÃ©ra absente", async () => {
     repository.findDetail.mockResolvedValue(null);
 
-    await expect(service.update(CAMERA_ID, { name: "Nouveau" })).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(update(CAMERA_ID, { name: "Nouveau" })).rejects.toBeInstanceOf(NotFoundException);
   });
 
   describe("changement de protocole (PH-24)", () => {
@@ -240,7 +256,7 @@ describe("CamerasService", () => {
         return RECORD;
       });
 
-      await service.update(CAMERA_ID, { transferProtocol: "FTPS" });
+      await update(CAMERA_ID, { transferProtocol: "FTPS" });
       expect(transferAccounts.applyProtocol).toHaveBeenCalledWith(CAMERA_ID, account, "FTPS");
       expect(order).toEqual(["sftpgo", "base"]);
     });
@@ -249,7 +265,7 @@ describe("CamerasService", () => {
       repository.findDetail.mockResolvedValue(existing);
       transferAccounts.applyProtocol.mockRejectedValue(new Error("SFTPGo indisponible"));
 
-      await expect(service.update(CAMERA_ID, { transferProtocol: "SFTP" })).rejects.toMatchObject({
+      await expect(update(CAMERA_ID, { transferProtocol: "SFTP" })).rejects.toMatchObject({
         response: { code: "CAMERA_TRANSFER_ACCOUNT_SYNC_FAILED" },
       });
       expect(repository.update).not.toHaveBeenCalled();
@@ -258,8 +274,8 @@ describe("CamerasService", () => {
     it("protocole inchangé ou autre champ : le compte n'est pas touché", async () => {
       repository.findDetail.mockResolvedValue(existing);
       repository.update.mockResolvedValue(RECORD);
-      await service.update(CAMERA_ID, { transferProtocol: "FTP", name: "Grue" });
-      await service.update(CAMERA_ID, { name: "Grue" });
+      await update(CAMERA_ID, { transferProtocol: "FTP", name: "Grue" });
+      await update(CAMERA_ID, { name: "Grue" });
       expect(transferAccounts.applyProtocol).not.toHaveBeenCalled();
     });
   });
@@ -298,7 +314,7 @@ describe("CamerasService", () => {
     );
 
     await expect(
-      service.create({
+      create({
         clientId: CLIENT_ID,
         name: "EntrÃ©e",
         serialNumber: "DEMO-CAM-03",

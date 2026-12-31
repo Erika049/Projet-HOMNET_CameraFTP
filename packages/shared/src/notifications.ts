@@ -34,6 +34,9 @@ export const NOTIFICATION_EVENTS = [
   "termination.requested",
   "termination.access_closed",
   "grace.started",
+  "export.requested",
+  "export.approved",
+  "export.rejected",
   "export.ready",
   "export.failed",
   "evidence.requested",
@@ -69,4 +72,9 @@ export type NotificationListQuery = z.output<typeof notificationListQuerySchema>
 /** Résultat de « Tout marquer comme lu ». */
 export interface NotificationsReadAll {
   updated: number;
+}
+
+/** Résultat de « Tout supprimer ». */
+export interface NotificationsDeleted {
+  deleted: number;
 }

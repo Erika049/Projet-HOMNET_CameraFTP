@@ -268,6 +268,42 @@ describe("Exports d'archives (e2e)", () => {
     });
   });
 
+  describe("décision sur une demande du client", () => {
+    it("prévient le client de la validation, puis du refus avec son motif", async () => {
+      const o = await owner("Décision");
+      await createUser(ctx.prisma, "CLIENT", { clientId: o.clientId });
+      const f = await folder(o, 3);
+      await image(o, f, "decision", 9);
+      const ask = () =>
+        ctx.prisma.exportRequest.create({
+          data: {
+            clientId: o.clientId,
+            cameraId: o.cameraId,
+            periodStart: f.day,
+            periodEnd: new Date(f.day.getTime() + DAY - 1),
+            reason: "Demande client",
+          },
+        });
+      const approved = await ask();
+      const rejected = await ask();
+
+      await admin.post(`/api/v1/admin/requests/exports/${approved.id}/approve`).expect(200);
+      await admin
+        .post(`/api/v1/admin/requests/exports/${rejected.id}/reject`)
+        .send({ reason: "Période couverte par une autre demande" })
+        .expect(200);
+
+      const sent = await ctx.prisma.notification.findMany({
+        where: { clientId: o.clientId, channel: "PORTAL", event: { startsWith: "export." } },
+        select: { event: true, body: true },
+      });
+      expect(sent.map((n) => n.event).sort()).toEqual(["export.approved", "export.rejected"]);
+      expect(sent.find((n) => n.event === "export.rejected")?.body).toContain(
+        "Période couverte par une autre demande",
+      );
+    });
+  });
+
   describe("génération", () => {
     it("génère le ZIP et son manifeste, puis le rend téléchargeable 7 jours", async () => {
       const o = await owner("Archive");

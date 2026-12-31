@@ -266,6 +266,12 @@ export class PortalService {
         to: record.periodEnd.toISOString(),
       },
     });
+    // §14 : HOMNET est prévenu (console) ; le client garde une trace dans son espace.
+    await this.notifySafely({
+      event: "export.requested",
+      clientId,
+      payload: { cameraName: camera.name, period: protectionPeriod(record) },
+    });
 
     return this.presenter.presentExport(record, null);
   }

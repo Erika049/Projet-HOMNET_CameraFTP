@@ -59,6 +59,7 @@ export type PortalSummaryRecord = {
   storageUsedBytes: number;
   videosTotal: number;
   videosInProgress: number;
+  requestsInProgress: number;
 };
 
 export type CreatePortalExportRecord = {
@@ -134,42 +135,59 @@ export class PortalRepository {
     todayStart: Date,
     yesterdayStart: Date,
   ): Promise<PortalSummaryRecord> {
-    const [cameraCounts, imagesToday, imagesYesterday, storage, videosTotal, videosInProgress] =
-      await Promise.all([
-        this.prisma.camera.groupBy({
-          by: ["status"],
-          where: { clientId },
-          _count: { _all: true },
-        }),
-        this.prisma.image.count({
-          where: {
-            clientId,
-            ...CLIENT_VISIBLE_IMAGE,
-            receivedAt: { gte: todayStart },
-          },
-        }),
-        this.prisma.image.count({
-          where: {
-            clientId,
-            ...CLIENT_VISIBLE_IMAGE,
-            receivedAt: { gte: yesterdayStart, lt: todayStart },
-          },
-        }),
-        this.prisma.image.aggregate({
-          where: {
-            clientId,
-            status: "AVAILABLE",
-            receivedAt: { gte: retentionStart },
-          },
-          _sum: { sizeBytes: true },
-        }),
-        this.prisma.timelapseVideo.count({
-          where: { clientId, deletedAt: null },
-        }),
-        this.prisma.timelapseVideo.count({
-          where: { clientId, status: { in: ["PENDING", "PROCESSING"] } },
-        }),
-      ]);
+    const [
+      cameraCounts,
+      imagesToday,
+      imagesYesterday,
+      storage,
+      videosTotal,
+      videosInProgress,
+      exportsInProgress,
+      protectionsInProgress,
+    ] = await Promise.all([
+      this.prisma.camera.groupBy({
+        by: ["status"],
+        where: { clientId },
+        _count: { _all: true },
+      }),
+      this.prisma.image.count({
+        where: {
+          clientId,
+          ...CLIENT_VISIBLE_IMAGE,
+          receivedAt: { gte: todayStart },
+        },
+      }),
+      this.prisma.image.count({
+        where: {
+          clientId,
+          ...CLIENT_VISIBLE_IMAGE,
+          receivedAt: { gte: yesterdayStart, lt: todayStart },
+        },
+      }),
+      this.prisma.image.aggregate({
+        where: {
+          clientId,
+          status: "AVAILABLE",
+          receivedAt: { gte: retentionStart },
+        },
+        _sum: { sizeBytes: true },
+      }),
+      this.prisma.timelapseVideo.count({
+        where: { clientId, deletedAt: null },
+      }),
+      this.prisma.timelapseVideo.count({
+        where: { clientId, status: { in: ["PENDING", "PROCESSING"] } },
+      }),
+      this.prisma.exportRequest.count({
+        where: { clientId, status: { in: ["REQUESTED", "APPROVED", "PROCESSING"] } },
+      }),
+      this.prisma.evidenceProtection.count({
+        where: {
+          clientId,
+          OR: [{ status: "REQUESTED" }, { status: "ACTIVE", renewalRequested: true }],
+        },
+      }),
+    ]);
 
     const counts = new Map(cameraCounts.map((row) => [row.status, row._count._all]));
     return {
@@ -184,6 +202,7 @@ export class PortalRepository {
       storageUsedBytes: storage._sum.sizeBytes ?? 0,
       videosTotal,
       videosInProgress,
+      requestsInProgress: exportsInProgress + protectionsInProgress,
     };
   }
 

@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockVideos } from "../../features/portal/mock-videos";
 import { renderWithProviders } from "../../test/render";
 import { VideosPage } from "./VideosPage";
@@ -7,10 +7,46 @@ import { VideosPage } from "./VideosPage";
 const seededVideos = [...mockVideos];
 
 afterEach(() => {
+  vi.useRealTimers();
   mockVideos.splice(0, mockVideos.length, ...seededVideos);
 });
 
 describe("VideosPage", () => {
+  it("passe seule de « En cours » à terminée, sans recharger la page", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const template = mockVideos[1]!;
+    const live = {
+      ...template,
+      id: "video-suivie",
+      name: "Génération suivie",
+      status: "PROCESSING" as const,
+      progressPercent: 40,
+      sizeBytes: null,
+      videoUrl: null,
+      warning: null,
+    };
+    mockVideos.unshift(live);
+
+    renderWithProviders(<VideosPage />, { route: "/videos" });
+    expect(await screen.findByText("En cours · 40 %")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Télécharger Génération suivie" })).toBeNull();
+
+    // Le serveur termine la génération : la liste se met à jour au rafraîchissement suivant.
+    mockVideos[0] = {
+      ...live,
+      status: "COMPLETED",
+      progressPercent: 100,
+      sizeBytes: 1_000_000,
+      videoUrl: "/demo-timelapse.mp4",
+    };
+    await vi.advanceTimersByTimeAsync(6_000);
+
+    expect(
+      await screen.findByRole("button", { name: "Télécharger Génération suivie" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("En cours · 40 %")).toBeNull();
+  });
+
   it("affiche les vidéos, leurs états et les compteurs de l'offre", async () => {
     renderWithProviders(<VideosPage />, { route: "/videos" });
 

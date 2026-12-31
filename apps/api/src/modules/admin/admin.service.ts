@@ -35,6 +35,7 @@ import { AuditService } from "../audit/audit.service";
 import { actorOf, type AuthUser } from "../identity/auth.decorators";
 import { CameraTransferAccountsService } from "../cameras/camera-transfer-accounts.service";
 import { ExportWindowService } from "../exports/export-window.service";
+import { protectionPeriod } from "./evidence-protection.service";
 import { NotificationsService } from "../notifications/notifications.service";
 
 const DAY_MS = 86_400_000;
@@ -625,7 +626,10 @@ export class AdminConsoleService {
     reason: string | null,
     meta: RequestMeta,
   ): Promise<void> {
-    const request = await this.prisma.exportRequest.findUnique({ where: { id } });
+    const request = await this.prisma.exportRequest.findUnique({
+      where: { id },
+      include: { camera: { select: { name: true } } },
+    });
     if (!request) throw notFound("EXPORT_NOT_FOUND", "Demande d'export introuvable.");
     if (request.status !== "REQUESTED") {
       throw unprocessable("EXPORT_NOT_PENDING", "Cette demande a déjà été traitée.");
@@ -665,6 +669,21 @@ export class AdminConsoleService {
       clientId: request.clientId,
       reason,
     });
+    // §14 : le client est prévenu de la décision (la mise à disposition suit avec export.ready).
+    try {
+      await this.notifications.notify({
+        event: status === "APPROVED" ? "export.approved" : "export.rejected",
+        clientId: request.clientId,
+        payload: {
+          cameraName: request.camera?.name ?? "toutes les caméras",
+          period: protectionPeriod(request),
+          reason,
+        },
+      });
+    } catch (error) {
+      // La décision est enregistrée ; l'échec d'envoi est journalisé.
+      this.logger.warn(`Notification d'export non envoyée (${id}) : ${(error as Error).message}`);
+    }
   }
 
   /** « Prévenir le client » : notification multi-canal pour une caméra hors ligne. */

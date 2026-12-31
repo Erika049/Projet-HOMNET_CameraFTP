@@ -95,6 +95,8 @@ export type PortalSummary = {
   storageUsedBytes: number;
   videosTotal: number;
   videosInProgress: number;
+  /** Demandes d'export et de Protection des preuves en attente ou en cours de traitement. */
+  requestsInProgress: number;
 };
 
 export type PortalImage = {

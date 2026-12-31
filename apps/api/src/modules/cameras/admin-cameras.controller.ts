@@ -150,8 +150,12 @@ export class AdminCamerasController {
       "Caméra créée au statut en attente avec son compte de transfert ; le mot de passe n’est retourné qu’ici.",
   })
   @ApiUnprocessableEntityResponse({ description: "Données caméra invalides." })
-  create(@Body() body: unknown): Promise<CreateCameraResult> {
-    return this.service.create(parseBody(createCameraSchema, body));
+  create(
+    @Body() body: unknown,
+    @CurrentUser() user: AuthUser,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<CreateCameraResult> {
+    return this.service.create(parseBody(createCameraSchema, body), user, meta);
   }
 
   @Get(":id")
@@ -169,8 +173,13 @@ export class AdminCamerasController {
   @ApiBody({ schema: updateCameraBodySchema })
   @ApiOkResponse({ description: "Caméra mise à jour." })
   @ApiUnprocessableEntityResponse({ description: "Données caméra invalides." })
-  update(@Param("id") id: string, @Body() body: unknown): Promise<CameraItem> {
-    return this.service.update(parseId(id), parseBody(updateCameraSchema, body));
+  update(
+    @Param("id") id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: AuthUser,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<CameraItem> {
+    return this.service.update(parseId(id), parseBody(updateCameraSchema, body), user, meta);
   }
 
   @Patch(":id/status")
@@ -181,8 +190,18 @@ export class AdminCamerasController {
   @ApiBody({ schema: cameraStatusBodySchema })
   @ApiOkResponse({ description: "Statut de la caméra mis à jour." })
   @ApiUnprocessableEntityResponse({ description: "Statut caméra invalide." })
-  changeStatus(@Param("id") id: string, @Body() body: unknown): Promise<CameraItem> {
-    return this.service.changeStatus(parseId(id), parseBody(cameraStatusUpdateSchema, body));
+  changeStatus(
+    @Param("id") id: string,
+    @Body() body: unknown,
+    @CurrentUser() user: AuthUser,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<CameraItem> {
+    return this.service.changeStatus(
+      parseId(id),
+      parseBody(cameraStatusUpdateSchema, body),
+      user,
+      meta,
+    );
   }
 
   @Post(":id/transfer-account/reset-password")
@@ -191,8 +210,12 @@ export class AdminCamerasController {
   @ApiOperation({ summary: "Réinitialiser le mot de passe du compte de transfert" })
   @ApiParam({ name: "id", format: "uuid" })
   @ApiOkResponse({ description: "Nouveau mot de passe du compte de transfert." })
-  resetTransferPassword(@Param("id") id: string): Promise<CameraTransferCredentials> {
-    return this.service.resetTransferPassword(parseId(id));
+  resetTransferPassword(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthUser,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<CameraTransferCredentials> {
+    return this.service.resetTransferPassword(parseId(id), user, meta);
   }
 
   @Post(":id/ownership-transfer")

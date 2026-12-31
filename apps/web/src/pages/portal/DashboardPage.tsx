@@ -122,7 +122,7 @@ export function DashboardPage() {
         <StatCard
           label="Vidéos timelapse"
           value={formatNumber(data.videosTotal)}
-          hint={`${data.videosInProgress} génération en cours`}
+          hint={`${data.videosInProgress} génération${data.videosInProgress > 1 ? "s" : ""} en cours · ${data.requestsInProgress} demande${data.requestsInProgress > 1 ? "s" : ""} d'archive en cours`}
         />
       </SimpleGrid>
 

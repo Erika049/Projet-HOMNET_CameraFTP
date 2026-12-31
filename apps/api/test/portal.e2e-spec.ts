@@ -215,6 +215,7 @@ describe("Portail client (e2e)", () => {
       storageUsedBytes: 240_000,
       videosTotal: 0,
       videosInProgress: 0,
+      requestsInProgress: 0,
     });
     expect(summary.body.imagesToday + summary.body.imagesYesterday).toBeGreaterThanOrEqual(1);
 
@@ -350,6 +351,17 @@ describe("Portail client (e2e)", () => {
     const protections = await agent.get("/api/v1/portal/protections").expect(200);
     expect(protections.body).toHaveLength(1);
     expect(protections.body[0].id).toBe(createdProtection.body.id);
+
+    // Tableau de bord : les deux demandes apparaissent comme « en cours » (POR-02).
+    const summary = await agent.get("/api/v1/portal/summary").expect(200);
+    expect(summary.body.requestsInProgress).toBe(2);
+
+    // §14 : HOMNET est prévenu de la demande d'export (console), le client en garde la trace.
+    const notified = await ctx.prisma.notification.findMany({
+      where: { event: "export.requested", clientId },
+      select: { channel: true },
+    });
+    expect(notified.map((n) => n.channel).sort()).toEqual(["CONSOLE", "PORTAL"]);
   });
 
   it("refuse la caméra d'un autre client", async () => {
@@ -398,12 +410,18 @@ describe("Portail client (e2e)", () => {
       expect(getObject).not.toHaveBeenCalled();
 
       // Restaurée : de nouveau consultable, plus aucun jour indisponible.
-      await ctx.prisma.dayFolder.update({ where: { id: folderId }, data: { visibility: "VISIBLE" } });
+      await ctx.prisma.dayFolder.update({
+        where: { id: folderId },
+        data: { visibility: "VISIBLE" },
+      });
       const page = await agent.get("/api/v1/portal/images").expect(200);
       expect(page.body).toMatchObject({ total: 1, unavailableDays: [] });
     } finally {
       getObject.mockRestore();
-      await ctx.prisma.dayFolder.update({ where: { id: folderId }, data: { visibility: "VISIBLE" } });
+      await ctx.prisma.dayFolder.update({
+        where: { id: folderId },
+        data: { visibility: "VISIBLE" },
+      });
     }
   });
 

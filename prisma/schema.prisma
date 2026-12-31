@@ -415,6 +415,7 @@ model Notification {
   payload           Json?
   sentAt            DateTime?           @map("sent_at") @db.Timestamptz(6)
   readAt            DateTime?           @map("read_at") @db.Timestamptz(6)
+  dismissedAt       DateTime?           @map("dismissed_at") @db.Timestamptz(6) // supprimée de la cloche et de la page ; gardée dans l'historique des envois
   createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
 
   client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)

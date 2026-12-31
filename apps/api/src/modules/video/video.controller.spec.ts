@@ -3,12 +3,18 @@ import type { VideoItem } from "@camera-ftp/shared";
 import { VideoController } from "./video.controller";
 import type { VideoPresenter } from "./video.presenter";
 import type { VideoService } from "./video.service";
+import type { AuditService } from "../audit/audit.service";
+import type { AuthUser } from "../identity/auth.decorators";
+import type { RequestMeta } from "../../common/request-meta";
 
 const CLIENT_ID = "3d0f0a34-4a8a-4e9d-b9c4-9e6d8f2c4b11";
 const CAMERA_ID = "6f1c2a10-0f4a-4d1e-8b37-1a2b3c4d5e02";
 const REQUEST_ID = "0e3f4a56-6c7d-4e8f-9a0b-1c2d3e4f5a6b";
 const FROM = "2026-12-06T07:00:00.000Z";
 const TO = "2026-12-06T18:00:00.000Z";
+const USER = { id: "user-1", role: "CLIENT", displayName: "Client" } as unknown as AuthUser;
+const META = { ip: "127.0.0.1", userAgent: "jest", requestId: null } as RequestMeta;
+const audit = { recordSafely: jest.fn() };
 
 function videoItem(overrides: Partial<VideoItem> = {}): VideoItem {
   return {
@@ -55,6 +61,7 @@ function createController(
   return new VideoController(
     service as unknown as VideoService,
     presenter as unknown as VideoPresenter,
+    audit as unknown as AuditService,
   );
 }
 
@@ -112,14 +119,19 @@ describe("VideoController", () => {
     presenter.present.mockResolvedValue(item);
     const controller = createController(service, presenter);
 
-    const result = await controller.create(CLIENT_ID, {
-      cameraId: CAMERA_ID,
-      from: FROM,
-      to: TO,
-      cadence: 15,
-      name: "Grue – hier",
-      regenerate: false,
-    });
+    const result = await controller.create(
+      CLIENT_ID,
+      {
+        cameraId: CAMERA_ID,
+        from: FROM,
+        to: TO,
+        cadence: 15,
+        name: "Grue – hier",
+        regenerate: false,
+      },
+      USER,
+      META,
+    );
 
     expect(result).toEqual(item);
     expect(service.create).toHaveBeenCalledWith(CLIENT_ID, {
@@ -131,6 +143,13 @@ describe("VideoController", () => {
       regenerate: false,
     });
     expect(service.get).toHaveBeenCalledWith(CLIENT_ID, REQUEST_ID);
+    expect(audit.recordSafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "video.requested",
+        clientId: CLIENT_ID,
+        target: expect.objectContaining({ id: REQUEST_ID }),
+      }),
+    );
   });
 
   it("pagine et présente la bibliothèque", async () => {
@@ -163,7 +182,7 @@ describe("VideoController", () => {
     presenter.downloadLink.mockResolvedValue(link);
     const controller = createController(service, presenter);
 
-    await expect(controller.download(CLIENT_ID, REQUEST_ID)).resolves.toEqual(link);
+    await expect(controller.download(CLIENT_ID, REQUEST_ID, USER, META)).resolves.toEqual(link);
   });
 
   it("retourne 404 quand le fichier vidéo n'existe pas encore", async () => {
@@ -174,7 +193,7 @@ describe("VideoController", () => {
     const controller = createController(service, presenter);
 
     await expectHttpError(
-      () => controller.download(CLIENT_ID, REQUEST_ID),
+      () => controller.download(CLIENT_ID, REQUEST_ID, USER, META),
       HttpStatus.NOT_FOUND,
       "VIDEO_NOT_READY",
     );
@@ -185,8 +204,11 @@ describe("VideoController", () => {
     service.remove.mockResolvedValue(undefined);
     const controller = createController(service, createPresenterMock());
 
-    await expect(controller.remove(CLIENT_ID, REQUEST_ID)).resolves.toBeUndefined();
+    await expect(controller.remove(CLIENT_ID, REQUEST_ID, USER, META)).resolves.toBeUndefined();
     expect(service.remove).toHaveBeenCalledWith(CLIENT_ID, REQUEST_ID);
+    expect(audit.recordSafely).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "video.deleted", clientId: CLIENT_ID }),
+    );
   });
 
   it("refuse une cadence inconnue", () => {

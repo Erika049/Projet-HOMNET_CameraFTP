@@ -43,18 +43,21 @@ Fournisseurs WhatsApp et SMS, SMTP, module `audit`.
 - Routes : `GET /notifications` (cloche et page Notifications du portail ou de la console ;
   `unread=true` pour les non lues, `unread` dans la réponse = total des non lues),
   `POST /notifications/:id/read`, `POST /notifications/read-all` (portail : les siennes ;
-  console : toutes celles de la console), `GET /admin/notifications/history` (destinataires masqués).
+  console : toutes celles de la console), `DELETE /notifications/:id` et `DELETE /notifications`
+  (« Supprimer » / « Tout supprimer » : retirées de la cloche et de la page via `dismissed_at`,
+  gardées dans l'historique des envois), `GET /admin/notifications/history` (destinataires masqués).
 
 ### Événements à déclencher par les autres modules
 
-| Événement                                       | Module               | Variables attendues                                        |
-| ----------------------------------------------- | -------------------- | ---------------------------------------------------------- |
-| `camera.offline`, `camera.back_online`          | cameras (Erika)      | `cameraName`, `since` ; `dedupeKey: camera:<id>`           |
-| `camera.rate_limited`                           | ingestion (Erika)    | `cameraName`, `limit`                                      |
-| `video.ready`, `video.failed`                   | video (Lionel)       | `videoName`, `cameraName`, `period`, `warning` ou `reason` |
-| `storage.threshold`                             | subscriptions (Yvan) | `companyName`, `used`, `quota`, `percent`                  |
-| `subscription.expiring`, `subscription.expired` | subscriptions (Yvan) | `offer`, `expiresOn` ou `expiredOn`                        |
-| `export.ready`, `evidence.requested`            | retention (Yvan)     | `exportName`, `availableUntil` ou `cameraName`, `period`   |
+| Événement                                                | Module               | Variables attendues                                                 |
+| -------------------------------------------------------- | -------------------- | ------------------------------------------------------------------- |
+| `camera.offline`, `camera.back_online`                   | cameras (Erika)      | `cameraName`, `since` ; `dedupeKey: camera:<id>`                    |
+| `camera.rate_limited`                                    | ingestion (Erika)    | `cameraName`, `limit`                                               |
+| `video.ready`, `video.failed`                            | video (Lionel)       | `videoName`, `cameraName`, `period`, `warning` ou `reason`          |
+| `storage.threshold`                                      | subscriptions (Yvan) | `companyName`, `used`, `quota`, `percent`                           |
+| `subscription.expiring`, `subscription.expired`          | subscriptions (Yvan) | `offer`, `expiresOn` ou `expiredOn`                                 |
+| `export.requested`, `export.approved`, `export.rejected` | portal / admin       | `cameraName`, `period`, `reason` (refus)                            |
+| `export.ready`, `export.failed`, `evidence.requested`    | exports / portal     | `exportName`, `availableUntil` ou `reason` ; `cameraName`, `period` |
 
 ```ts
 await this.notifications.notify({

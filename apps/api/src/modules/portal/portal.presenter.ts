@@ -75,6 +75,7 @@ export class PortalPresenter {
       storageUsedBytes: record.storageUsedBytes,
       videosTotal: record.videosTotal,
       videosInProgress: record.videosInProgress,
+      requestsInProgress: record.requestsInProgress,
     };
   }
 

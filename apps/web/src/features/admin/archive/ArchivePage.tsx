@@ -38,6 +38,7 @@ import { consoleApi } from "../../../lib/api/console";
 import { clientsApi } from "../../../lib/api/identity";
 import { formatBytes, formatDate } from "../../../lib/format";
 import { can, useSession } from "../../../lib/session";
+import { POLL_IDLE_MS } from "../../../lib/polling";
 
 const STAGE_LABELS: Record<RetentionStage, string> = {
   CURRENT: "Courant",
@@ -131,6 +132,8 @@ export function ArchivePage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "archives", page, clientId, cameraId, stage, dateTab],
+    // Étapes de conservation avancées par le moteur (chaque heure), compression, suppression.
+    refetchInterval: POLL_IDLE_MS,
     queryFn: () =>
       consoleApi.folders({
         page,

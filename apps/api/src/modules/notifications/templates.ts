@@ -251,6 +251,34 @@ export const EVENT_TEMPLATES: Record<NotificationEvent, EventTemplate> = {
       text: `Les images de l'espace « ${v(p.companyName)} » seront supprimées définitivement le ${v(p.deletionOn)}. Contactez HOMNET avant cette date pour en demander l'export.`,
     }),
   },
+  "export.requested": {
+    clientChannels: ["PORTAL"],
+    console: true,
+    render: (p) => ({
+      subject: `Demande d'export reçue : ${v(p.cameraName)}`,
+      text: `Demande d'export des images de « ${v(p.cameraName)} » (${v(p.period)}). Elle est en attente de validation par HOMNET ; vous serez prévenu de la décision.`,
+    }),
+  },
+  "export.approved": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: `Demande d'export validée : ${v(p.cameraName)}`,
+      text:
+        `Votre demande d'export des images de « ${v(p.cameraName)} » (${v(p.period)}) est validée. L'archive est en préparation : vous serez prévenu dès qu'elle sera téléchargeable.` +
+        SIGNATURE,
+    }),
+  },
+  "export.rejected": {
+    clientChannels: ["EMAIL", "PORTAL"],
+    console: false,
+    render: (p) => ({
+      subject: `Demande d'export refusée : ${v(p.cameraName)}`,
+      text:
+        `Votre demande d'export des images de « ${v(p.cameraName)} » (${v(p.period)}) n'a pas été acceptée : ${v(p.reason)}.` +
+        SIGNATURE,
+    }),
+  },
   "export.ready": {
     clientChannels: ["EMAIL", "PORTAL"],
     console: false,
