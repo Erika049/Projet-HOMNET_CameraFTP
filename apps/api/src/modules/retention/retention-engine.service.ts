@@ -1,8 +1,9 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
-import { PORTAL_RETENTION_STANDARD_DAYS } from "@camera-ftp/shared";
+import { Injectable, Logger } from "@nestjs/common";
+import { PORTAL_RETENTION_STANDARD_DAYS, type RetentionAutoArchiveMode } from "@camera-ftp/shared";
 import type { Prisma, RetentionStage } from "@prisma/client";
 import { SYSTEM_META } from "../../common/request-meta";
-import { APP_CONFIG, type AppConfig } from "../../config/app-config";
+import { PlatformSettingsService } from "../../common/settings/platform-settings.service";
+import { readRetentionSettings } from "../../common/settings/retention-settings";
 import { PrismaService } from "../../database/prisma.service";
 import { AuditService, SYSTEM_ACTOR } from "../audit/audit.service";
 
@@ -13,6 +14,34 @@ const PAGE = 500;
 
 /** Étapes que le moteur fait encore évoluer ; GRACE et DELETED sont terminales pour lui. */
 const OPEN_STAGES: RetentionStage[] = ["CURRENT", "EXTENDED", "END_OF_RETENTION"];
+const STAGE_ORDER: RetentionStage[] = [
+  "CURRENT",
+  "EXTENDED",
+  "END_OF_RETENTION",
+  "GRACE",
+  "DELETED",
+];
+
+/**
+ * Étape à partir de laquelle un dossier est archivé automatiquement (Paramètres → Conservation) :
+ * sortie de l'accès client, entrée dans le délai de grâce, ou jamais.
+ */
+export function autoArchiveFrom(mode: RetentionAutoArchiveMode): RetentionStage | null {
+  if (mode === "end_of_retention") return "END_OF_RETENTION";
+  if (mode === "grace_end") return "GRACE";
+  return null;
+}
+
+/** Vrai si un dossier qui avance de `from` à `to` atteint l'étape d'archivage automatique. */
+export function reachesArchiveStage(
+  from: RetentionStage,
+  to: RetentionStage,
+  archiveFrom: RetentionStage | null,
+): boolean {
+  if (!archiveFrom) return false;
+  const rank = (stage: RetentionStage) => STAGE_ORDER.indexOf(stage);
+  return rank(to) > rank(from) && rank(to) >= rank(archiveFrom);
+}
 
 export interface RetentionPlan {
   retentionDays: number;
@@ -34,6 +63,11 @@ export interface FolderSchedule {
   graceStartsAt: Date;
 }
 
+/** Fin du jour J`dayNumber` d'un dossier du jour J0 (`day`, colonne DATE) : minuit à Douala. */
+export function endOfDayNumber(day: Date, dayNumber: number): Date {
+  return new Date(day.getTime() - DOUALA_OFFSET_MS + (dayNumber + 1) * DAY_MS);
+}
+
 /**
  * Échéances d'un dossier du jour J0 selon l'offre du client (cahier des charges §10.2, PC-1).
  * `day` est la date du dossier (colonne DATE, jour de réception à Douala) ; la fin de
@@ -46,8 +80,7 @@ export function folderSchedule(
   retentionEndsAt: Date,
   graceDays: number,
 ): FolderSchedule {
-  const start = day.getTime() - DOUALA_OFFSET_MS;
-  const endOf = (dayNumber: number) => new Date(start + (dayNumber + 1) * DAY_MS);
+  const endOf = (dayNumber: number) => endOfDayNumber(day, dayNumber);
   const currentUntil = endOf(plan.retentionDays);
   const extendedUntil =
     plan.extendedRetentionDays > 0 ? endOf(plan.retentionDays + plan.extendedRetentionDays) : null;
@@ -80,6 +113,8 @@ export interface RetentionRunResult {
   advanced: number;
   /** Dossiers entrés dans le délai de grâce. */
   graced: number;
+  /** Dossiers archivés automatiquement (visibilité « Archivé »). */
+  archived: number;
   /** Clients dont le traitement a échoué (repris au passage suivant). */
   failedClients: number;
 }
@@ -97,6 +132,7 @@ interface Transition {
   from: RetentionStage;
   to: RetentionStage;
   folders: number;
+  archived: number;
   firstDay: string;
   lastDay: string;
 }
@@ -108,7 +144,11 @@ interface Transition {
  * client (une montée en gamme rouvre la conservation étendue, une baisse la referme, §13.3,
  * comme le fait déjà le portail) puis fait évoluer l'étape. L'entrée dans le délai de grâce fixe
  * `graceEndsAt` = fin de conservation ; le dossier n'en ressort plus. La suppression
- * définitive à l'issue de la grâce relève de CON-04 / CON-07.
+ * définitive à l'issue de la grâce relève de RetentionDeletionService (CON-04 / CON-07).
+ *
+ * Paramètres → Conservation : durée du délai de grâce (30 jours par défaut, PC-7) et
+ * archivage automatique (un dossier visible passe « Archivé » en atteignant l'étape choisie ;
+ * un dossier masqué par HOMNET le reste).
  *
  * Idempotent : chaque mise à jour est conditionnée à l'étape relue, deux passages concurrents
  * ne journalisent pas deux fois. L'échec d'un client n'interrompt pas les autres.
@@ -120,22 +160,36 @@ export class RetentionEngineService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly settings: PlatformSettingsService,
   ) {}
 
-  async run(now = new Date()): Promise<RetentionRunResult> {
-    const result: RetentionRunResult = { examined: 0, advanced: 0, graced: 0, failedClients: 0 };
+  /** `clientIds` : limite le passage à ces clients (relance ciblée, tests). */
+  async run(now = new Date(), scope: { clientIds?: string[] } = {}): Promise<RetentionRunResult> {
+    const result: RetentionRunResult = {
+      examined: 0,
+      advanced: 0,
+      graced: 0,
+      archived: 0,
+      failedClients: 0,
+    };
+    const { gracePeriodDays, autoArchive } = await readRetentionSettings(this.settings);
+    const options = { graceDays: gracePeriodDays, archiveFrom: autoArchiveFrom(autoArchive) };
     const clients = await this.prisma.dayFolder.findMany({
-      where: { deletedAt: null, retentionStage: { in: OPEN_STAGES } },
+      where: {
+        deletedAt: null,
+        retentionStage: { in: OPEN_STAGES },
+        ...(scope.clientIds ? { clientId: { in: scope.clientIds } } : {}),
+      },
       select: { clientId: true },
       distinct: ["clientId"],
     });
     for (const { clientId } of clients) {
       try {
-        const partial = await this.advanceClient(clientId, now);
+        const partial = await this.advanceClient(clientId, now, options);
         result.examined += partial.examined;
         result.advanced += partial.advanced;
         result.graced += partial.graced;
+        result.archived += partial.archived;
       } catch (error) {
         result.failedClients += 1;
         this.logger.error(
@@ -150,7 +204,7 @@ export class RetentionEngineService {
    * Offre de référence du client : celle de son dernier abonnement, la même règle que le
    * portail pour sa fenêtre de consultation (sinon conservation standard).
    */
-  private async planOf(clientId: string): Promise<{ plan: RetentionPlan; name: string | null }> {
+  async planOf(clientId: string): Promise<{ plan: RetentionPlan; name: string | null }> {
     const subscription = await this.prisma.subscription.findFirst({
       where: { clientId },
       orderBy: { startsAt: "desc" },
@@ -172,10 +226,10 @@ export class RetentionEngineService {
   private async advanceClient(
     clientId: string,
     now: Date,
+    { graceDays, archiveFrom }: { graceDays: number; archiveFrom: RetentionStage | null },
   ): Promise<Omit<RetentionRunResult, "failedClients">> {
     const { plan, name: planName } = await this.planOf(clientId);
-    const graceDays = this.config.GRACE_PERIOD_DAYS;
-    const totals = { examined: 0, advanced: 0, graced: 0 };
+    const totals = { examined: 0, advanced: 0, graced: 0, archived: 0 };
     let cursor: string | undefined;
 
     for (;;) {
@@ -217,6 +271,7 @@ export class RetentionEngineService {
         const applied = await this.prisma.$transaction(async (db) => {
           const transitions = new Map<string, Transition>();
           let graced = 0;
+          let archived = 0;
           for (const { folder, schedule, stage } of changes) {
             const data: Prisma.DayFolderUpdateManyMutationInput = {
               currentUntil: schedule.currentUntil,
@@ -230,11 +285,21 @@ export class RetentionEngineService {
             });
             if (updated.count !== 1 || stage === folder.retentionStage) continue;
             if (stage === "GRACE") graced += 1;
+            let archivedNow = 0;
+            if (reachesArchiveStage(folder.retentionStage, stage, archiveFrom)) {
+              const archive = await db.dayFolder.updateMany({
+                where: { id: folder.id, visibility: "VISIBLE" },
+                data: { visibility: "ARCHIVED" },
+              });
+              archivedNow = archive.count;
+              archived += archivedNow;
+            }
             const key = `${folder.retentionStage}>${stage}`;
             const day = folder.day.toISOString().slice(0, 10);
             const entry = transitions.get(key);
             if (entry) {
               entry.folders += 1;
+              entry.archived += archivedNow;
               if (day < entry.firstDay) entry.firstDay = day;
               if (day > entry.lastDay) entry.lastDay = day;
             } else {
@@ -242,6 +307,7 @@ export class RetentionEngineService {
                 from: folder.retentionStage,
                 to: stage,
                 folders: 1,
+                archived: archivedNow,
                 firstDay: day,
                 lastDay: day,
               });
@@ -261,10 +327,11 @@ export class RetentionEngineService {
             );
           }
           const advanced = [...transitions.values()].reduce((sum, t) => sum + t.folders, 0);
-          return { advanced, graced };
+          return { advanced, graced, archived };
         });
         totals.advanced += applied.advanced;
         totals.graced += applied.graced;
+        totals.archived += applied.archived;
       }
       if (folders.length < PAGE) break;
     }

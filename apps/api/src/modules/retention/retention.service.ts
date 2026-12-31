@@ -114,16 +114,15 @@ export class RetentionAdminService {
   ): Promise<ArchiveFolder> {
     const folder = await this.prisma.dayFolder.findUnique({
       where: { id: folderId },
-      include: { camera: { select: { id: true, name: true } }, client: { select: { id: true, name: true } } },
+      include: {
+        camera: { select: { id: true, name: true } },
+        client: { select: { id: true, name: true } },
+      },
     });
     if (!folder || folder.deletedAt) {
       throw notFound("FOLDER_NOT_FOUND", "Dossier introuvable.");
     }
-    if (
-      folder.visibility === "ARCHIVED" &&
-      action !== "RESTORE" &&
-      action !== "SHOW"
-    ) {
+    if (folder.visibility === "ARCHIVED" && action !== "RESTORE" && action !== "SHOW") {
       throw unprocessable(
         "FOLDER_ARCHIVED",
         "Le dossier est archivé : restauration requise avant cette action.",

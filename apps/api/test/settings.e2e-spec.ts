@@ -157,6 +157,36 @@ describe("Paramètres de réception (e2e)", () => {
     await superAdmin.patch(`/api/v1/admin/settings/${key}`).send({ value: 60 }).expect(200);
   });
 
+  it("conservation : délai de grâce, archivage et contrôle des exports validés côté serveur", async () => {
+    // Lignes insérées par la migration 20261231130000_retention_settings. Les valeurs valides
+    // envoyées sont les valeurs par défaut : les e2e du moteur tournent en parallèle.
+    const valid: [string, unknown][] = [
+      ["retention.grace_period_days", 30],
+      ["retention.auto_archive", "end_of_retention"],
+      ["retention.check_pending_requests", true],
+    ];
+    for (const [key, value] of valid) {
+      const res = await superAdmin
+        .patch(`/api/v1/admin/settings/${key}`)
+        .send({ value })
+        .expect(200);
+      expect(res.body).toMatchObject({ key, value });
+    }
+    const invalid: [string, unknown][] = [
+      ["retention.grace_period_days", 10],
+      ["retention.grace_period_days", "30"],
+      ["retention.auto_archive", "toujours"],
+      ["retention.check_pending_requests", "non"],
+    ];
+    for (const [key, value] of invalid) {
+      const res = await superAdmin
+        .patch(`/api/v1/admin/settings/${key}`)
+        .send({ value })
+        .expect(400);
+      expect(res.body.code).toBe("VALIDATION_ERROR");
+    }
+  });
+
   it("réservé au super-administrateur : un administrateur reçoit 403", async () => {
     await admin.get("/api/v1/admin/settings").expect(403);
     await admin

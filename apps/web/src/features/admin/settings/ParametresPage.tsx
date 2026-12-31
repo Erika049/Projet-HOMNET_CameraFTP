@@ -27,6 +27,7 @@ import {
   RECEPTION_QUARANTINE_RETENTION_DAYS,
   RECEPTION_SETTINGS,
   RETENTION_COMPRESSION_QUALITY,
+  RETENTION_GRACE_PERIOD_OPTIONS,
   RETENTION_SETTINGS,
   SETTING_VALUE_SCHEMAS,
 } from "@camera-ftp/shared";
@@ -217,31 +218,40 @@ const RECEPTION_FIELDS: FieldDef[] = [
 
 const RETENTION_FIELDS: FieldDef[] = [
   {
-    key: "retention.grace_period_days",
+    key: RETENTION_SETTINGS.gracePeriodDays,
     label: "Délai de grâce avant suppression",
     kind: "select",
-    options: [
-      { value: "7", label: "7 jours" },
-      { value: "15", label: "15 jours" },
-      { value: "30", label: "30 jours" },
-    ],
+    options: RETENTION_GRACE_PERIOD_OPTIONS.map((days) => ({
+      value: String(days),
+      label: `${days} jours`,
+    })),
     parse: toNumber,
+    hint: "Derniers jours des 97 de conservation : dossier invisible pour le client, exportable par HOMNET, puis supprimé. 30 jours selon la décision HOMNET (PC-7).",
   },
   {
-    key: "retention.auto_archive",
+    key: RETENTION_SETTINGS.autoArchive,
     label: "Archivage automatique",
     kind: "select",
     options: [
-      { value: "end_of_retention", label: "À la fin de la conservation" },
-      { value: "grace_end", label: "Fin du délai de grâce" },
+      { value: "end_of_retention", label: "À la sortie de l'accès client" },
+      { value: "grace_end", label: "Au début du délai de grâce" },
       { value: "never", label: "Jamais" },
     ],
+    hint: "Passe le dossier en « Archivé » à l'étape choisie. Un dossier masqué le reste.",
   },
   {
-    key: "retention.check_pending_requests",
+    key: RETENTION_SETTINGS.checkPendingRequests,
     label: "Vérifier les exports et preuves avant suppression",
     kind: "toggle",
-    hint: "Bloque la suppression d'un dossier concerné par une demande en cours",
+    hint: "Reporte la suppression d'un dossier tant qu'un export est en cours sur sa période. Les protections des preuves sont toujours respectées, même désactivé.",
+  },
+  {
+    key: RETENTION_SETTINGS.compressionQuality,
+    label: "Qualité des images compressées",
+    kind: "number",
+    min: RETENTION_COMPRESSION_QUALITY.min,
+    max: RETENTION_COMPRESSION_QUALITY.max,
+    hint: `Qualité JPEG (${RETENTION_COMPRESSION_QUALITY.min} à ${RETENTION_COMPRESSION_QUALITY.max}) de la copie qui remplace l'original quand un dossier sort de l'accès du client. Résolution conservée ; images sous protection des preuves ou en cours d'export laissées intactes.`,
   },
   {
     key: RETENTION_SETTINGS.compressionQuality,
@@ -525,6 +535,8 @@ function FieldInput({
         value={toString(value) || null}
         onChange={(v) => onChange(def.parse ? def.parse(v ?? "") : (v ?? ""))}
         allowDeselect={false}
+        description={def.hint}
+        inputWrapperOrder={["label", "input", "description", "error"]}
       />
     );
   }

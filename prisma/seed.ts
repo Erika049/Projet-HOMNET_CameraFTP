@@ -153,8 +153,8 @@ async function upsertSettings(): Promise<void> {
     },
     {
       key: "retention.grace_period_days",
-      value: 7,
-      description: "Délai de grâce avant suppression (jours)",
+      value: 30,
+      description: "Délai de grâce avant suppression, inclus dans les 97 jours (jours, PC-7)",
     },
     {
       key: "retention.auto_archive",

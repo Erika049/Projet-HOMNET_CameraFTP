@@ -434,9 +434,41 @@ export const receptionAllowedFormatsSchema = z
 
 export const RETENTION_SETTINGS = {
   compressionQuality: "retention.compression_quality",
+  gracePeriodDays: "retention.grace_period_days",
+  autoArchive: "retention.auto_archive",
+  checkPendingRequests: "retention.check_pending_requests",
 } as const;
 
-export const RETENTION_DEFAULTS = { compressionQuality: 60 };
+/**
+ * Archivage automatique d'un dossier (visibilité « Archivé », CDC §10.4) par le moteur de
+ * conservation : à sa sortie de l'accès client, à son entrée dans le délai de grâce, ou jamais.
+ */
+export const RETENTION_AUTO_ARCHIVE_MODES = ["end_of_retention", "grace_end", "never"] as const;
+export type RetentionAutoArchiveMode = (typeof RETENTION_AUTO_ARCHIVE_MODES)[number];
+
+/** Délais de grâce proposés, inclus dans les 97 jours de conservation (PC-1, PC-7 : 30). */
+export const RETENTION_GRACE_PERIOD_OPTIONS = [7, 15, 30] as const;
+
+export const RETENTION_DEFAULTS = {
+  compressionQuality: 60,
+  gracePeriodDays: 30,
+  autoArchive: "end_of_retention" as RetentionAutoArchiveMode,
+  checkPendingRequests: true,
+};
+
+export const retentionGracePeriodSchema = z
+  .number("Délai invalide.")
+  .refine(
+    (days) => (RETENTION_GRACE_PERIOD_OPTIONS as readonly number[]).includes(days),
+    `Délai de grâce : ${RETENTION_GRACE_PERIOD_OPTIONS.join(", ")} jours.`,
+  );
+
+export const retentionAutoArchiveSchema = z.enum(
+  RETENTION_AUTO_ARCHIVE_MODES,
+  "Mode d'archivage inconnu.",
+);
+
+export const retentionCheckPendingRequestsSchema = z.boolean("Valeur invalide.");
 
 /**
  * Qualité JPEG de la copie compressée qui remplace l'original quand un dossier sort de l'accès
@@ -500,6 +532,9 @@ export const SETTING_VALUE_SCHEMAS: Record<string, z.ZodType> = {
   [CAMERA_ACTIVITY_SETTINGS.offlineMissedCaptures]: cameraOfflineMissedCapturesSchema,
   [CAMERA_ACTIVITY_SETTINGS.offlineMinMinutes]: cameraOfflineMinMinutesSchema,
   [RETENTION_SETTINGS.compressionQuality]: retentionCompressionQualitySchema,
+  [RETENTION_SETTINGS.gracePeriodDays]: retentionGracePeriodSchema,
+  [RETENTION_SETTINGS.autoArchive]: retentionAutoArchiveSchema,
+  [RETENTION_SETTINGS.checkPendingRequests]: retentionCheckPendingRequestsSchema,
 };
 
 // --- Recherche globale (ADM-03, §11.3) ------------------------------------------
