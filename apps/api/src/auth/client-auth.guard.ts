@@ -3,8 +3,8 @@ import {
   type CanActivate,
   type ExecutionContext,
   Injectable,
-  UnauthorizedException,
 } from "@nestjs/common";
+import { unauthorized } from "../common/errors";
 
 export type ClientPrincipal = {
   clientId: string;
@@ -27,10 +27,7 @@ export class ClientAuthGuard implements CanActivate {
       typeof user.clientId !== "string" ||
       user.clientId.length === 0
     ) {
-      throw new UnauthorizedException({
-        code: "AUTH_REQUIRED",
-        message: "Vous devez être connecté pour accéder à cet espace.",
-      });
+      throw unauthorized("AUTH_REQUIRED", "Vous devez être connecté pour accéder à cet espace.");
     }
 
     return true;

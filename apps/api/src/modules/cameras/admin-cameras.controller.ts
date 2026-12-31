@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -8,10 +7,9 @@ import {
   Patch,
   Post,
   Query,
-  UnprocessableEntityException,
   HttpStatus,
 } from "@nestjs/common";
-import { AppException } from "../../common/errors";
+import { AppException, unprocessable } from "../../common/errors";
 import {
   CAMERA_SORT_FIELDS,
   cameraSortSchema,
@@ -288,10 +286,7 @@ function parseStatus(value: string | undefined): CameraStatus | undefined {
   if (value === undefined || value === "") return undefined;
   const parsed = cameraStatusSchema.safeParse(value);
   if (!parsed.success) {
-    throw new UnprocessableEntityException({
-      code: "INVALID_CAMERA_STATUS",
-      message: "Le statut caméra demandé est invalide.",
-    });
+    throw unprocessable("INVALID_CAMERA_STATUS", "Le statut caméra demandé est invalide.");
   }
   return parsed.data;
 }
@@ -303,10 +298,11 @@ function parseOptionalId(value: string | undefined): string | undefined {
 
 function parseId(value: string): string {
   if (!UUID_PATTERN.test(value)) {
-    throw new BadRequestException({
-      code: "INVALID_CAMERA_ID",
-      message: "L’identifiant de la caméra est invalide.",
-    });
+    throw new AppException(
+      "INVALID_CAMERA_ID",
+      "L’identifiant de la caméra est invalide.",
+      HttpStatus.BAD_REQUEST,
+    );
   }
   return value;
 }
@@ -316,10 +312,10 @@ function positiveInteger(value: string | undefined, fallback: number): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function invalidRequest(error: ZodError): UnprocessableEntityException {
-  return new UnprocessableEntityException({
-    code: "INVALID_CAMERA_REQUEST",
-    message: "Les paramètres de la caméra sont invalides.",
-    details: error.issues,
-  });
+function invalidRequest(error: ZodError): AppException {
+  return unprocessable(
+    "INVALID_CAMERA_REQUEST",
+    "Les paramètres de la caméra sont invalides.",
+    error.issues,
+  );
 }
