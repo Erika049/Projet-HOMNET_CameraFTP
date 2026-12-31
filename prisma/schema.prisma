@@ -245,6 +245,7 @@ model Client {
   accessEndsAt           DateTime?    @map("access_ends_at") @db.Timestamptz(6) // résiliation + 30 jours
   exportEndsAt           DateTime?    @map("export_ends_at") @db.Timestamptz(6) // fin de la fenêtre d'export, puis suppression
   terminatedAt           DateTime?    @map("terminated_at") @db.Timestamptz(6)
+  imagesPurgedAt         DateTime?    @map("images_purged_at") @db.Timestamptz(6) // images supprimées à la fin de la fenêtre d'export (PC-9)
   notes                  String? // commentaire interne HOMNET
   createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -748,6 +749,7 @@ model ExportRequest {
   reason          String?
   status          ExportStatus @default(REQUESTED)
   rejectionReason String?      @map("rejection_reason") @db.VarChar(255)
+  failureReason   String?      @map("failure_reason") @db.VarChar(255) // échec de génération (CON-05)
   objectKey       String?      @map("object_key") @db.VarChar(400) // archive ZIP dans MinIO
   sizeBytes       BigInt?      @map("size_bytes")
   reviewedAt      DateTime?    @map("reviewed_at") @db.Timestamptz(6)

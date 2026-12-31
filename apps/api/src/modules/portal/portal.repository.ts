@@ -273,21 +273,14 @@ export class PortalRepository {
     });
   }
 
-  countImagesInPeriod(
-    clientId: string,
-    cameraId: string,
-    from: Date,
-    to: Date,
-    retentionStart: Date,
-  ): Promise<number> {
+  /**
+   * Images encore conservées sur la période, y compris celles qui ne sont plus dans l'espace
+   * courant du client (dossiers archivés, au-delà de J7 ou J37) : ce sont précisément celles
+   * qu'un export permet de récupérer (cahier des charges §10.6, CON-05).
+   */
+  countImagesInPeriod(clientId: string, cameraId: string, from: Date, to: Date): Promise<number> {
     return this.prisma.image.count({
-      where: {
-        clientId,
-        cameraId,
-        ...CLIENT_VISIBLE_IMAGE,
-        capturedAt: { gte: from, lte: to },
-        receivedAt: { gte: retentionStart },
-      },
+      where: { clientId, cameraId, status: "AVAILABLE", capturedAt: { gte: from, lte: to } },
     });
   }
 

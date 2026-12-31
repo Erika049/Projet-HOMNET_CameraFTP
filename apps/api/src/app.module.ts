@@ -15,6 +15,7 @@ import { IngestionModule } from "./modules/ingestion/ingestion.module";
 import { IdentityModule } from "./modules/identity/identity.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PortalModule } from "./modules/portal/portal.module";
+import { ExportsModule } from "./modules/exports/exports.module";
 import { PurgesModule } from "./modules/purges/purges.module";
 import { RetentionModule } from "./modules/retention/retention.module";
 import { SubscriptionsModule } from "./modules/subscriptions/subscriptions.module";
@@ -38,6 +39,7 @@ import { VideoModule } from "./modules/video/video.module";
     RetentionModule,
     SubscriptionsModule,
     PurgesModule,
+    ExportsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: HttpErrorFilter }],

@@ -1,4 +1,6 @@
 import type {
+  AdminExportCreateInput,
+  DownloadLink,
   ArchiveFolderPage,
   ArchiveFolderQuery,
   ArchiveVisibilityAction,
@@ -114,6 +116,9 @@ export const consoleApi = {
     api<void>(`/admin/requests/exports/${id}/approve`, { method: "POST" }),
   rejectExport: (id: string, reason: string) =>
     api<void>(`/admin/requests/exports/${id}/reject`, { method: "POST", body: { reason } }),
+  createExport: (body: AdminExportCreateInput) =>
+    api<{ id: string }>("/admin/requests/exports", { method: "POST", body }),
+  exportDownloadLink: (id: string) => api<DownloadLink>(`/admin/requests/exports/${id}/download`),
   validateEvidence: (id: string, body: EvidenceValidateInput) =>
     api<void>(`/admin/requests/evidence/${id}/validate`, { method: "POST", body }),
   approveEvidenceRenewal: (id: string, body: EvidenceRenewalInput) =>

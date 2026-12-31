@@ -94,6 +94,22 @@ de la fréquence de capture de la caméra.
    (détail : `apps/worker/src/queues/retention/README.md`).
 3. Avant toute suppression, elle vérifie les exports en cours et les protections de preuves.
 4. Masquer, archiver, restaurer et supprimer sont des opérations distinctes et tracées.
+5. Les images d'un client résilié sont supprimées à la fin de sa fenêtre d'export (accès fermé
+   à J+30 de la résiliation, export possible jusqu'à J+60), avec les mêmes contrôles.
+
+## 7 bis. Flux : exports d'archives (CON-05, PC-9)
+
+1. Le client demande un export depuis son portail ; HOMNET le valide ou le refuse. HOMNET peut
+   aussi créer un export depuis la console, validé d'office : pour un client actif, ou pour un
+   client résilié ou expiré pendant sa fenêtre d'export (30 jours après la fermeture de l'accès,
+   90 jours après l'expiration, J+30 pour les anciennes images d'une caméra transférée).
+2. Une tâche planifiée de l'API (chaque minute, verrou Redis) génère les demandes validées une à
+   une : ZIP construit en flux vers MinIO (`<espace client>/exports/<demande>.zip`), avec un
+   manifeste CSV (dates, empreinte SHA-256 de l'original, copie compressée ou non).
+3. L'archive est téléchargeable 7 jours par lien signé (portail et console), puis supprimée.
+4. Sans image conservée sur la période ou en cas d'erreur, la demande passe en échec avec son
+   motif. Création, génération, échec, remise et expiration sont journalisées ; le client est
+   notifié (détail : `apps/worker/src/queues/exports/README.md`).
 
 Règles de référence :
 

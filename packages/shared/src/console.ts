@@ -186,7 +186,74 @@ export interface DemandeItem {
   reason: string | null;
   /** Protection des preuves (kind EVIDENCE) : durée, paiement et renouvellement ; null sinon. */
   evidence: DemandeEvidence | null;
+  /** Export d'archive (kind EXPORT) : origine et archive générée ; null sinon. */
+  export: DemandeExport | null;
 }
+
+// --- Exports d'archives (CON-05, cahier des charges §10.6, PC-9) -------------------
+
+/** Durée pendant laquelle une archive générée reste téléchargeable (décision du 2026-12-31). */
+export const EXPORT_DOWNLOAD_DAYS = 7;
+/** Fenêtre d'export après expiration d'un abonnement (PC-9). */
+export const EXPORT_WINDOW_AFTER_EXPIRATION_DAYS = 90;
+/** Période maximale d'un export, en jours (images conservées 97 jours au plus). */
+export const EXPORT_MAX_PERIOD_DAYS = 90;
+
+export const EXPORT_ORIGINS = [
+  "CLIENT_REQUEST",
+  "ADMIN",
+  "TERMINATION",
+  "EXPIRATION",
+  "OWNERSHIP_TRANSFER",
+] as const;
+export type ExportOrigin = (typeof EXPORT_ORIGINS)[number];
+
+export const EXPORT_ORIGIN_LABELS: Record<ExportOrigin, string> = {
+  CLIENT_REQUEST: "Demande du client",
+  ADMIN: "Créé par HOMNET",
+  TERMINATION: "Après résiliation (30 jours)",
+  EXPIRATION: "Après expiration (90 jours)",
+  OWNERSHIP_TRANSFER: "Caméra transférée",
+};
+
+export interface DemandeExport {
+  origin: ExportOrigin;
+  originLabel: string;
+  readyAt: string | null;
+  downloadUntil: string | null;
+  sizeBytes: number | null;
+  /** Archive prête et non expirée : téléchargeable depuis la console. */
+  downloadable: boolean;
+  failureReason: string | null;
+}
+
+/** Création d'un export par HOMNET pour un client (PC-9), validé d'office. */
+export const adminExportCreateSchema = z
+  .object({
+    clientId: z.uuid("Client requis."),
+    cameraId: z.uuid("Caméra invalide.").nullable(),
+    from: z.iso.datetime({ offset: true, error: "Date de début invalide." }),
+    to: z.iso.datetime({ offset: true, error: "Date de fin invalide." }),
+    reason: z
+      .string()
+      .trim()
+      .min(5, "Précisez le motif (5 caractères au moins).")
+      .max(500, "500 caractères au plus."),
+  })
+  .superRefine((input, ctx) => {
+    const from = Date.parse(input.from);
+    const to = Date.parse(input.to);
+    if (to <= from) {
+      ctx.addIssue({ code: "custom", path: ["to"], message: "La fin doit suivre le début." });
+    } else if (to - from > EXPORT_MAX_PERIOD_DAYS * 86_400_000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["to"],
+        message: `La période ne peut pas dépasser ${EXPORT_MAX_PERIOD_DAYS} jours.`,
+      });
+    }
+  });
+export type AdminExportCreateInput = z.infer<typeof adminExportCreateSchema>;
 
 export interface DemandeEvidence {
   protectedUntil: string | null;

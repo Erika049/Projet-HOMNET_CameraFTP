@@ -63,6 +63,16 @@ MinIO : image, vignette, copie ; puis lignes `images`), après trois contrôles 
 Le dossier soldé passe à `DELETED` (`deleted_at`, compteurs à zéro) ; chaque suppression est
 journalisée (`retention.folder_deleted`).
 
+## Client résilié : suppression en fin de fenêtre d'export (PC-9)
+
+`apps/api/src/modules/retention/termination-purge.service.ts`, exécutée chaque heure après la
+suppression des dossiers. L'accès d'un client résilié est fermé 30 jours après la résiliation ;
+ses images restent 30 jours de plus pour un export à sa demande (`clients.export_ends_at`),
+puis toutes ses images sont supprimées, sans délai supplémentaire. Mêmes contrôles que
+ci-dessus (exports en cours selon le réglage, protections toujours respectées). Les dossiers
+vidés passent à `DELETED` ; `clients.images_purged_at` marque la purge terminée. Chaque passage
+qui supprime est journalisé (`client.images_purged`, résultat `PARTIAL` ou `PURGED`).
+
 ## Réglages (Paramètres → Conservation et suppression)
 
 | Clé                                | Défaut             | Effet                                                                                |
