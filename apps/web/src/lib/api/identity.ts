@@ -14,6 +14,7 @@ import type {
   OtpChallengeResponse,
   OtpChannel,
   Paginated,
+  NotificationsDeleted,
   NotificationsReadAll,
   PortalNotification,
   SessionUser,
@@ -174,4 +175,6 @@ export const notificationsApi = {
     }),
   markRead: (id: string) => api<void>(`/notifications/${id}/read`, { method: "POST" }),
   markAllRead: () => api<NotificationsReadAll>("/notifications/read-all", { method: "POST" }),
+  remove: (id: string) => api<void>(`/notifications/${id}`, { method: "DELETE" }),
+  removeAll: () => api<NotificationsDeleted>("/notifications", { method: "DELETE" }),
 };

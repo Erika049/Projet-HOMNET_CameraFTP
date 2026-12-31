@@ -40,6 +40,9 @@ import {
 import type { ZodError } from "zod";
 import { ClientAuthGuard, CurrentClientId } from "../../auth/client-auth.guard";
 import { AppException, notFound, unprocessable } from "../../common/errors";
+import { ReqMeta, type RequestMeta } from "../../common/request-meta";
+import { AuditService } from "../audit/audit.service";
+import { actorOf, type AuthUser, CurrentUser } from "../identity/auth.decorators";
 import { VideoPresenter } from "./video.presenter";
 import { VideoService } from "./video.service";
 
@@ -140,6 +143,7 @@ export class VideoController {
   constructor(
     private readonly service: VideoService,
     private readonly presenter: VideoPresenter,
+    private readonly audit: AuditService,
   ) {}
 
   @Get("preview")
@@ -168,9 +172,30 @@ export class VideoController {
     schema: videoItemSchema,
   })
   @ApiUnprocessableEntityResponse({ description: "Demande invalide ou quota atteint." })
-  async create(@CurrentClientId() clientId: string, @Body() body: unknown): Promise<VideoItem> {
-    const created = await this.service.create(clientId, parseCreateInput(body));
-    return this.presenter.present(await this.service.get(clientId, created.id));
+  async create(
+    @CurrentClientId() clientId: string,
+    @Body() body: unknown,
+    @CurrentUser() user: AuthUser,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<VideoItem> {
+    const input = parseCreateInput(body);
+    const created = await this.service.create(clientId, input);
+    const item = await this.presenter.present(await this.service.get(clientId, created.id));
+    // Journal d'audit (IAM-07) : génération vidéo demandée.
+    await this.audit.recordSafely({
+      action: "video.requested",
+      actor: actorOf(user),
+      meta,
+      clientId,
+      target: { type: "timelapse_video", id: created.id, label: item.name },
+      metadata: {
+        cameraId: input.cameraId,
+        from: input.from,
+        to: input.to,
+        cadence: input.cadence,
+      },
+    });
+    return item;
   }
 
   @Get()
@@ -213,6 +238,8 @@ export class VideoController {
   async download(
     @CurrentClientId() clientId: string,
     @Param("id") id: string,
+    @CurrentUser() user: AuthUser,
+    @ReqMeta() meta: RequestMeta,
   ): Promise<DownloadLink> {
     const record = await this.service.get(clientId, parseId(id));
     const link = await this.presenter.downloadLink(record);
@@ -222,6 +249,14 @@ export class VideoController {
         "Cette vidéo n'est pas encore disponible au téléchargement.",
       );
     }
+    await this.audit.recordSafely({
+      action: "file.link_issued",
+      actor: actorOf(user),
+      meta,
+      clientId,
+      target: { type: "timelapse_video", id: record.id, label: link.fileName },
+      metadata: { kind: "video", expiresAt: link.expiresAt },
+    });
     return link;
   }
 
@@ -231,8 +266,21 @@ export class VideoController {
   @ApiParam({ name: "id", format: "uuid" })
   @ApiNoContentResponse({ description: "Vidéo supprimée logiquement." })
   @ApiNotFoundResponse({ description: "Vidéo introuvable pour ce client." })
-  remove(@CurrentClientId() clientId: string, @Param("id") id: string): Promise<void> {
-    return this.service.remove(clientId, parseId(id));
+  async remove(
+    @CurrentClientId() clientId: string,
+    @Param("id") id: string,
+    @CurrentUser() user: AuthUser,
+    @ReqMeta() meta: RequestMeta,
+  ): Promise<void> {
+    const videoId = parseId(id);
+    await this.service.remove(clientId, videoId);
+    await this.audit.recordSafely({
+      action: "video.deleted",
+      actor: actorOf(user),
+      meta,
+      clientId,
+      target: { type: "timelapse_video", id: videoId },
+    });
   }
 }
 

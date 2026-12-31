@@ -109,7 +109,14 @@ export function VideosPage() {
   const deleteVideoMutation = useDeleteVideo();
   const [statusFilter, setStatusFilter] = useState<VideoFilter>("all");
   const [cameraFilter, setCameraFilter] = useState("all");
-  const [selectedVideo, setSelectedVideo] = useState<VideoRequest | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Version à jour de la vidéo ouverte : le détail suit le rafraîchissement automatique.
+  const selectedVideo = useMemo(
+    () =>
+      selectedId ? ((videos.data ?? []).find((video) => video.id === selectedId) ?? null) : null,
+    [selectedId, videos.data],
+  );
+  const setSelectedVideo = (video: VideoRequest | null) => setSelectedId(video?.id ?? null);
   const [videoToDelete, setVideoToDelete] = useState<VideoRequest | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -184,7 +191,7 @@ export function VideosPage() {
     try {
       await deleteVideoMutation.mutateAsync(target.id);
       setVideoToDelete(null);
-      setSelectedVideo((current) => (current?.id === target.id ? null : current));
+      setSelectedId((current) => (current === target.id ? null : current));
       setActionMessage("La vidéo a été supprimée. Les images originales sont conservées.");
     } catch (error) {
       setDeleteError(

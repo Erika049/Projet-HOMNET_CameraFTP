@@ -6,6 +6,7 @@ import { ClientAuthGuard } from "../src/auth/client-auth.guard";
 import { VideoController } from "../src/modules/video/video.controller";
 import { VideoPresenter } from "../src/modules/video/video.presenter";
 import { VideoService } from "../src/modules/video/video.service";
+import { AuditService } from "../src/modules/audit/audit.service";
 
 const CLIENT_ID = "3d0f0a34-4a8a-4e9d-b9c4-9e6d8f2c4b11";
 const CAMERA_ID = "6f1c2a10-0f4a-4d1e-8b37-1a2b3c4d5e02";
@@ -48,6 +49,7 @@ describe("Video (e2e)", () => {
     list: jest.fn(),
     remove: jest.fn(),
   };
+  const audit = { recordSafely: jest.fn() };
   const presenter = {
     present: jest.fn(),
     downloadLink: jest.fn(),
@@ -67,6 +69,7 @@ describe("Video (e2e)", () => {
       providers: [
         { provide: VideoService, useValue: service },
         { provide: VideoPresenter, useValue: presenter },
+        { provide: AuditService, useValue: audit },
       ],
     })
       .overrideGuard(ClientAuthGuard)
@@ -100,6 +103,9 @@ describe("Video (e2e)", () => {
     expect(service.create).toHaveBeenCalledWith(
       CLIENT_ID,
       expect.objectContaining({ cameraId: CAMERA_ID, cadence: 15, name: "Grue" }),
+    );
+    expect(audit.recordSafely).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "video.requested", clientId: CLIENT_ID }),
     );
   });
 
@@ -143,6 +149,9 @@ describe("Video (e2e)", () => {
     await request(app!.getHttpServer()).delete(`/api/v1/portal/videos/${VIDEO_ID}`).expect(204);
 
     expect(service.remove).toHaveBeenCalledWith(CLIENT_ID, VIDEO_ID);
+    expect(audit.recordSafely).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "video.deleted", clientId: CLIENT_ID }),
+    );
   });
 
   it("refuse le téléchargement d'une vidéo non disponible", async () => {

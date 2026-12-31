@@ -1,6 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PORTAL_RETENTION_STANDARD_DAYS } from "@camera-ftp/shared";
 import { ApiError } from "../../lib/api-client";
+import {
+  POLL_ACTIVE_MS,
+  POLL_IDLE_MS,
+  POLL_LIVE_MS,
+  POLL_WAITING_MS,
+  pollWhile,
+} from "../../lib/polling";
 import {
   createEvidenceProtection,
   createExportRequest,
@@ -45,7 +52,12 @@ export function useClientProfile() {
 }
 
 export function useCameras() {
-  return useQuery({ queryKey: portalQueryKeys.cameras, queryFn: fetchCameras });
+  // En ligne / hors ligne et dernière image reçue.
+  return useQuery({
+    queryKey: portalQueryKeys.cameras,
+    queryFn: fetchCameras,
+    refetchInterval: POLL_LIVE_MS,
+  });
 }
 
 export function useFormerCameras() {
@@ -53,7 +65,15 @@ export function useFormerCameras() {
 }
 
 export function useSummary() {
-  return useQuery({ queryKey: portalQueryKeys.summary, queryFn: fetchSummary });
+  return useQuery({
+    queryKey: portalQueryKeys.summary,
+    queryFn: fetchSummary,
+    refetchInterval: pollWhile(
+      (summary) => summary.videosInProgress > 0,
+      POLL_ACTIVE_MS,
+      POLL_LIVE_MS,
+    ),
+  });
 }
 
 /** Vrai quand le client n'a aucun abonnement (404 PORTAL_OFFER_NOT_FOUND) : état normal, pas une panne. */
@@ -87,11 +107,21 @@ export function useImages(query: ImageQuery = {}, enabled = true) {
     queryKey: portalQueryKeys.images(query),
     queryFn: () => fetchImages(query),
     enabled,
+    // Nouvelles images reçues des caméras ; la page affichée reste en place pendant le rechargement.
+    refetchInterval: POLL_IDLE_MS,
+    placeholderData: keepPreviousData,
   });
 }
 
 export function useVideos() {
-  return useQuery({ queryKey: portalQueryKeys.videos, queryFn: fetchVideos });
+  // Génération en cours : statut et progression suivis toutes les 5 s jusqu'au résultat.
+  return useQuery({
+    queryKey: portalQueryKeys.videos,
+    queryFn: fetchVideos,
+    refetchInterval: pollWhile((videos) =>
+      videos.some((video) => video.status === "PENDING" || video.status === "PROCESSING"),
+    ),
+  });
 }
 
 export function useVideoPreview(query: VideoPreviewQuery, enabled = true) {
@@ -130,6 +160,15 @@ export function useExportRequests() {
   return useQuery({
     queryKey: portalQueryKeys.exports,
     queryFn: fetchExportRequests,
+    // Archive en préparation : suivie de près ; demande en attente de validation : régulièrement.
+    refetchInterval: (query) => {
+      const requests = query.state.data ?? [];
+      if (requests.some((request) => request.status === "preparing")) return POLL_ACTIVE_MS;
+      if (requests.some((request) => request.status === "pending_validation")) {
+        return POLL_WAITING_MS;
+      }
+      return POLL_IDLE_MS;
+    },
   });
 }
 
@@ -137,6 +176,14 @@ export function useEvidenceProtections() {
   return useQuery({
     queryKey: portalQueryKeys.protections,
     queryFn: fetchEvidenceProtections,
+    refetchInterval: pollWhile(
+      (protections) =>
+        protections.some(
+          (p) => p.status === "pending_validation" || p.status === "renewal_pending",
+        ),
+      POLL_WAITING_MS,
+      POLL_IDLE_MS,
+    ),
   });
 }
 

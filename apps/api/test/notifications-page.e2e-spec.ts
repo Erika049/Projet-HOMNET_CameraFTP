@@ -141,8 +141,52 @@ describe("Notifications : page et compteur de la cloche (e2e)", () => {
     expect((await bob.get("/api/v1/notifications").expect(200)).body.unread).toBe(1);
   });
 
+  it("supprime une notification de la page, sans l'effacer de l'historique des envois", async () => {
+    const target = await ctx.prisma.notification.findFirstOrThrow({
+      where: { userId: aliceId, subject: "Alice 1" },
+    });
+    await alice.delete(`/api/v1/notifications/${target.id}`).expect(204);
+
+    const list = await alice.get("/api/v1/notifications").expect(200);
+    expect(list.body.total).toBe(2);
+    expect(list.body.items.some((n: { id: string }) => n.id === target.id)).toBe(false);
+    const row = await ctx.prisma.notification.findUniqueOrThrow({ where: { id: target.id } });
+    expect(row.dismissedAt).not.toBeNull();
+    // Déjà supprimée : introuvable, et plus marquable comme lue.
+    await alice.delete(`/api/v1/notifications/${target.id}`).expect(404);
+    await alice.post(`/api/v1/notifications/${target.id}/read`).expect(404);
+  });
+
+  it("refuse de supprimer la notification d'un autre client ou de la console", async () => {
+    const bobRow = await ctx.prisma.notification.findFirstOrThrow({ where: { userId: bobId } });
+    await alice.delete(`/api/v1/notifications/${bobRow.id}`).expect(404);
+    await alice.delete(`/api/v1/notifications/${consoleIds[0]}`).expect(404);
+    await alice.delete("/api/v1/notifications/pas-un-uuid").expect(400);
+    expect(
+      (await ctx.prisma.notification.findUniqueOrThrow({ where: { id: bobRow.id } })).dismissedAt,
+    ).toBeNull();
+  });
+
+  it("tout supprimer ne retire que ses propres notifications", async () => {
+    const res = await alice.delete("/api/v1/notifications").expect(200);
+    expect(res.body).toEqual({ deleted: 2 });
+    const after = await alice.get("/api/v1/notifications").expect(200);
+    expect(after.body).toMatchObject({ total: 0, unread: 0 });
+    expect((await bob.get("/api/v1/notifications").expect(200)).body.total).toBe(1);
+    expect(
+      await ctx.prisma.notification.count({ where: { userId: aliceId, channel: "PORTAL" } }),
+    ).toBe(3);
+  });
+
+  it("la console supprime une notification partagée", async () => {
+    await staff.delete(`/api/v1/notifications/${consoleIds[0]}`).expect(204);
+    const list = await staff.get("/api/v1/notifications?limit=100").expect(200);
+    expect(list.body.items.some((n: { id: string }) => n.id === consoleIds[0])).toBe(false);
+  });
+
   it("exige une session", async () => {
     await ctx.http().get("/api/v1/notifications").expect(401);
     await ctx.http().post("/api/v1/notifications/read-all").expect(401);
+    await ctx.http().delete("/api/v1/notifications").expect(401);
   });
 });

@@ -1,5 +1,5 @@
 import type { PortalNotification } from "@camera-ftp/shared";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
 import { NotificationsBell, unreadBadge } from "./NotificationsBell";
@@ -39,7 +39,13 @@ beforeEach(() => {
       const unread = items.filter((n) => !n.readAt).length;
       let body: unknown = null;
       let status = 204;
-      if (url.pathname.endsWith("/notifications/read-all")) {
+      if (method === "DELETE" && url.pathname.endsWith("/notifications")) {
+        body = { deleted: items.length };
+        status = 200;
+        items = [];
+      } else if (method === "DELETE") {
+        items = items.filter((n) => !url.pathname.endsWith(`/${n.id}`));
+      } else if (url.pathname.endsWith("/notifications/read-all")) {
         items = items.map((n) => ({ ...n, readAt: n.readAt ?? "2026-12-16T11:00:00.000Z" }));
         body = { updated: unread };
         status = 200;
@@ -136,5 +142,34 @@ describe("NotificationsPage", () => {
       await screen.findByRole("button", { name: "Marquer comme lue : Votre timelapse est prêt" }),
     );
     expect(await screen.findByText("Aucune notification non lue")).toBeTruthy();
+  });
+
+  it("supprime une notification", async () => {
+    renderWithProviders(<NotificationsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Supprimer : Caméra hors ligne" }));
+    await waitFor(() => expect(screen.queryByText("Caméra hors ligne")).toBeNull());
+    expect(screen.getByText("Votre timelapse est prêt")).toBeTruthy();
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "DELETE" &&
+          c.url.pathname.endsWith("/notifications/22222222-2222-4222-8222-222222222222"),
+      ),
+    ).toBe(true);
+  });
+
+  it("tout supprimer demande confirmation, puis vide la page", async () => {
+    renderWithProviders(<NotificationsPage />);
+    await screen.findByText("Caméra hors ligne");
+    fireEvent.click(screen.getByRole("button", { name: "Tout supprimer" }));
+    expect(await screen.findByText("Supprimer toutes les notifications ?")).toBeTruthy();
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tout supprimer" }));
+    expect(await screen.findByText("Aucune notification")).toBeTruthy();
+    expect(
+      calls.some((c) => c.method === "DELETE" && c.url.pathname.endsWith("/notifications")),
+    ).toBe(true);
   });
 });

@@ -20,6 +20,7 @@ import { clientsApi } from "../../../lib/api/identity";
 import { formatPhone } from "../../../lib/identity-format";
 import { can, useSession } from "../../../lib/session";
 import { ClientCreateModal } from "./ClientCreateModal";
+import { POLL_IDLE_MS } from "../../../lib/polling";
 
 const LIMIT = 20;
 
@@ -63,6 +64,7 @@ export function ClientsListPage() {
 
   const query = useQuery({
     queryKey: ["clients", debounced, status, page],
+    refetchInterval: POLL_IDLE_MS,
     queryFn: () =>
       clientsApi.list({
         search: debounced || undefined,

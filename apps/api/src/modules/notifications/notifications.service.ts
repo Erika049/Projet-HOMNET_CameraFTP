@@ -325,6 +325,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const result = await this.prisma.notification.updateMany({
       where: {
         readAt: null,
+        dismissedAt: null,
         ...(scope.staff
           ? { channel: "CONSOLE" as const }
           : { channel: "PORTAL" as const, userId: scope.userId }),
@@ -340,6 +341,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     limit: number,
     unreadOnly: boolean,
   ): Promise<Paginated<PortalNotification> & { unread: number }> {
+    // Les notifications supprimées par le destinataire restent dans l'historique des envois.
+    scope = { ...scope, dismissedAt: null };
     const where: Prisma.NotificationWhereInput = unreadOnly ? { ...scope, readAt: null } : scope;
     const [total, unread, rows] = await this.prisma.$transaction([
       this.prisma.notification.count({ where }),
@@ -360,6 +363,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       where: {
         id,
         readAt: null,
+        dismissedAt: null,
         OR: [
           { channel: "PORTAL", userId: scope.userId },
           ...(scope.staff ? [{ channel: "CONSOLE" as const }] : []),
@@ -368,6 +372,32 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       data: { readAt: new Date(), status: "READ" },
     });
     return result.count === 1;
+  }
+
+  /**
+   * Supprime une notification de la cloche et de la page : la sienne au portail, ou une
+   * notification de la console (partagée par le support et les administrateurs). La ligne reste
+   * dans l'historique des envois (NOT-02).
+   */
+  async dismiss(id: string, scope: { userId: string; staff: boolean }): Promise<boolean> {
+    const result = await this.prisma.notification.updateMany({
+      where: { id, dismissedAt: null, ...this.ownScope(scope) },
+      data: { dismissedAt: new Date() },
+    });
+    return result.count === 1;
+  }
+
+  /** Supprime toutes les notifications affichées (portail : les siennes ; console : toutes). */
+  async dismissAll(scope: { userId: string; staff: boolean }): Promise<number> {
+    const result = await this.prisma.notification.updateMany({
+      where: { dismissedAt: null, ...this.ownScope(scope) },
+      data: { dismissedAt: new Date() },
+    });
+    return result.count;
+  }
+
+  private ownScope(scope: { userId: string; staff: boolean }): Prisma.NotificationWhereInput {
+    return scope.staff ? { channel: "CONSOLE" } : { channel: "PORTAL", userId: scope.userId };
   }
 
   /** Historique complet des envois, pour la console (contrôle des envois, support). */

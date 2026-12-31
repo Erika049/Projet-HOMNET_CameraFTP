@@ -1,7 +1,9 @@
 import {
+  ActionIcon,
   Box,
   Button,
   Group,
+  Modal,
   Pagination,
   Paper,
   SegmentedControl,
@@ -15,7 +17,7 @@ import { useState } from "react";
 import { ErrorState } from "../../components/feedback/ErrorState";
 import { LoadingState } from "../../components/feedback/LoadingState";
 import { PageHeader } from "../../components/layout/PageHeader";
-import { IconBell } from "../../components/ui-icons";
+import { IconBell, IconTrash } from "../../components/ui-icons";
 import { notificationsApi } from "../../lib/api/identity";
 import { formatDateTime } from "../../lib/identity-format";
 import { NOTIFICATIONS_KEY } from "./NotificationsBell";
@@ -31,6 +33,7 @@ export function NotificationsPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(1);
+  const [confirmAll, setConfirmAll] = useState(false);
   const list = useQuery({
     queryKey: [...NOTIFICATIONS_KEY, "page", filter, page],
     queryFn: () => notificationsApi.list(page, LIMIT, filter === "unread"),
@@ -46,8 +49,27 @@ export function NotificationsPage() {
     },
   });
 
+  const remove = useMutation({
+    mutationFn: notificationsApi.remove,
+    onSuccess: async () => {
+      // Dernière notification d'une page vidée : retour à la page précédente.
+      if (list.data && list.data.items.length === 1 && page > 1) setPage(page - 1);
+      await refresh();
+    },
+  });
+  const removeAll = useMutation({
+    mutationFn: notificationsApi.removeAll,
+    onSuccess: async () => {
+      setConfirmAll(false);
+      setPage(1);
+      await refresh();
+    },
+  });
+
   const unread = list.data?.unread ?? 0;
   const pages = list.data ? Math.ceil(list.data.total / LIMIT) : 0;
+  const empty = !list.data || (list.data.total === 0 && filter === "all");
+  const failure = markAll.error ?? markRead.error ?? remove.error;
 
   return (
     <Stack gap="lg">
@@ -61,16 +83,59 @@ export function NotificationsPage() {
             : undefined
         }
         action={
-          <Button
-            variant="light"
-            onClick={() => markAll.mutate()}
-            loading={markAll.isPending}
-            disabled={unread === 0}
-          >
-            Tout marquer comme lu
-          </Button>
+          <Group gap="sm" wrap="wrap">
+            <Button
+              variant="light"
+              onClick={() => markAll.mutate()}
+              loading={markAll.isPending}
+              disabled={unread === 0}
+            >
+              Tout marquer comme lu
+            </Button>
+            <Button
+              variant="default"
+              color="red"
+              leftSection={<IconTrash size={16} />}
+              onClick={() => setConfirmAll(true)}
+              disabled={empty}
+            >
+              Tout supprimer
+            </Button>
+          </Group>
         }
       />
+
+      <Modal
+        opened={confirmAll}
+        onClose={() => setConfirmAll(false)}
+        title={<Text fw={700}>Supprimer toutes les notifications ?</Text>}
+        radius="lg"
+        centered
+      >
+        <Stack gap="md">
+          <Text size="sm" c="dimmed">
+            Toutes vos notifications, lues ou non, seront retirées de cette page et de la cloche.
+            Cette action est définitive.
+          </Text>
+          {removeAll.isError ? (
+            <Text size="sm" c="red" role="alert">
+              {removeAll.error.message}
+            </Text>
+          ) : null}
+          <Group justify="flex-end" gap="sm">
+            <Button
+              variant="default"
+              onClick={() => setConfirmAll(false)}
+              disabled={removeAll.isPending}
+            >
+              Annuler
+            </Button>
+            <Button color="red" onClick={() => removeAll.mutate()} loading={removeAll.isPending}>
+              Tout supprimer
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
 
       <SegmentedControl
         w="fit-content"
@@ -86,10 +151,9 @@ export function NotificationsPage() {
         aria-label="Filtrer les notifications"
       />
 
-      {markAll.isError || markRead.isError ? (
+      {failure ? (
         <Text size="sm" c="red" role="alert">
-          {(markAll.error ?? markRead.error)?.message ??
-            "La notification n'a pas pu être marquée comme lue."}
+          {failure.message || "L'opération sur la notification a échoué."}
         </Text>
       ) : null}
 
@@ -118,6 +182,8 @@ export function NotificationsPage() {
                 notification={notification}
                 onRead={() => markRead.mutate(notification.id)}
                 reading={markRead.isPending && markRead.variables === notification.id}
+                onRemove={() => remove.mutate(notification.id)}
+                removing={remove.isPending && remove.variables === notification.id}
               />
             ))}
           </Stack>
@@ -137,10 +203,14 @@ function NotificationRow({
   notification,
   onRead,
   reading,
+  onRemove,
+  removing,
 }: {
   notification: PortalNotification;
   onRead: () => void;
   reading: boolean;
+  onRemove: () => void;
+  removing: boolean;
 }) {
   const unread = notification.readAt === null;
   return (
@@ -179,18 +249,30 @@ function NotificationRow({
             </Text>
           </Box>
         </Group>
-        {unread ? (
-          <Button
+        <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
+          {unread ? (
+            <Button
+              variant="subtle"
+              size="xs"
+              onClick={onRead}
+              loading={reading}
+              aria-label={`Marquer comme lue : ${notification.subject}`}
+            >
+              Marquer comme lue
+            </Button>
+          ) : null}
+          <ActionIcon
             variant="subtle"
-            size="xs"
-            onClick={onRead}
-            loading={reading}
-            style={{ flex: "none" }}
-            aria-label={`Marquer comme lue : ${notification.subject}`}
+            color="gray"
+            size="lg"
+            onClick={onRemove}
+            loading={removing}
+            aria-label={`Supprimer : ${notification.subject}`}
+            title="Supprimer"
           >
-            Marquer comme lue
-          </Button>
-        ) : null}
+            <IconTrash size={16} />
+          </ActionIcon>
+        </Group>
       </Group>
     </Box>
   );

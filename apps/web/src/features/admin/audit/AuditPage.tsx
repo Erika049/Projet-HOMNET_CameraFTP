@@ -20,6 +20,7 @@ import { IconDownload } from "../../../components/ui-icons";
 import { auditApi } from "../../../lib/api/identity";
 import { formatDateTimeSeconds, initials } from "../../../lib/identity-format";
 import { can, useSession } from "../../../lib/session";
+import { POLL_IDLE_MS } from "../../../lib/polling";
 
 const LIMIT = 25;
 const PERIODS = [
@@ -59,6 +60,7 @@ export function AuditPage() {
   const actors = useQuery({ queryKey: ["audit-actors"], queryFn: auditApi.actors });
   const list = useQuery({
     queryKey: ["audit", clientId, actor, action, period, category, page],
+    refetchInterval: POLL_IDLE_MS,
     queryFn: () => auditApi.search(query),
     placeholderData: keepPreviousData,
   });

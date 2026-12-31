@@ -24,6 +24,7 @@ import { can, useSession } from "../../../lib/session";
 import { DisableClientModal, EditClientModal, TerminateClientModal } from "./ClientActionModals";
 import { ResetPasswordModal } from "./ResetPasswordModal";
 import { SubscriptionPanel } from "./SubscriptionPanel";
+import { POLL_IDLE_MS } from "../../../lib/polling";
 
 type ModalName = "edit" | "disable" | "reset" | "terminate" | null;
 
@@ -33,10 +34,16 @@ export function ClientDetailPage() {
   const { data: user } = useSession();
   const queryClient = useQueryClient();
   const [modal, setModal] = useState<ModalName>(null);
-  const client = useQuery({ queryKey: ["client", id], queryFn: () => clientsApi.get(id) });
+  // Statut, abonnement et activité peuvent changer côté serveur (tâches planifiées, autre agent).
+  const client = useQuery({
+    queryKey: ["client", id],
+    queryFn: () => clientsApi.get(id),
+    refetchInterval: POLL_IDLE_MS,
+  });
   const activity = useQuery({
     queryKey: ["client-activity", id],
     queryFn: () => clientsApi.activity(id),
+    refetchInterval: POLL_IDLE_MS,
     enabled: can(user, "audit.read"),
   });
 

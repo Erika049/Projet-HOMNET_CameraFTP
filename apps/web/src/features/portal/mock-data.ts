@@ -82,4 +82,5 @@ export const mockSummary: ClientSummary = {
   storageUsedBytes: 186 * 1024 ** 3,
   videosTotal: 7,
   videosInProgress: 1,
+  requestsInProgress: 1,
 };

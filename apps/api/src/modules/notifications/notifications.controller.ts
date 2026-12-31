@@ -1,8 +1,18 @@
-import { Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from "@nestjs/common";
+import {
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   hasPermission,
   type NotificationListQuery,
+  type NotificationsDeleted,
   notificationListQuerySchema,
   type NotificationsReadAll,
   paginationSchema,
@@ -55,6 +65,29 @@ export class NotificationsController {
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<void> {
     const ok = await this.notifications.markRead(id, { userId: user.id, staff: isStaff(user) });
+    if (!ok) throw notFound("NOTIFICATION_NOT_FOUND", "Notification introuvable.");
+  }
+
+  @Delete("notifications")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Tout supprimer (portail : les siennes ; console : toutes)",
+    description: "Retire de la cloche et de la page ; l'historique des envois est conservé.",
+  })
+  async dismissAll(@CurrentUser() user: AuthUser): Promise<NotificationsDeleted> {
+    return {
+      deleted: await this.notifications.dismissAll({ userId: user.id, staff: isStaff(user) }),
+    };
+  }
+
+  @Delete("notifications/:id")
+  @HttpCode(204)
+  @ApiOperation({ summary: "Supprime une notification de la cloche et de la page" })
+  async dismiss(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    const ok = await this.notifications.dismiss(id, { userId: user.id, staff: isStaff(user) });
     if (!ok) throw notFound("NOTIFICATION_NOT_FOUND", "Notification introuvable.");
   }
 

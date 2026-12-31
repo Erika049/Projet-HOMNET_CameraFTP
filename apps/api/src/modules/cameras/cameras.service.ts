@@ -61,7 +61,11 @@ export class CamerasService {
     return this.presenter.present(record);
   }
 
-  async create(input: CreateCameraInput): Promise<CreateCameraResult> {
+  async create(
+    input: CreateCameraInput,
+    actor: AuthUser,
+    meta: RequestMeta,
+  ): Promise<CreateCameraResult> {
     const client = await this.repository.findClient(input.clientId);
     if (!client) {
       throw new NotFoundException({
@@ -106,6 +110,18 @@ export class CamerasService {
         },
         transferAccount.record,
       );
+      await this.audit.recordSafely({
+        action: "camera.created",
+        actor: actorOf(actor),
+        meta,
+        clientId: input.clientId,
+        target: { type: "camera", id: cameraId, label: input.name },
+        metadata: {
+          serialNumber: normalizeSerial(input.serialNumber),
+          protocol,
+          clientName: client.name,
+        },
+      });
       return {
         camera: this.presenter.present(record),
         transferAccount: transferAccount.credentials,
@@ -122,7 +138,12 @@ export class CamerasService {
     }
   }
 
-  async update(id: string, input: UpdateCameraInput): Promise<CameraItem> {
+  async update(
+    id: string,
+    input: UpdateCameraInput,
+    actor: AuthUser,
+    meta: RequestMeta,
+  ): Promise<CameraItem> {
     const existing = await this.repository.findDetail(id);
     if (!existing) throw this.notFound();
 
@@ -156,10 +177,23 @@ export class CamerasService {
     }
 
     const record = await this.repository.update(id, data);
+    await this.audit.recordSafely({
+      action: "camera.updated",
+      actor: actorOf(actor),
+      meta,
+      clientId: existing.clientId,
+      target: { type: "camera", id, label: record.name },
+      metadata: { fields: Object.keys(data) },
+    });
     return this.presenter.present(record);
   }
 
-  async changeStatus(id: string, input: CameraStatusUpdateInput): Promise<CameraItem> {
+  async changeStatus(
+    id: string,
+    input: CameraStatusUpdateInput,
+    actor: AuthUser,
+    meta: RequestMeta,
+  ): Promise<CameraItem> {
     const existing = await this.repository.findDetail(id);
     if (!existing) throw this.notFound();
     // Une caméra détachée remise en service compte de nouveau dans l'offre du client (ABO-03).
@@ -178,10 +212,22 @@ export class CamerasService {
     }
 
     const record = await this.repository.updateStatus(id, input.status, transferStatus);
+    await this.audit.recordSafely({
+      action: "camera.status_changed",
+      actor: actorOf(actor),
+      meta,
+      clientId: existing.clientId,
+      target: { type: "camera", id, label: existing.name },
+      metadata: { from: existing.status, to: input.status },
+    });
     return this.presenter.present(record);
   }
 
-  async resetTransferPassword(id: string): Promise<CameraTransferCredentials> {
+  async resetTransferPassword(
+    id: string,
+    actor: AuthUser,
+    meta: RequestMeta,
+  ): Promise<CameraTransferCredentials> {
     const existing = await this.repository.findDetail(id);
     if (!existing) throw this.notFound();
     if (!existing.transferAccount) {
@@ -191,14 +237,24 @@ export class CamerasService {
       });
     }
 
+    let credentials: CameraTransferCredentials;
     try {
-      return await this.transferAccounts.reset(id, existing.transferAccount);
+      credentials = await this.transferAccounts.reset(id, existing.transferAccount);
     } catch {
       throw new ServiceUnavailableException({
         code: "CAMERA_TRANSFER_PASSWORD_RESET_FAILED",
         message: "Le mot de passe du compte de transfert n’a pas pu être réinitialisé.",
       });
     }
+    // Le mot de passe n'est jamais journalisé : seul le fait est tracé.
+    await this.audit.recordSafely({
+      action: "camera.transfer_password_reset",
+      actor: actorOf(actor),
+      meta,
+      clientId: existing.clientId,
+      target: { type: "camera", id, label: existing.name },
+    });
+    return credentials;
   }
 
   /**
