@@ -67,6 +67,8 @@ export const AUDIT_ACTIONS = {
     category: "DATA",
   },
   "reception.quarantine_purged": { label: "Purge de la quarantaine", category: "DATA" },
+  // Conservation (§10)
+  "retention.stage_changed": { label: "Changement d'étape de conservation", category: "DATA" },
   // Abonnements (§13.2, §13.3)
   "subscription.assigned": { label: "Attribution d'une offre", category: "DATA" },
   "subscription.renewed": { label: "Renouvellement d'abonnement", category: "DATA" },

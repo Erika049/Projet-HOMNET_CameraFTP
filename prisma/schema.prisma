@@ -123,8 +123,8 @@ enum FolderVisibility {
 enum RetentionStage {
   CURRENT // J0 – J7 : accès courant
   EXTENDED // J8 – J37 : prolongation Premium
-  END_OF_RETENTION // J38 – J97 : processus de fin de conservation (PC-1, à préciser : Q-01)
-  GRACE // délai de grâce 30 jours : invisible pour le client, exportable par HOMNET (PC-7)
+  END_OF_RETENTION // J8 (J38 en Premium) – J67 : retiré de l'espace client, accessible à HOMNET seul (PC-1)
+  GRACE // J68 – J97 : délai de grâce de 30 jours inclus dans les 97 (PC-1), exportable par HOMNET (PC-7)
   DELETED
 
   @@map("retention_stage")
@@ -536,7 +536,7 @@ model DayFolder {
   currentUntil    DateTime         @map("current_until") @db.Timestamptz(6) // J7
   extendedUntil   DateTime?        @map("extended_until") @db.Timestamptz(6) // J37 si Premium
   retentionEndsAt DateTime         @map("retention_ends_at") @db.Timestamptz(6) // fin de conservation (J97)
-  graceEndsAt     DateTime?        @map("grace_ends_at") @db.Timestamptz(6) // + 30 jours
+  graceEndsAt     DateTime?        @map("grace_ends_at") @db.Timestamptz(6) // fin du délai de grâce (= J97), fixée à l'entrée en GRACE
   compressedAt    DateTime?        @map("compressed_at") @db.Timestamptz(6)
   deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(6)
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
