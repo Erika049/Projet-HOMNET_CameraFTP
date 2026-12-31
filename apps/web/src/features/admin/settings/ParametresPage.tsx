@@ -253,6 +253,14 @@ const RETENTION_FIELDS: FieldDef[] = [
     max: RETENTION_COMPRESSION_QUALITY.max,
     hint: `Qualité JPEG (${RETENTION_COMPRESSION_QUALITY.min} à ${RETENTION_COMPRESSION_QUALITY.max}) de la copie qui remplace l'original quand un dossier sort de l'accès du client. Résolution conservée ; images sous protection des preuves ou en cours d'export laissées intactes.`,
   },
+  {
+    key: RETENTION_SETTINGS.compressionQuality,
+    label: "Qualité des images compressées",
+    kind: "number",
+    min: RETENTION_COMPRESSION_QUALITY.min,
+    max: RETENTION_COMPRESSION_QUALITY.max,
+    hint: `Qualité JPEG (${RETENTION_COMPRESSION_QUALITY.min} à ${RETENTION_COMPRESSION_QUALITY.max}) de la copie qui remplace l'original quand un dossier sort de l'accès du client. Résolution conservée ; images sous protection des preuves ou en cours d'export laissées intactes.`,
+  },
 ];
 
 const CARDS: Record<Exclude<TabValue, "team">, { title: string; fields: FieldDef[] }> = {

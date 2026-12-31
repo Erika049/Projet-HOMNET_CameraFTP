@@ -5,6 +5,9 @@ import {
   receptionAllowedFormatsSchema,
   receptionMaxFileSizeSchema,
   receptionQuarantineRetentionSchema,
+  RETENTION_DEFAULTS,
+  RETENTION_SETTINGS,
+  retentionCompressionQualitySchema,
 } from "@camera-ftp/shared";
 import type { PlatformSettingsService } from "./platform-settings.service";
 
@@ -50,4 +53,15 @@ export async function readQuarantineRetentionDays(
     ),
   );
   return days.success ? days.data : RECEPTION_DEFAULTS.quarantineRetentionDays;
+}
+
+/** Qualité JPEG des copies compressées (CON-03) ; 60 si absente ou invalide. */
+export async function readCompressionQuality(settings: PlatformSettingsService): Promise<number> {
+  const quality = retentionCompressionQualitySchema.safeParse(
+    await settings.get<unknown>(
+      RETENTION_SETTINGS.compressionQuality,
+      RETENTION_DEFAULTS.compressionQuality,
+    ),
+  );
+  return quality.success ? quality.data : RETENTION_DEFAULTS.compressionQuality;
 }
