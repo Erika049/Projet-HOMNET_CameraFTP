@@ -27,7 +27,7 @@ caméras et pouvoir évoluer sans remise en cause de l'architecture.
 | ------------- | -------------------------------- | -------------------------------------------------- |
 | `apps/web`    | React, Vite, TypeScript, Mantine | Portail client et console d'administration         |
 | `apps/api`    | NestJS, TypeScript, Prisma       | API REST, authentification, droits, modules métier |
-| `apps/worker` | BullMQ, FFmpeg, Prisma, MinIO    | Timelapse, conservation, notifications, exports    |
+| `apps/worker` | BullMQ, FFmpeg, Prisma, MinIO    | Réception, timelapse, notifications, exports       |
 | SFTPGo        | Service d'ingestion              | Comptes de transfert par caméra, FTP/FTPS/SFTP     |
 | PostgreSQL    | Base relationnelle               | Clients, caméras, images, vidéos, offres, audit    |
 | MinIO         | Stockage objet                   | Images originales, vignettes, vidéos, exports      |
@@ -87,10 +87,11 @@ de la fréquence de capture de la caméra.
 
 ## 7. Flux : conservation et archivage
 
-1. Chaque nuit, une tâche planifiée BullMQ calcule l'âge des images à partir de leur date de
-   réception (J0).
-2. Elle applique les règles de l'offre : fin de l'accès courant à J7 ou J37, délai de grâce de
-   30 jours, fin de conservation à J97.
+1. Chaque heure, une tâche planifiée de l'API (verrou Redis) calcule l'âge des dossiers jour à
+   partir de leur date de réception (J0).
+2. Elle applique les règles de l'offre actuelle du client : fin de l'accès courant à J7 ou J37,
+   retrait de l'espace client jusqu'à J67, délai de grâce de J68 à J97, fin de conservation à J97
+   (détail : `apps/worker/src/queues/retention/README.md`).
 3. Avant toute suppression, elle vérifie les exports en cours et les protections de preuves.
 4. Masquer, archiver, restaurer et supprimer sont des opérations distinctes et tracées.
 
