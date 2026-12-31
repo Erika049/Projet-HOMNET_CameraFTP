@@ -31,3 +31,19 @@ pas de file BullMQ `retention`.
 - Chaque mise à jour est conditionnée à l'étape relue : un passage interrompu ou concurrent
   peut être relancé sans perte ni doublon. Chaque changement d'étape est journalisé
   (`retention.stage_changed`, un enregistrement par client et par transition).
+
+## Compression (CON-03)
+
+`apps/api/src/modules/retention/retention-compression.service.ts`, toutes les 10 minutes
+(passage limité à 8 minutes). Décision de l'utilisatrice du 2026-12-31 :
+
+- Dès qu'un dossier sort de l'accès du client (`END_OF_RETENTION` ou `GRACE`), chaque original
+  est remplacé par une copie JPEG de même résolution, EXIF conservé, à la qualité réglée dans
+  Paramètres → Conservation (`retention.compression_quality`, 60 par défaut, de 30 à 90).
+- L'original est gardé tant qu'une protection des preuves demandée ou en vigueur couvre
+  l'image, tant qu'un export non terminé porte sur la période (dossier reporté), ou si la copie
+  n'est pas plus légère.
+- Après remplacement : `object_key` = `compressed_key` = `….compressed.jpg`, `size_bytes` = taille
+  de la copie, `format` = JPEG ; `sha256` reste l'empreinte de l'original reçu. Le volume du
+  dossier diminue d'autant. `day_folders.compressed_at` est renseigné quand le dossier est soldé.
+- Un enregistrement `retention.folder_compressed` par dossier traité dans le journal d'audit.

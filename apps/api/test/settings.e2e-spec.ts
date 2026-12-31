@@ -138,6 +138,25 @@ describe("Paramètres de réception (e2e)", () => {
     expect(rows.map((r) => r.value)).toEqual([15, 5]);
   });
 
+  it("qualité de compression (CON-03) : modifiable de 30 à 90, refusée hors bornes", async () => {
+    const key = "retention.compression_quality";
+    // Ligne insérée par la migration 20261231120000_retention_compression_quality.
+    const res = await superAdmin
+      .patch(`/api/v1/admin/settings/${key}`)
+      .send({ value: 45 })
+      .expect(200);
+    expect(res.body).toMatchObject({ key, value: 45 });
+    for (const value of [29, 91, 55.5, "60"]) {
+      const refused = await superAdmin
+        .patch(`/api/v1/admin/settings/${key}`)
+        .send({ value })
+        .expect(400);
+      expect(refused.body.code).toBe("VALIDATION_ERROR");
+    }
+    expect((await ctx.prisma.setting.findUniqueOrThrow({ where: { key } })).value).toBe(45);
+    await superAdmin.patch(`/api/v1/admin/settings/${key}`).send({ value: 60 }).expect(200);
+  });
+
   it("réservé au super-administrateur : un administrateur reçoit 403", async () => {
     await admin.get("/api/v1/admin/settings").expect(403);
     await admin

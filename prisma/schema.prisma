@@ -564,7 +564,7 @@ model Image {
   originalFilename String      @map("original_filename") @db.VarChar(255)
   objectKey        String      @map("object_key") @db.VarChar(400) // chemin dans MinIO
   thumbnailKey     String?     @map("thumbnail_key") @db.VarChar(400)
-  compressedKey    String?     @map("compressed_key") @db.VarChar(400)
+  compressedKey    String?     @map("compressed_key") @db.VarChar(400) // CON-03 : renseignée = traitée ; égale à objectKey (suffixe .compressed.jpg = copie qui a remplacé l'original)
   format           ImageFormat
   width            Int
   height           Int

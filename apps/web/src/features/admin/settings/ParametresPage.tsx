@@ -26,6 +26,8 @@ import {
   RECEPTION_MAX_FILE_SIZE_MB,
   RECEPTION_QUARANTINE_RETENTION_DAYS,
   RECEPTION_SETTINGS,
+  RETENTION_COMPRESSION_QUALITY,
+  RETENTION_SETTINGS,
   SETTING_VALUE_SCHEMAS,
 } from "@camera-ftp/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -240,6 +242,14 @@ const RETENTION_FIELDS: FieldDef[] = [
     label: "Vérifier les exports et preuves avant suppression",
     kind: "toggle",
     hint: "Bloque la suppression d'un dossier concerné par une demande en cours",
+  },
+  {
+    key: RETENTION_SETTINGS.compressionQuality,
+    label: "Qualité des images compressées",
+    kind: "number",
+    min: RETENTION_COMPRESSION_QUALITY.min,
+    max: RETENTION_COMPRESSION_QUALITY.max,
+    hint: `Qualité JPEG (${RETENTION_COMPRESSION_QUALITY.min} à ${RETENTION_COMPRESSION_QUALITY.max}) de la copie qui remplace l'original quand un dossier sort de l'accès du client. Résolution conservée ; images sous protection des preuves ou en cours d'export laissées intactes.`,
   },
 ];
 

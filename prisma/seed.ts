@@ -166,6 +166,12 @@ async function upsertSettings(): Promise<void> {
       value: true,
       description: "Vérifier les exports et preuves avant suppression",
     },
+    {
+      key: "retention.compression_quality",
+      value: 60,
+      description:
+        "Qualité JPEG de la copie compressée qui remplace l'original hors accès client (30 à 90)",
+    },
   ];
   for (const s of settings) {
     await prisma.setting.upsert({

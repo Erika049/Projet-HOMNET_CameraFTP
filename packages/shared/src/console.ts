@@ -430,6 +430,27 @@ export const receptionAllowedFormatsSchema = z
     "JPEG et PNG sont obligatoires.",
   );
 
+// --- Conservation (CON-03, cahier des charges §10.3) -----------------------------
+
+export const RETENTION_SETTINGS = {
+  compressionQuality: "retention.compression_quality",
+} as const;
+
+export const RETENTION_DEFAULTS = { compressionQuality: 60 };
+
+/**
+ * Qualité JPEG de la copie compressée qui remplace l'original quand un dossier sort de l'accès
+ * du client (la résolution est conservée). En dessous de 30 les détails deviennent illisibles,
+ * au-dessus de 90 le gain de stockage devient négligeable.
+ */
+export const RETENTION_COMPRESSION_QUALITY = { min: 30, max: 90 } as const;
+
+export const retentionCompressionQualitySchema = z
+  .number("Qualité invalide.")
+  .int("Nombre entier.")
+  .min(RETENTION_COMPRESSION_QUALITY.min, `Au moins ${RETENTION_COMPRESSION_QUALITY.min}.`)
+  .max(RETENTION_COMPRESSION_QUALITY.max, `${RETENTION_COMPRESSION_QUALITY.max} au plus.`);
+
 /**
  * Détection d'inactivité (CAM-06, cahier des charges §6.5) : une caméra active passe « hors
  * ligne » quand elle n'a envoyé aucune image depuis un délai calculé sur SA fréquence de
@@ -478,6 +499,7 @@ export const SETTING_VALUE_SCHEMAS: Record<string, z.ZodType> = {
   [RECEPTION_SETTINGS.quarantineRetentionDays]: receptionQuarantineRetentionSchema,
   [CAMERA_ACTIVITY_SETTINGS.offlineMissedCaptures]: cameraOfflineMissedCapturesSchema,
   [CAMERA_ACTIVITY_SETTINGS.offlineMinMinutes]: cameraOfflineMinMinutesSchema,
+  [RETENTION_SETTINGS.compressionQuality]: retentionCompressionQualitySchema,
 };
 
 // --- Recherche globale (ADM-03, §11.3) ------------------------------------------
