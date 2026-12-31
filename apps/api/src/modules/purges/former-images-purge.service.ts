@@ -1,5 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
-import type { EvidenceStatus, ExportStatus } from "@prisma/client";
+import {
+  EXPORT_IN_PROGRESS,
+  isUnderProtection,
+  PROTECTING_EVIDENCE,
+} from "../../common/retention/data-guards";
 import { SYSTEM_META } from "../../common/request-meta";
 import { MinioService } from "../../common/storage/minio.service";
 import { PrismaService } from "../../database/prisma.service";
@@ -9,10 +13,6 @@ import { AuditService, SYSTEM_ACTOR } from "../audit/audit.service";
 const BATCH = 500;
 /** Transferts arrivés à échéance traités par passage ; les suivants attendent le passage suivant. */
 const TRANSFERS_PER_RUN = 20;
-/** Une protection demandée ou en vigueur suspend la suppression de sa période (CON-07, PC-8). */
-const PROTECTING: EvidenceStatus[] = ["REQUESTED", "ACTIVE"];
-/** Un export non terminé peut encore lire les images : la purge attend (CON-04). */
-const EXPORT_IN_PROGRESS: ExportStatus[] = ["REQUESTED", "APPROVED", "PROCESSING"];
 
 export type FormerImagesOutcome =
   | "PURGED" // toutes les images d'avant transfert sont supprimées
@@ -123,11 +123,13 @@ export class FormerImagesPurgeService {
     if (exportInProgress > 0) return report("POSTPONED");
 
     const protections = await this.prisma.evidenceProtection.findMany({
-      where: { clientId: fromClientId, cameraId: transfer.cameraId, status: { in: PROTECTING } },
+      where: {
+        clientId: fromClientId,
+        cameraId: transfer.cameraId,
+        status: { in: PROTECTING_EVIDENCE },
+      },
       select: { periodStart: true, periodEnd: true },
     });
-    const isProtected = (at: Date) =>
-      protections.some((p) => at >= p.periodStart && at <= p.periodEnd);
 
     let deleted = 0;
     let kept = 0;
@@ -155,9 +157,7 @@ export class FormerImagesPurgeService {
       });
       if (images.length === 0) break;
       cursor = images[images.length - 1]!.id;
-      const removable = images.filter(
-        (image) => !isProtected(image.capturedAt ?? image.receivedAt),
-      );
+      const removable = images.filter((image) => !isUnderProtection(image, protections));
       kept += images.length - removable.length;
       if (removable.length === 0) continue;
       // Fichiers d'abord : une ligne n'est jamais retirée tant que son fichier existe encore.
